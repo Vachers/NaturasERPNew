@@ -1,11 +1,13 @@
 "use client"
 
-import React from "react"
+import React, { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Badge } from "@/components/ui/badge"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { 
   Building2, 
   Truck, 
@@ -23,52 +25,139 @@ import {
   ChevronLeft,
   ChevronRight,
   Home,
-  BarChart3
+  BarChart3,
+  ChevronDown,
+  Circle,
+  Dot,
+  CreditCard,
+  Factory,
+  Cpu,
+  FileBarChart,
+  Search,
+  Plus,
+  Activity,
+  TrendingUp,
+  BookOpen,
+  Boxes
 } from "lucide-react"
 import { useSidebar } from "@/hooks/use-sidebar"
 
-const sidebarItems = [
+interface MenuItem {
+  title: string
+  href: string
+  icon?: any
+  badge?: string | number
+  badgeVariant?: "default" | "secondary" | "destructive" | "outline"
+  children?: MenuItem[]
+  separator?: boolean
+}
+
+const sidebarItems: MenuItem[] = [
   {
-    title: "Ana Sayfa",
+    title: "Dashboard",
     href: "/",
     icon: Home,
   },
   {
-    title: "Dashboard",
-    href: "/dashboard",
+    title: "Analytics",
+    href: "/analytics",
     icon: BarChart3,
+    badge: "Yeni",
+    badgeVariant: "default"
   },
   {
-    title: "Cari Bilgiler",
+    separator: true,
+    title: "Operasyon",
+    href: "#",
+  },
+  {
+    title: "Cari İşlemler",
     href: "/cari",
-    icon: Building2,
+    icon: CreditCard,
     children: [
-      { title: "Cari Kart Listesi", href: "/cari/kartlar" },
-      { title: "Cari Hareketler", href: "/cari/hareketler" },
-      { title: "Cari Raporlar", href: "/cari/raporlar" },
+      { 
+        title: "Cari Kartlar", 
+        href: "/cari/kartlar",
+        icon: Circle
+      },
+      { 
+        title: "Hareketler", 
+        href: "/cari/hareketler",
+        icon: Circle 
+      },
+      { 
+        title: "Raporlar", 
+        href: "/cari/raporlar",
+        icon: Circle
+      },
+      { 
+        title: "Yeni Cari", 
+        href: "/cari/kartlar/yeni",
+        icon: Plus
+      },
     ],
   },
   {
     title: "Sevkiyat",
     href: "/sevkiyat",
     icon: Truck,
+    badge: 3,
+    badgeVariant: "secondary",
     children: [
-      { title: "Sevkiyat Listeleri", href: "/sevkiyat/listeler" },
-      { title: "Yeni Sevkiyat", href: "/sevkiyat/yeni" },
-      { title: "Gelen Sevkiyatlar", href: "/sevkiyat/gelen" },
-      { title: "Giden Sevkiyatlar", href: "/sevkiyat/giden" },
-      { title: "Sevkiyat Raporları", href: "/sevkiyat/raporlar" },
-      { title: "Araç Bilgileri", href: "/sevkiyat/araclar" },
+      { 
+        title: "Sevkiyat Listesi", 
+        href: "/sevkiyat/listeler",
+        icon: Circle
+      },
+      { 
+        title: "Yeni Sevkiyat", 
+        href: "/sevkiyat/yeni",
+        icon: Plus
+      },
+      { 
+        title: "Gelen", 
+        href: "/sevkiyat/gelen",
+        icon: Circle,
+        badge: "2"
+      },
+      { 
+        title: "Giden", 
+        href: "/sevkiyat/giden",
+        icon: Circle,
+        badge: "1"
+      },
+      { 
+        title: "Araçlar", 
+        href: "/sevkiyat/araclar",
+        icon: Circle
+      },
     ],
   },
   {
     title: "Üretim",
     href: "/uretim",
-    icon: Package,
+    icon: Factory,
     children: [
-      { title: "Üretim Özet", href: "/uretim/ozet" },
-      { title: "Üretim Hareketleri", href: "/uretim/hareketler" },
-      { title: "Üretim Planlama", href: "/uretim/planlama" },
+      { 
+        title: "Üretim Özet", 
+        href: "/uretim/ozet",
+        icon: Circle
+      },
+      { 
+        title: "Üretim Planı", 
+        href: "/uretim/planlama",
+        icon: Circle
+      },
+      { 
+        title: "Hareketler", 
+        href: "/uretim/hareketler",
+        icon: Circle
+      },
+      { 
+        title: "Reçeteler", 
+        href: "/uretim/receteler",
+        icon: Circle
+      },
     ],
   },
   {
@@ -76,19 +165,58 @@ const sidebarItems = [
     href: "/stok",
     icon: Warehouse,
     children: [
-      { title: "Stok Özet", href: "/stok/ozet" },
-      { title: "Depo Detayları", href: "/stok/depo" },
-      { title: "Ürünlere Göre Stok", href: "/stok/urunler" },
-      { title: "Stok Hareketleri", href: "/stok/hareketler" },
+      { 
+        title: "Stok Özet", 
+        href: "/stok/ozet",
+        icon: Circle
+      },
+      { 
+        title: "Depolar", 
+        href: "/stok/depo",
+        icon: Circle
+      },
+      { 
+        title: "Ürünler", 
+        href: "/stok/urunler",
+        icon: Circle
+      },
+      { 
+        title: "Hareketler", 
+        href: "/stok/hareketler",
+        icon: Circle
+      },
+      { 
+        title: "Sayım", 
+        href: "/stok/sayim",
+        icon: Circle
+      },
     ],
+  },
+  {
+    separator: true,
+    title: "Otomasyon",
+    href: "#",
   },
   {
     title: "Otomasyon",
     href: "/otomasyon",
-    icon: Settings,
+    icon: Cpu,
     children: [
-      { title: "Otomasyon Verileri", href: "/otomasyon/veriler" },
-      { title: "Hammade Karıştırma", href: "/otomasyon/karistirma" },
+      { 
+        title: "Otomasyon Verileri", 
+        href: "/otomasyon/veriler",
+        icon: Circle
+      },
+      { 
+        title: "Karışım Reçeteleri", 
+        href: "/otomasyon/karistirma",
+        icon: Circle
+      },
+      { 
+        title: "Sensör Verileri", 
+        href: "/otomasyon/sensor",
+        icon: Circle
+      },
     ],
   },
   {
@@ -97,32 +225,121 @@ const sidebarItems = [
     icon: Scale,
   },
   {
-    title: "Belge Oluştur",
+    separator: true,
+    title: "Dokümanlar",
+    href: "#",
+  },
+  {
+    title: "Belgeler",
     href: "/belge",
     icon: FileText,
     children: [
-      { title: "Teklif", href: "/belge/teklif" },
-      { title: "Proforma", href: "/belge/proforma" },
-      { title: "LOI", href: "/belge/loi" },
+      { 
+        title: "Teklifler", 
+        href: "/belge/teklif",
+        icon: Circle
+      },
+      { 
+        title: "Proforma", 
+        href: "/belge/proforma",
+        icon: Circle
+      },
+      { 
+        title: "LOI", 
+        href: "/belge/loi",
+        icon: Circle
+      },
+      { 
+        title: "Sözleşmeler", 
+        href: "/belge/sozlesme",
+        icon: Circle
+      },
     ],
   },
   {
+    title: "Raporlar",
+    href: "/raporlar",
+    icon: FileBarChart,
+    children: [
+      { 
+        title: "Satış Raporları", 
+        href: "/raporlar/satis",
+        icon: Circle
+      },
+      { 
+        title: "Stok Raporları", 
+        href: "/raporlar/stok",
+        icon: Circle
+      },
+      { 
+        title: "Finansal Raporlar", 
+        href: "/raporlar/finans",
+        icon: Circle
+      },
+      { 
+        title: "Özel Raporlar", 
+        href: "/raporlar/ozel",
+        icon: Circle
+      },
+    ],
+  },
+  {
+    separator: true,
     title: "Laboratuvar",
-    href: "/labaratuvar",
+    href: "#",
+  },
+  {
+    title: "Laboratuvar",
+    href: "/laboratuvar",
     icon: FlaskConical,
     children: [
-      { title: "Analiz Sonuçları", href: "/labaratuvar/analizler" },
-      { title: "Numune Kayıtları", href: "/labaratuvar/numuneler" },
+      { 
+        title: "Analizler", 
+        href: "/laboratuvar/analizler",
+        icon: Circle
+      },
+      { 
+        title: "Numuneler", 
+        href: "/laboratuvar/numuneler",
+        icon: Circle
+      },
+      { 
+        title: "Test Sonuçları", 
+        href: "/laboratuvar/sonuclar",
+        icon: Circle
+      },
     ],
+  },
+  {
+    separator: true,
+    title: "Yönetim",
+    href: "#",
   },
   {
     title: "Personel",
     href: "/personel",
     icon: Users,
     children: [
-      { title: "Personel Listesi", href: "/personel/liste" },
-      { title: "Maaş ve Kazançlar", href: "/personel/maas" },
-      { title: "Mesai Takibi", href: "/personel/mesai" },
+      { 
+        title: "Personel Listesi", 
+        href: "/personel/liste",
+        icon: Circle
+      },
+      { 
+        title: "Maaş Yönetimi", 
+        href: "/personel/maas",
+        icon: Circle
+      },
+      { 
+        title: "Mesai Takibi", 
+        href: "/personel/mesai",
+        icon: Circle
+      },
+      { 
+        title: "İzinler", 
+        href: "/personel/izin",
+        icon: Circle
+      },
     ],
   },
   {
@@ -130,164 +347,408 @@ const sidebarItems = [
     href: "/kullanicilar",
     icon: UserCheck,
     children: [
-      { title: "Kullanıcı Listesi", href: "/kullanicilar/liste" },
-      { title: "Yetkilendirme", href: "/kullanicilar/yetki" },
+      { 
+        title: "Kullanıcı Listesi", 
+        href: "/kullanicilar/liste",
+        icon: Circle
+      },
+      { 
+        title: "Roller ve Yetkiler", 
+        href: "/kullanicilar/yetki",
+        icon: Circle
+      },
+      { 
+        title: "Aktivite Logları", 
+        href: "/kullanicilar/log",
+        icon: Circle
+      },
     ],
   },
   {
-    title: "Task & Bugs",
+    separator: true,
+    title: "Geliştirme",
+    href: "#",
+  },
+  {
+    title: "Görevler",
     href: "/task",
     icon: ClipboardList,
+    badge: 5,
+    badgeVariant: "destructive",
     children: [
-      { title: "Görevler", href: "/task/gorevler" },
-      { title: "Hatalar", href: "/task/hatalar" },
+      { 
+        title: "Aktif Görevler", 
+        href: "/task/gorevler",
+        icon: Circle,
+        badge: "3"
+      },
+      { 
+        title: "Bug Tracker", 
+        href: "/task/hatalar",
+        icon: Circle,
+        badge: "2"
+      },
+      { 
+        title: "Proje Yönetimi", 
+        href: "/task/projeler",
+        icon: Circle
+      },
     ],
   },
   {
-    title: "ARGE",
+    title: "AR-GE",
     href: "/arge",
     icon: Lightbulb,
     children: [
-      { title: "Projeler", href: "/arge/projeler" },
-      { title: "Araştırmalar", href: "/arge/arastirmalar" },
+      { 
+        title: "Projeler", 
+        href: "/arge/projeler",
+        icon: Circle
+      },
+      { 
+        title: "Araştırmalar", 
+        href: "/arge/arastirmalar",
+        icon: Circle
+      },
+      { 
+        title: "İnovasyon", 
+        href: "/arge/inovasyon",
+        icon: Circle
+      },
     ],
+  },
+  {
+    separator: true,
+    title: "Sistem",
+    href: "#",
   },
   {
     title: "Sistem",
     href: "/sistem",
     icon: Database,
     children: [
-      { title: "DB Explorer", href: "/sistem/db" },
-      { title: "Sistem Ayarları", href: "/sistem/ayarlar" },
-      { title: "Yapay Zeka API", href: "/sistem/ai" },
-      { title: "SMTP", href: "/sistem/smtp" },
-      { title: "SMS", href: "/sistem/sms" },
+      { 
+        title: "Veritabanı", 
+        href: "/sistem/db",
+        icon: Circle
+      },
+      { 
+        title: "Ayarlar", 
+        href: "/sistem/ayarlar",
+        icon: Circle
+      },
+      { 
+        title: "AI Entegrasyonu", 
+        href: "/sistem/ai",
+        icon: Circle
+      },
+      { 
+        title: "E-posta (SMTP)", 
+        href: "/sistem/smtp",
+        icon: Circle
+      },
+      { 
+        title: "SMS Servisi", 
+        href: "/sistem/sms",
+        icon: Circle
+      },
+      { 
+        title: "Yedekleme", 
+        href: "/sistem/backup",
+        icon: Circle
+      },
     ],
   },
 ]
 
-interface SidebarProps {
-  className?: string
-}
-
-export function Sidebar({ className }: SidebarProps) {
+export function Sidebar({ className }: { className?: string }) {
   const pathname = usePathname()
   const { isCollapsed, toggleSidebar } = useSidebar()
+  const [expandedItems, setExpandedItems] = useState<string[]>([])
+  const [searchQuery, setSearchQuery] = useState("")
 
-  return (
-    <div className={cn(
-      "relative border-r bg-gray-100/40 dark:bg-gray-800/40 transition-all duration-300",
-      isCollapsed ? "w-16" : "w-64",
-      className
-    )}>
-      <div className="flex h-full flex-col">
-        <div className="flex h-16 items-center border-b px-4">
-          {!isCollapsed && (
-            <div className="flex items-center gap-2">
-              <Building2 className="h-6 w-6" />
-              <span className="font-semibold">Pareto ERP</span>
-            </div>
-          )}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={toggleSidebar}
-            className={cn(
-              "ml-auto",
-              isCollapsed && "mx-auto"
-            )}
-          >
-            {isCollapsed ? (
-              <ChevronRight className="h-4 w-4" />
-            ) : (
-              <ChevronLeft className="h-4 w-4" />
-            )}
-          </Button>
-        </div>
-        <ScrollArea className="flex-1 px-2 py-4">
-          <nav className="grid gap-1">
-            {sidebarItems.map((item) => (
-              <SidebarItem
-                key={item.href}
-                item={item}
-                pathname={pathname}
-                isCollapsed={isCollapsed}
-              />
-            ))}
-          </nav>
-        </ScrollArea>
-      </div>
-    </div>
-  )
-}
+  // Auto-expand active menu items
+  useEffect(() => {
+    const activeItems: string[] = []
+    sidebarItems.forEach(item => {
+      if (item.children) {
+        const hasActiveChild = item.children.some(child => 
+          pathname === child.href || pathname.startsWith(child.href + "/")
+        )
+        if (hasActiveChild) {
+          activeItems.push(item.href)
+        }
+      }
+    })
+    setExpandedItems(activeItems)
+  }, [pathname])
 
-interface SidebarItemProps {
-  item: typeof sidebarItems[0]
-  pathname: string
-  isCollapsed: boolean
-}
-
-function SidebarItem({ item, pathname, isCollapsed }: SidebarItemProps) {
-  const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
-  const [isExpanded, setIsExpanded] = React.useState(isActive)
-
-  if (item.children) {
-    return (
-      <div>
-        <Button
-          variant={isActive ? "secondary" : "ghost"}
-          className={cn(
-            "w-full justify-start",
-            isCollapsed && "justify-center px-2",
-            isActive && "bg-secondary"
-          )}
-          onClick={() => setIsExpanded(!isExpanded)}
-        >
-          <item.icon className={cn("h-4 w-4", !isCollapsed && "mr-2")} />
-          {!isCollapsed && (
-            <>
-              <span className="flex-1 text-left">{item.title}</span>
-              <ChevronRight
-                className={cn(
-                  "h-4 w-4 transition-transform",
-                  isExpanded && "rotate-90"
-                )}
-              />
-            </>
-          )}
-        </Button>
-        {isExpanded && !isCollapsed && (
-          <div className="ml-4 mt-1 space-y-1">
-            {item.children.map((child) => (
-              <Link key={child.href} href={child.href}>
-                <Button
-                  variant={pathname === child.href ? "secondary" : "ghost"}
-                  className="w-full justify-start"
-                  size="sm"
-                >
-                  <span className="ml-2">{child.title}</span>
-                </Button>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
+  const toggleExpanded = (href: string) => {
+    setExpandedItems(prev =>
+      prev.includes(href)
+        ? prev.filter(item => item !== href)
+        : [...prev, href]
     )
   }
 
+  const filteredItems = searchQuery
+    ? sidebarItems.filter(item => {
+        if (item.separator) return false
+        const matchesSearch = item.title.toLowerCase().includes(searchQuery.toLowerCase())
+        const childMatches = item.children?.some(child =>
+          child.title.toLowerCase().includes(searchQuery.toLowerCase())
+        )
+        return matchesSearch || childMatches
+      })
+    : sidebarItems
+
   return (
-    <Link href={item.href}>
-      <Button
-        variant={isActive ? "secondary" : "ghost"}
-        className={cn(
-          "w-full justify-start",
-          isCollapsed && "justify-center px-2",
-          isActive && "bg-secondary"
+    <aside
+      className={cn(
+        "flex h-full flex-col border-r bg-white transition-all duration-300 ease-in-out",
+        isCollapsed ? "w-[70px]" : "w-[280px]",
+        className
+      )}
+    >
+      {/* Header */}
+      <div className="flex h-16 items-center justify-between border-b bg-white px-4">
+        <Link 
+          href="/" 
+          className={cn(
+            "flex items-center gap-3 transition-opacity",
+            isCollapsed && "opacity-0 pointer-events-none"
+          )}
+        >
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-blue-700 shadow-md">
+            <Building2 className="h-5 w-5 text-white" />
+          </div>
+          <div className="flex flex-col">
+            <span className="text-sm font-bold text-gray-900">PARETO</span>
+            <span className="text-xs text-gray-500">Global Trading</span>
+          </div>
+        </Link>
+        
+        <TooltipProvider delayDuration={0}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={toggleSidebar}
+                className="h-8 w-8 hover:bg-gray-100"
+              >
+                {isCollapsed ? (
+                  <ChevronRight className="h-4 w-4 text-gray-600" />
+                ) : (
+                  <ChevronLeft className="h-4 w-4 text-gray-600" />
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              {isCollapsed ? "Menüyü Genişlet" : "Menüyü Daralt"}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </div>
+
+      {/* Search Bar */}
+      {!isCollapsed && (
+        <div className="border-b bg-gray-50/50 p-3">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Menüde ara..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full rounded-lg border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm outline-none transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Navigation */}
+      <ScrollArea className="flex-1 px-3 py-4">
+        <nav className="space-y-1">
+          <TooltipProvider delayDuration={0}>
+            {filteredItems.map((item, index) => {
+              if (item.separator) {
+                return (
+                  <div
+                    key={`separator-${index}`}
+                    className={cn(
+                      "mb-2 mt-4 px-3 text-xs font-semibold uppercase tracking-wider text-gray-400",
+                      isCollapsed && "hidden"
+                    )}
+                  >
+                    {item.title}
+                  </div>
+                )
+              }
+
+              const isActive = pathname === item.href || 
+                              (item.href !== "/" && pathname.startsWith(item.href + "/"))
+              const isExpanded = expandedItems.includes(item.href)
+              const hasChildren = item.children && item.children.length > 0
+
+              return (
+                <div key={item.href}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div>
+                        {hasChildren ? (
+                          <button
+                            onClick={() => toggleExpanded(item.href)}
+                            className={cn(
+                              "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                              isActive
+                                ? "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                                : "text-gray-700 hover:bg-gray-100",
+                              isCollapsed && "justify-center px-2"
+                            )}
+                          >
+                            {item.icon && (
+                              <item.icon className={cn(
+                                "h-5 w-5 flex-shrink-0",
+                                isActive ? "text-blue-700" : "text-gray-500"
+                              )} />
+                            )}
+                            {!isCollapsed && (
+                              <>
+                                <span className="flex-1 text-left">{item.title}</span>
+                                {item.badge && (
+                                  <Badge 
+                                    variant={item.badgeVariant || "secondary"}
+                                    className="ml-auto mr-2 h-5 px-1.5 text-xs"
+                                  >
+                                    {item.badge}
+                                  </Badge>
+                                )}
+                                <ChevronDown
+                                  className={cn(
+                                    "h-4 w-4 transition-transform",
+                                    isExpanded && "rotate-180"
+                                  )}
+                                />
+                              </>
+                            )}
+                          </button>
+                        ) : (
+                          <Link
+                            href={item.href}
+                            className={cn(
+                              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                              isActive
+                                ? "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                                : "text-gray-700 hover:bg-gray-100",
+                              isCollapsed && "justify-center px-2"
+                            )}
+                          >
+                            {item.icon && (
+                              <item.icon className={cn(
+                                "h-5 w-5 flex-shrink-0",
+                                isActive ? "text-blue-700" : "text-gray-500"
+                              )} />
+                            )}
+                            {!isCollapsed && (
+                              <>
+                                <span className="flex-1">{item.title}</span>
+                                {item.badge && (
+                                  <Badge 
+                                    variant={item.badgeVariant || "secondary"}
+                                    className="ml-auto h-5 px-1.5 text-xs"
+                                  >
+                                    {item.badge}
+                                  </Badge>
+                                )}
+                              </>
+                            )}
+                          </Link>
+                        )}
+                      </div>
+                    </TooltipTrigger>
+                    {isCollapsed && (
+                      <TooltipContent side="right" className="flex items-center gap-2">
+                        {item.title}
+                        {item.badge && (
+                          <Badge variant={item.badgeVariant || "secondary"} className="ml-2">
+                            {item.badge}
+                          </Badge>
+                        )}
+                      </TooltipContent>
+                    )}
+                  </Tooltip>
+
+                  {/* Children Items */}
+                  {hasChildren && isExpanded && !isCollapsed && (
+                    <div className="ml-5 mt-1 space-y-0.5 border-l border-gray-200 pl-2">
+                      {item.children.map((child) => {
+                        const isChildActive = pathname === child.href
+                        
+                        return (
+                          <Link
+                            key={child.href}
+                            href={child.href}
+                            className={cn(
+                              "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors",
+                              isChildActive
+                                ? "bg-blue-50 text-blue-700 font-medium"
+                                : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                            )}
+                          >
+                            {child.icon === Plus ? (
+                              <Plus className="h-3 w-3" />
+                            ) : (
+                              <Dot className="h-4 w-4 -ml-1" />
+                            )}
+                            <span>{child.title}</span>
+                            {child.badge && (
+                              <Badge 
+                                variant="outline" 
+                                className="ml-auto h-5 px-1.5 text-xs"
+                              >
+                                {child.badge}
+                              </Badge>
+                            )}
+                          </Link>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </TooltipProvider>
+        </nav>
+      </ScrollArea>
+
+      {/* Footer */}
+      <div className="border-t bg-gray-50/50 p-3">
+        {!isCollapsed ? (
+          <div className="flex items-center justify-between rounded-lg bg-gradient-to-r from-blue-50 to-indigo-50 p-3 border border-blue-100">
+            <div className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-blue-600" />
+              <span className="text-xs font-medium text-gray-700">Sistem Durumu</span>
+            </div>
+            <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+              Aktif
+            </Badge>
+          </div>
+        ) : (
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="flex justify-center">
+                  <div className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
+                </div>
+              </TooltipTrigger>
+              <TooltipContent side="right">
+                Sistem Aktif
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         )}
-      >
-        <item.icon className={cn("h-4 w-4", !isCollapsed && "mr-2")} />
-        {!isCollapsed && <span>{item.title}</span>}
-      </Button>
-    </Link>
+      </div>
+    </aside>
   )
 }
