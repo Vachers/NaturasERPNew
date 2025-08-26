@@ -4,7 +4,6 @@ import React from "react"
 import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
 import { SidebarProvider } from "@/hooks/use-sidebar"
-import { ThemeProvider } from "next-themes"
 
 interface MainLayoutProps {
   children: React.ReactNode
@@ -12,23 +11,16 @@ interface MainLayoutProps {
 
 export function MainLayout({ children }: MainLayoutProps) {
   return (
-    <ThemeProvider
-      attribute="class"
-      defaultTheme="system"
-      enableSystem
-      disableTransitionOnChange
-    >
-      <SidebarProvider>
-        <div className="flex h-screen">
-          <Sidebar />
-          <div className="flex flex-1 flex-col overflow-hidden">
-            <Topbar />
-            <main className="flex-1 overflow-y-auto p-6">
-              {children}
-            </main>
-          </div>
+    <SidebarProvider>
+      <div className="flex h-screen bg-background">
+        <Sidebar />
+        <div className="flex flex-1 flex-col overflow-hidden">
+          <Topbar />
+          <main className="flex-1 overflow-y-auto bg-gray-50/50 p-6">
+            {children}
+          </main>
         </div>
-      </SidebarProvider>
-    </ThemeProvider>
+      </div>
+    </SidebarProvider>
   )
 }

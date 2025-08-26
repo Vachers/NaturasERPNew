@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Toaster } from "@/components/ui/toaster";
-import { AuthProvider } from "@/components/auth/auth-provider";
 
 export const metadata: Metadata = {
   title: "Giriş - Pareto Global Trading ERP",
@@ -13,9 +12,9 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   return (
-    <AuthProvider>
+    <>
       {children}
       <Toaster />
-    </AuthProvider>
+    </>
   );
 }
