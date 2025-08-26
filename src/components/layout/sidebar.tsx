@@ -72,122 +72,122 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Cari İşlemler",
-    href: "/cari",
+    href: "/current-accounts",
     icon: CreditCard,
     children: [
       { 
         title: "Cari Kartlar", 
-        href: "/cari/kartlar",
+        href: "/current-accounts/cards",
         icon: Circle
       },
       { 
         title: "Hareketler", 
-        href: "/cari/hareketler",
+        href: "/current-accounts/movements",
         icon: Circle 
       },
       { 
         title: "Raporlar", 
-        href: "/cari/raporlar",
+        href: "/current-accounts/reports",
         icon: Circle
       },
       { 
         title: "Yeni Cari", 
-        href: "/cari/kartlar/yeni",
+        href: "/current-accounts/cards/new",
         icon: Plus
       },
     ],
   },
   {
     title: "Sevkiyat",
-    href: "/sevkiyat",
+    href: "/shipment",
     icon: Truck,
     badge: 3,
     badgeVariant: "secondary",
     children: [
       { 
         title: "Sevkiyat Listesi", 
-        href: "/sevkiyat/listeler",
+        href: "/shipment/lists",
         icon: Circle
       },
       { 
         title: "Yeni Sevkiyat", 
-        href: "/sevkiyat/yeni",
+        href: "/shipment/new",
         icon: Plus
       },
       { 
         title: "Gelen", 
-        href: "/sevkiyat/gelen",
+        href: "/shipment/incoming",
         icon: Circle,
         badge: "2"
       },
       { 
         title: "Giden", 
-        href: "/sevkiyat/giden",
+        href: "/shipment/outgoing",
         icon: Circle,
         badge: "1"
       },
       { 
         title: "Araçlar", 
-        href: "/sevkiyat/araclar",
+        href: "/shipment/vehicles",
         icon: Circle
       },
     ],
   },
   {
     title: "Üretim",
-    href: "/uretim",
+    href: "/production",
     icon: Factory,
     children: [
       { 
         title: "Üretim Özet", 
-        href: "/uretim/ozet",
+        href: "/production/summary",
         icon: Circle
       },
       { 
         title: "Üretim Planı", 
-        href: "/uretim/planlama",
+        href: "/production/planning",
         icon: Circle
       },
       { 
         title: "Hareketler", 
-        href: "/uretim/hareketler",
+        href: "/production/movements",
         icon: Circle
       },
       { 
         title: "Reçeteler", 
-        href: "/uretim/receteler",
+        href: "/production/recipes",
         icon: Circle
       },
     ],
   },
   {
     title: "Stok",
-    href: "/stok",
+    href: "/inventory",
     icon: Warehouse,
     children: [
       { 
         title: "Stok Özet", 
-        href: "/stok/ozet",
+        href: "/inventory/summary",
         icon: Circle
       },
       { 
         title: "Depolar", 
-        href: "/stok/depo",
+        href: "/inventory/warehouses",
         icon: Circle
       },
       { 
         title: "Ürünler", 
-        href: "/stok/urunler",
+        href: "/inventory/products",
         icon: Circle
       },
       { 
         title: "Hareketler", 
-        href: "/stok/hareketler",
+        href: "/inventory/movements",
         icon: Circle
       },
       { 
         title: "Sayım", 
-        href: "/stok/sayim",
+        href: "/inventory/counting",
         icon: Circle
       },
     ],
@@ -199,29 +199,29 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Otomasyon",
-    href: "/otomasyon",
+    href: "/automation",
     icon: Cpu,
     children: [
       { 
         title: "Otomasyon Verileri", 
-        href: "/otomasyon/veriler",
+        href: "/automation/data",
         icon: Circle
       },
       { 
         title: "Karışım Reçeteleri", 
-        href: "/otomasyon/karistirma",
+        href: "/automation/mixing",
         icon: Circle
       },
       { 
         title: "Sensör Verileri", 
-        href: "/otomasyon/sensor",
+        href: "/automation/sensors",
         icon: Circle
       },
     ],
   },
   {
     title: "Dozajlama",
-    href: "/dozajlama",
+    href: "/dosage",
     icon: Scale,
   },
   {
@@ -231,7 +231,7 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Belgeler",
-    href: "/belge",
+    href: "/documents",
     icon: FileText,
     children: [
       { 

@@ -332,7 +332,7 @@ export default function CariKartlarPage() {
             Dışa Aktar
           </Button>
           <Button asChild>
-            <Link href="/cari/kartlar/yeni">
+            <Link href="/current-accounts/cards/new">
               <Plus className="h-4 w-4 mr-2" />
               Yeni Cari Kart
             </Link>
@@ -595,19 +595,19 @@ export default function CariKartlarPage() {
                             <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem asChild>
-                              <Link href={`/cari/kartlar/${item.id}`}>
+                              <Link href={`/current-accounts/cards/${item.id}`}>
                                 <Eye className="h-4 w-4 mr-2" />
                                 Görüntüle
                               </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem asChild>
-                              <Link href={`/cari/kartlar/${item.id}/duzenle`}>
+                              <Link href={`/current-accounts/cards/${item.id}/edit`}>
                                 <Edit className="h-4 w-4 mr-2" />
                                 Düzenle
                               </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem asChild>
-                              <Link href={`/cari/hareketler?cari=${item.id}`}>
+                              <Link href={`/current-accounts/movements?account=${item.id}`}>
                                 <FileText className="h-4 w-4 mr-2" />
                                 Hareketler
                               </Link>

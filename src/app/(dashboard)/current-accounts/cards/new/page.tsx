@@ -175,7 +175,7 @@ export default function YeniCariKartPage() {
       
       setShowSuccess(true)
       setTimeout(() => {
-        router.push("/cari/kartlar")
+        router.push("/current-accounts/cards")
       }, 2000)
     } catch (error) {
       console.error("Error saving cari:", error)
