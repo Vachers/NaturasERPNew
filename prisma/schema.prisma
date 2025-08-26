@@ -1,0 +1,583 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Kullanıcı ve Yetkilendirme
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  password      String
+  role          UserRole  @default(USER)
+  isActive      Boolean   @default(true)
+  lastLogin     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // İlişkiler
+  accounts      Account[]
+  sessions      Session[]
+  createdDocs   Document[]
+  assignedTasks Task[]
+  taskComments  TaskComment[]
+  argeProjects  ArgeProject[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  USER
+  VIEWER
+}
+
+// Auth için Account ve Session modelleri
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+// Cari Bilgiler
+model Cari {
+  id            String      @id @default(cuid())
+  code          String      @unique
+  name          String
+  type          CariType
+  taxNumber     String?
+  taxOffice     String?
+  address       String?
+  phone         String?
+  email         String?
+  website       String?
+  contactPerson String?
+  creditLimit   Float?
+  currentDebt   Float       @default(0)
+  isActive      Boolean     @default(true)
+  notes         String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  // İlişkiler
+  movements     CariMovement[]
+  shipments     Shipment[]
+  documents     Document[]
+
+  @@map("cariler")
+}
+
+enum CariType {
+  MUSTERI
+  TEDARIKCI
+  PERSONEL
+  DIGER
+}
+
+model CariMovement {
+  id          String    @id @default(cuid())
+  cariId      String
+  type        MovementType
+  description String
+  amount      Float
+  date        DateTime  @default(now())
+  reference   String?
+  createdAt   DateTime  @default(now())
+
+  cari Cari @relation(fields: [cariId], references: [id], onDelete: Cascade)
+
+  @@map("cari_movements")
+}
+
+enum MovementType {
+  BORC
+  ALACAK
+}
+
+// Sevkiyat Modülü
+model Vehicle {
+  id          String   @id @default(cuid())
+  plate       String   @unique
+  brand       String?
+  model       String?
+  year        Int?
+  capacity    Float?
+  driverName  String?
+  driverPhone String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // İlişkiler
+  shipments   Shipment[]
+
+  @@map("vehicles")
+}
+
+model Shipment {
+  id            String        @id @default(cuid())
+  code          String        @unique
+  type          ShipmentType
+  cariId        String
+  vehicleId     String?
+  departureDate DateTime
+  arrivalDate   DateTime?
+  origin        String
+  destination   String
+  status        ShipmentStatus @default(PLANNED)
+  weight        Float?
+  volume        Float?
+  cost          Float?
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // İlişkiler
+  cari          Cari          @relation(fields: [cariId], references: [id])
+  vehicle       Vehicle?      @relation(fields: [vehicleId], references: [id])
+  items         ShipmentItem[]
+
+  @@map("shipments")
+}
+
+enum ShipmentType {
+  GIDEN
+  GELEN
+}
+
+enum ShipmentStatus {
+  PLANNED
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+model ShipmentItem {
+  id         String  @id @default(cuid())
+  shipmentId String
+  productId  String
+  quantity   Float
+  unit       String
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id])
+
+  @@map("shipment_items")
+}
+
+// Üretim Modülü
+model Production {
+  id            String            @id @default(cuid())
+  code          String            @unique
+  productId     String
+  quantity      Float
+  plannedDate   DateTime
+  startDate     DateTime?
+  endDate       DateTime?
+  status        ProductionStatus  @default(PLANNED)
+  cost          Float?
+  notes         String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  // İlişkiler
+  product       Product            @relation(fields: [productId], references: [id])
+  materials     ProductionMaterial[]
+  labResults    LabResult[]
+
+  @@map("productions")
+}
+
+enum ProductionStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model ProductionMaterial {
+  id           String  @id @default(cuid())
+  productionId String
+  materialId   String
+  quantity     Float
+  unit         String
+
+  production Production @relation(fields: [productionId], references: [id], onDelete: Cascade)
+  material   Product   @relation(fields: [materialId], references: [id])
+
+  @@map("production_materials")
+}
+
+// Stok Modülü
+model Warehouse {
+  id          String   @id @default(cuid())
+  name        String
+  code        String   @unique
+  address     String?
+  capacity    Float?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // İlişkiler
+  stocks      Stock[]
+
+  @@map("warehouses")
+}
+
+model Stock {
+  id          String   @id @default(cuid())
+  productId   String
+  warehouseId String
+  quantity    Float     @default(0)
+  minLevel    Float?
+  maxLevel    Float?
+  unit        String
+  location    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // İlişkiler
+  product     Product   @relation(fields: [productId], references: [id])
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
+  movements   StockMovement[]
+
+  @@unique([productId, warehouseId])
+  @@map("stocks")
+}
+
+model StockMovement {
+  id          String          @id @default(cuid())
+  stockId     String
+  type        StockMovementType
+  quantity    Float
+  reference   String?
+  description String
+  date        DateTime        @default(now())
+  createdAt   DateTime        @default(now())
+
+  stock Stock @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@map("stock_movements")
+}
+
+enum StockMovementType {
+  IN
+  OUT
+  ADJUSTMENT
+}
+
+// Ürün ve Tanımlar
+model Product {
+  id          String       @id @default(cuid())
+  code        String       @unique
+  name        String
+  category    String?
+  unit        String
+  price       Float?
+  cost        Float?
+  description String?
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // İlişkiler
+  stocks      Stock[]
+  productions Production[]
+  materials   ProductionMaterial[]
+  shipmentItems ShipmentItem[]
+  dosageItems DosageItem[]
+  labResults  LabResult[]
+
+  @@map("products")
+}
+
+// Otomasyon ve Dozajlama
+model Automation {
+  id          String   @id @default(cuid())
+  name        String
+  code        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // İlişkiler
+  dosageItems DosageItem[]
+
+  @@map("automations")
+}
+
+model DosageItem {
+  id           String  @id @default(cuid())
+  automationId String
+  productId    String
+  ratio        Float
+  unit         String
+
+  automation Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id])
+
+  @@map("dosage_items")
+}
+
+// Belge Yönetimi
+model Document {
+  id          String      @id @default(cuid())
+  code        String      @unique
+  type        DocumentType
+  title       String
+  content     String?
+  cariId      String?
+  total       Float?
+  status      DocumentStatus @default(DRAFT)
+  createdById String
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // İlişkiler
+  cari        Cari?       @relation(fields: [cariId], references: [id])
+  createdBy   User        @relation(fields: [createdById], references: [id])
+
+  @@map("documents")
+}
+
+enum DocumentType {
+  TEKLIF
+  PROFORMA
+  LOI
+  SOZLESME
+  FATURA
+  IRSALIYE
+}
+
+enum DocumentStatus {
+  DRAFT
+  SENT
+  APPROVED
+  REJECTED
+}
+
+// Laboratuvar
+model LabResult {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  productionId  String?
+  productId     String
+  testDate      DateTime
+  result        String
+  status        LabStatus @default(PENDING)
+  testedBy      String?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // İlişkiler
+  production    Production? @relation(fields: [productionId], references: [id])
+  product       Product     @relation(fields: [productId], references: [id])
+
+  @@map("lab_results")
+}
+
+enum LabStatus {
+  PENDING
+  PASSED
+  FAILED
+}
+
+// Personel Modülü
+model Employee {
+  id            String        @id @default(cuid())
+  code          String        @unique
+  name          String
+  email         String?
+  phone         String?
+  position      String?
+  department    String?
+  salary        Float?
+  hireDate      DateTime
+  endDate       DateTime?
+  isActive      Boolean       @default(true)
+  address       String?
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // İlişkiler
+  attendances   Attendance[]
+  salaries      Salary[]
+
+  @@map("employees")
+}
+
+model Attendance {
+  id          String   @id @default(cuid())
+  employeeId  String
+  date        DateTime
+  checkIn     DateTime?
+  checkOut    DateTime?
+  breakTime   Float?   @default(0)
+  overtime    Float?   @default(0)
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@map("attendances")
+}
+
+model Salary {
+  id           String   @id @default(cuid())
+  employeeId   String
+  month        Int
+  year         Int
+  grossSalary  Float
+  netSalary    Float
+  deductions   Float?
+  bonuses      Float?
+  paymentDate  DateTime?
+  status       SalaryStatus @default(PENDING)
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, month, year])
+  @@map("salaries")
+}
+
+enum SalaryStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+// Task & Bugs
+model Task {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  type        TaskType
+  status      TaskStatus @default(OPEN)
+  priority    Priority   @default(MEDIUM)
+  assignedTo  String?
+  dueDate     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // İlişkiler
+  assignedToUser User?         @relation(fields: [assignedTo], references: [id])
+  comments      TaskComment[]
+
+  @@map("tasks")
+}
+
+enum TaskType {
+  TASK
+  BUG
+  FEATURE
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model TaskComment {
+  id        String   @id @default(cuid())
+  taskId    String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("task_comments")
+}
+
+// ARGE
+model ArgeProject {
+  id          String        @id @default(cuid())
+  title       String
+  description String?
+  status      ArgeStatus    @default(PLANNED)
+  startDate   DateTime?
+  endDate     DateTime?
+  budget      Float?
+  progress    Float         @default(0)
+  createdById String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // İlişkiler
+  createdBy   User          @relation(fields: [createdById], references: [id])
+
+  @@map("arge_projects")
+}
+
+enum ArgeStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  ON_HOLD
+}
+
+// Sistem Ayarları
+model SystemSetting {
+  id          String  @id @default(cuid())
+  key         String  @unique
+  value       String
+  description String?
+  category    String
+  isSystem    Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("system_settings")
+}
