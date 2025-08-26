@@ -215,7 +215,7 @@ export default function CariKartlarPage() {
           params.set("sortBy", sortConfig.key)
           params.set("sortOrder", sortConfig.direction)
         }
-        const res = await fetch(`/api/cari?${params.toString()}`, { signal: controller.signal })
+        const res = await fetch(`/api/current-accounts?${params.toString()}`, { signal: controller.signal })
         const json = await res.json()
         if (res.ok) {
           setCariData(json.data)
@@ -296,7 +296,7 @@ export default function CariKartlarPage() {
   const handleDeleteConfirm = async () => {
     if (!itemToDelete) return
     try {
-      const res = await fetch(`/api/cari/${itemToDelete.id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/current-accounts/${itemToDelete.id}`, { method: 'DELETE' })
       if (!res.ok) {
         const err = await res.json()
         console.error(err)

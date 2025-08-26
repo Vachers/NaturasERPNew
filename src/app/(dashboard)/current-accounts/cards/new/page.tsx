@@ -155,7 +155,7 @@ export default function YeniCariKartPage() {
     setIsLoading(true)
     
     try {
-      const res = await fetch('/api/cari', {
+      const res = await fetch('/api/current-accounts', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
