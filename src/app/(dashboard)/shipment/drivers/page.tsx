@@ -36,11 +36,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
-import { Textarea } from "@/components/ui/textarea"
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Separator } from "@/components/ui/separator"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -48,31 +43,19 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useToast } from "@/hooks/use-toast"
 import {
   Search,
-  Plus,
-  Edit,
-  Trash2,
   MoreHorizontal,
   Phone,
-  User,
   Mail,
   MapPin,
-  Calendar,
-  AlertCircle,
-  CheckCircle,
-  Shield,
   CreditCard,
   Users,
   Car,
   RefreshCw,
   Download,
-  Upload,
   Eye,
-  AlertTriangle,
   UserCheck,
   UserX,
   Droplets,
-  PhoneCall,
-  IdCard,
   Truck,
   Package,
   Clock
@@ -125,14 +108,6 @@ interface DriverStatistics {
   available: number
 }
 
-interface Vehicle {
-  id: string
-  plate: string
-  brand: string
-  model: string
-  type: string
-  driverId?: string | null
-}
 
 // API Functions
 const fetchDrivers = async (params: any = {}) => {
@@ -147,66 +122,11 @@ const fetchDrivers = async (params: any = {}) => {
   }
 }
 
-const fetchAvailableVehicles = async () => {
-  try {
-    const response = await fetch('/api/vehicles?available=true&status=active')
-    if (!response.ok) throw new Error('Failed to fetch vehicles')
-    const data = await response.json()
-    return data.data || []
-  } catch (error) {
-    console.error('Error fetching vehicles:', error)
-    return []
-  }
-}
-
-const createDriver = async (data: any) => {
-  try {
-    const response = await fetch('/api/drivers', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
-    })
-    if (!response.ok) throw new Error('Failed to create driver')
-    return await response.json()
-  } catch (error) {
-    console.error('Error creating driver:', error)
-    throw error
-  }
-}
-
-const updateDriver = async (id: string, data: any) => {
-  try {
-    const response = await fetch('/api/drivers', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, ...data })
-    })
-    if (!response.ok) throw new Error('Failed to update driver')
-    return await response.json()
-  } catch (error) {
-    console.error('Error updating driver:', error)
-    throw error
-  }
-}
-
-const deleteDriver = async (id: string) => {
-  try {
-    const response = await fetch(`/api/drivers?id=${id}`, {
-      method: 'DELETE'
-    })
-    if (!response.ok) throw new Error('Failed to delete driver')
-    return await response.json()
-  } catch (error) {
-    console.error('Error deleting driver:', error)
-    throw error
-  }
-}
 
 export default function DriversPage() {
   const { toast } = useToast()
   
   const [drivers, setDrivers] = useState<Driver[]>([])
-  const [availableVehicles, setAvailableVehicles] = useState<Vehicle[]>([])
   const [statistics, setStatistics] = useState<DriverStatistics>({
     total: 0,
     active: 0,
@@ -222,34 +142,9 @@ export default function DriversPage() {
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc")
   const [currentPage, setCurrentPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
-  const [addDialogOpen, setAddDialogOpen] = useState(false)
-  const [editingDriver, setEditingDriver] = useState<Driver | null>(null)
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [driverToDelete, setDriverToDelete] = useState<Driver | null>(null)
   const [viewDialogOpen, setViewDialogOpen] = useState(false)
   const [viewingDriver, setViewingDriver] = useState<Driver | null>(null)
-  const [isSaving, setIsSaving] = useState(false)
 
-  const initialFormData = {
-    name: "",
-    phone: "",
-    email: "",
-    licenseNumber: "",
-    licenseType: "B",
-    licenseExpiry: "",
-    nationalId: "",
-    address: "",
-    emergencyContact: "",
-    emergencyPhone: "",
-    bloodType: "",
-    status: "active" as const,
-    available: true,
-    joinedDate: format(new Date(), "yyyy-MM-dd"),
-    notes: "",
-    vehicleId: ""
-  }
-
-  const [formData, setFormData] = useState(initialFormData)
 
   // Load drivers
   const loadDrivers = useCallback(async () => {
@@ -290,127 +185,11 @@ export default function DriversPage() {
     }
   }, [currentPage, searchTerm, statusFilter, availableFilter, sortBy, sortOrder, toast])
 
-  // Load available vehicles
-  const loadAvailableVehicles = useCallback(async () => {
-    const vehicles = await fetchAvailableVehicles()
-    setAvailableVehicles(vehicles.filter((v: Vehicle) => !v.driverId))
-  }, [])
 
   useEffect(() => {
     loadDrivers()
   }, [loadDrivers])
 
-  useEffect(() => {
-    if (addDialogOpen) {
-      loadAvailableVehicles()
-    }
-  }, [addDialogOpen, loadAvailableVehicles])
-
-  // Handle add/edit driver
-  const handleAddDriver = () => {
-    setEditingDriver(null)
-    setFormData(initialFormData)
-    setAddDialogOpen(true)
-  }
-
-  const handleEditDriver = (driver: Driver) => {
-    setEditingDriver(driver)
-    setFormData({
-      name: driver.name,
-      phone: driver.phone,
-      email: driver.email || "",
-      licenseNumber: driver.licenseNumber,
-      licenseType: driver.licenseType,
-      licenseExpiry: driver.licenseExpiry ? format(new Date(driver.licenseExpiry), "yyyy-MM-dd") : "",
-      nationalId: driver.nationalId || "",
-      address: driver.address || "",
-      emergencyContact: driver.emergencyContact || "",
-      emergencyPhone: driver.emergencyPhone || "",
-      bloodType: driver.bloodType || "",
-      status: driver.status,
-      available: driver.available,
-      joinedDate: driver.joinedDate ? format(new Date(driver.joinedDate), "yyyy-MM-dd") : "",
-      notes: driver.notes || "",
-      vehicleId: driver.vehicleId || ""
-    })
-    setAddDialogOpen(true)
-  }
-
-  const handleSaveDriver = async () => {
-    setIsSaving(true)
-    try {
-      const dataToSend = {
-        ...formData,
-        email: formData.email || null,
-        licenseExpiry: formData.licenseExpiry ? new Date(formData.licenseExpiry).toISOString() : null,
-        nationalId: formData.nationalId || null,
-        address: formData.address || null,
-        emergencyContact: formData.emergencyContact || null,
-        emergencyPhone: formData.emergencyPhone || null,
-        bloodType: formData.bloodType || null,
-        joinedDate: formData.joinedDate ? new Date(formData.joinedDate).toISOString() : null,
-        notes: formData.notes || null,
-        vehicleId: formData.vehicleId || null
-      }
-
-      const result = editingDriver
-        ? await updateDriver(editingDriver.id, dataToSend)
-        : await createDriver(dataToSend)
-      
-      if (result.success) {
-        toast({
-          title: "Başarılı",
-          description: editingDriver ? "Sürücü güncellendi" : "Sürücü eklendi"
-        })
-        setAddDialogOpen(false)
-        loadDrivers()
-      } else {
-        throw new Error(result.error)
-      }
-    } catch (error: any) {
-      toast({
-        title: "Hata",
-        description: error.message || "İşlem sırasında bir hata oluştu",
-        variant: "destructive"
-      })
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  const handleDeleteDriver = (driver: Driver) => {
-    setDriverToDelete(driver)
-    setDeleteDialogOpen(true)
-  }
-
-  const handleDeleteConfirm = async () => {
-    if (!driverToDelete) return
-    
-    setIsSaving(true)
-    try {
-      const result = await deleteDriver(driverToDelete.id)
-      
-      if (result.success) {
-        toast({
-          title: "Başarılı",
-          description: "Sürücü silindi"
-        })
-        setDeleteDialogOpen(false)
-        setDriverToDelete(null)
-        loadDrivers()
-      } else {
-        throw new Error(result.error)
-      }
-    } catch (error: any) {
-      toast({
-        title: "Hata",
-        description: error.message || "Sürücü silinirken bir hata oluştu",
-        variant: "destructive"
-      })
-    } finally {
-      setIsSaving(false)
-    }
-  }
 
   const handleViewDriver = (driver: Driver) => {
     setViewingDriver(driver)
@@ -487,10 +266,6 @@ export default function DriversPage() {
           <Button variant="outline" onClick={loadDrivers}>
             <RefreshCw className="h-4 w-4 mr-2" />
             Yenile
-          </Button>
-          <Button onClick={handleAddDriver}>
-            <Plus className="h-4 w-4 mr-2" />
-            Yeni Sürücü
           </Button>
         </div>
       </div>
@@ -741,18 +516,6 @@ export default function DriversPage() {
                                 <Eye className="h-4 w-4 mr-2" />
                                 Detayları Gör
                               </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => handleEditDriver(driver)}>
-                                <Edit className="h-4 w-4 mr-2" />
-                                Düzenle
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem 
-                                className="text-red-600"
-                                onClick={() => handleDeleteDriver(driver)}
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Sil
-                              </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>
@@ -793,272 +556,6 @@ export default function DriversPage() {
         </CardContent>
       </Card>
 
-      {/* Add/Edit Dialog */}
-      <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {editingDriver ? "Sürücüyü Düzenle" : "Yeni Sürücü Ekle"}
-            </DialogTitle>
-            <DialogDescription>
-              Sürücü bilgilerini eksiksiz olarak girin
-            </DialogDescription>
-          </DialogHeader>
-          
-          <Tabs defaultValue="personal" className="mt-4">
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="personal">Kişisel Bilgiler</TabsTrigger>
-              <TabsTrigger value="license">Ehliyet & Belgeler</TabsTrigger>
-              <TabsTrigger value="contact">İletişim & Acil</TabsTrigger>
-            </TabsList>
-            
-            <TabsContent value="personal" className="space-y-4 mt-4">
-              <div className="grid gap-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="name">Ad Soyad *</Label>
-                    <Input
-                      id="name"
-                      value={formData.name}
-                      onChange={(e) => setFormData({...formData, name: e.target.value})}
-                      placeholder="Ahmet Yılmaz"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="nationalId">TC Kimlik No</Label>
-                    <Input
-                      id="nationalId"
-                      value={formData.nationalId}
-                      onChange={(e) => setFormData({...formData, nationalId: e.target.value})}
-                      placeholder="12345678901"
-                      maxLength={11}
-                    />
-                  </div>
-                </div>
-                
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="phone">Telefon *</Label>
-                    <Input
-                      id="phone"
-                      value={formData.phone}
-                      onChange={(e) => setFormData({...formData, phone: e.target.value})}
-                      placeholder="0532 123 45 67"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="email">E-posta</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData({...formData, email: e.target.value})}
-                      placeholder="ahmet@example.com"
-                    />
-                  </div>
-                </div>
-                
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="bloodType">Kan Grubu</Label>
-                    <Select
-                      value={formData.bloodType}
-                      onValueChange={(value) => setFormData({...formData, bloodType: value})}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Seçiniz" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="A+">A Rh+</SelectItem>
-                        <SelectItem value="A-">A Rh-</SelectItem>
-                        <SelectItem value="B+">B Rh+</SelectItem>
-                        <SelectItem value="B-">B Rh-</SelectItem>
-                        <SelectItem value="AB+">AB Rh+</SelectItem>
-                        <SelectItem value="AB-">AB Rh-</SelectItem>
-                        <SelectItem value="0+">0 Rh+</SelectItem>
-                        <SelectItem value="0-">0 Rh-</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="joinedDate">İşe Başlama Tarihi</Label>
-                    <Input
-                      id="joinedDate"
-                      type="date"
-                      value={formData.joinedDate}
-                      onChange={(e) => setFormData({...formData, joinedDate: e.target.value})}
-                    />
-                  </div>
-                </div>
-                
-                <div className="space-y-2">
-                  <Label htmlFor="address">Adres</Label>
-                  <Textarea
-                    id="address"
-                    value={formData.address}
-                    onChange={(e) => setFormData({...formData, address: e.target.value})}
-                    placeholder="Ev adresi..."
-                    rows={2}
-                  />
-                </div>
-              </div>
-            </TabsContent>
-            
-            <TabsContent value="license" className="space-y-4 mt-4">
-              <div className="grid gap-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="licenseNumber">Ehliyet No *</Label>
-                    <Input
-                      id="licenseNumber"
-                      value={formData.licenseNumber}
-                      onChange={(e) => setFormData({...formData, licenseNumber: e.target.value})}
-                      placeholder="123456"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="licenseType">Ehliyet Sınıfı *</Label>
-                    <Select
-                      value={formData.licenseType}
-                      onValueChange={(value) => setFormData({...formData, licenseType: value})}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="A">A - Motosiklet</SelectItem>
-                        <SelectItem value="A1">A1 - 125cc Motosiklet</SelectItem>
-                        <SelectItem value="A2">A2 - Motosiklet</SelectItem>
-                        <SelectItem value="B">B - Otomobil</SelectItem>
-                        <SelectItem value="C">C - Kamyon</SelectItem>
-                        <SelectItem value="D">D - Otobüs</SelectItem>
-                        <SelectItem value="E">E - Çekici/Römork</SelectItem>
-                        <SelectItem value="F">F - Traktör</SelectItem>
-                        <SelectItem value="G">G - İş Makinesi</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                
-                <div className="space-y-2">
-                  <Label htmlFor="licenseExpiry">Ehliyet Bitiş Tarihi</Label>
-                  <Input
-                    id="licenseExpiry"
-                    type="date"
-                    value={formData.licenseExpiry}
-                    onChange={(e) => setFormData({...formData, licenseExpiry: e.target.value})}
-                  />
-                </div>
-                
-                <div className="space-y-2">
-                  <Label htmlFor="vehicleId">Atanmış Araç</Label>
-                  <Select
-                    value={formData.vehicleId}
-                    onValueChange={(value) => setFormData({...formData, vehicleId: value})}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Araç seçiniz (Opsiyonel)" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="">Araç Yok</SelectItem>
-                      {availableVehicles.map((vehicle) => (
-                        <SelectItem key={vehicle.id} value={vehicle.id}>
-                          {vehicle.plate} - {vehicle.brand} {vehicle.model}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </TabsContent>
-            
-            <TabsContent value="contact" className="space-y-4 mt-4">
-              <div className="grid gap-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="emergencyContact">Acil Durum İletişim</Label>
-                    <Input
-                      id="emergencyContact"
-                      value={formData.emergencyContact}
-                      onChange={(e) => setFormData({...formData, emergencyContact: e.target.value})}
-                      placeholder="Yakını adı"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="emergencyPhone">Acil Durum Telefon</Label>
-                    <Input
-                      id="emergencyPhone"
-                      value={formData.emergencyPhone}
-                      onChange={(e) => setFormData({...formData, emergencyPhone: e.target.value})}
-                      placeholder="0532 123 45 67"
-                    />
-                  </div>
-                </div>
-                
-                <div className="space-y-2">
-                  <Label htmlFor="notes">Notlar</Label>
-                  <Textarea
-                    id="notes"
-                    value={formData.notes}
-                    onChange={(e) => setFormData({...formData, notes: e.target.value})}
-                    placeholder="Sürücü hakkında notlar..."
-                    rows={3}
-                  />
-                </div>
-              </div>
-            </TabsContent>
-          </Tabs>
-          
-          <Separator className="my-4" />
-          
-          <div className="flex items-center justify-between rounded-lg border p-3">
-            <div className="space-y-0.5">
-              <Label>Sürücü Durumu</Label>
-              <p className="text-sm text-muted-foreground">
-                Sürücü aktif olarak çalışıyor mu?
-              </p>
-            </div>
-            <div className="flex items-center gap-4">
-              <Select
-                value={formData.status}
-                onValueChange={(value: any) => setFormData({...formData, status: value})}
-              >
-                <SelectTrigger className="w-[150px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">Aktif</SelectItem>
-                  <SelectItem value="inactive">Pasif</SelectItem>
-                  <SelectItem value="on_leave">İzinli</SelectItem>
-                </SelectContent>
-              </Select>
-              <Switch
-                checked={formData.available}
-                onCheckedChange={(checked) => setFormData({...formData, available: checked})}
-              />
-            </div>
-          </div>
-          
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAddDialogOpen(false)} disabled={isSaving}>
-              İptal
-            </Button>
-            <Button onClick={handleSaveDriver} disabled={isSaving}>
-              {isSaving ? (
-                <>
-                  <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                  Kaydediliyor...
-                </>
-              ) : (
-                editingDriver ? "Güncelle" : "Ekle"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* View Details Dialog */}
       <Dialog open={viewDialogOpen} onOpenChange={setViewDialogOpen}>
@@ -1228,62 +725,10 @@ export default function DriversPage() {
             <Button variant="outline" onClick={() => setViewDialogOpen(false)}>
               Kapat
             </Button>
-            <Button onClick={() => {
-              setViewDialogOpen(false)
-              if (viewingDriver) {
-                handleEditDriver(viewingDriver)
-              }
-            }}>
-              <Edit className="h-4 w-4 mr-2" />
-              Düzenle
-            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Sürücüyü Sil</DialogTitle>
-            <DialogDescription>
-              <Alert className="mt-4">
-                <AlertTriangle className="h-4 w-4" />
-                <AlertDescription>
-                  <strong>{driverToDelete?.name}</strong> adlı sürücüyü silmek istediğinizden emin misiniz?
-                  Bu işlem geri alınamaz.
-                </AlertDescription>
-              </Alert>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button 
-              variant="outline" 
-              onClick={() => {
-                setDeleteDialogOpen(false)
-                setDriverToDelete(null)
-              }} 
-              disabled={isSaving}
-            >
-              İptal
-            </Button>
-            <Button 
-              variant="destructive" 
-              onClick={handleDeleteConfirm} 
-              disabled={isSaving}
-            >
-              {isSaving ? (
-                <>
-                  <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                  Siliniyor...
-                </>
-              ) : (
-                "Sil"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
