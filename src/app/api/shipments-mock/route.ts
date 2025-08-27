@@ -1,7 +1,180 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+// Mock data for accounts (Cari Hesaplar)
+const mockAccounts = [
+  {
+    id: "acc-1",
+    code: "120.01.001",
+    name: "ABC Lojistik Ltd. Şti.",
+    type: "customer",
+    taxNumber: "1234567890",
+    address: "Sanayi Mah. Lojistik Cad. No:45",
+    city: "İstanbul",
+    country: "Türkiye",
+    phone: "0212 555 12 34",
+    email: "info@abclojistik.com",
+    contact: "Ahmet Yılmaz"
+  },
+  {
+    id: "acc-2",
+    code: "120.01.002",
+    name: "XYZ Tedarik A.Ş.",
+    type: "supplier",
+    taxNumber: "9876543210",
+    address: "Organize Sanayi Bölgesi 3. Cadde No:12",
+    city: "Ankara",
+    country: "Türkiye",
+    phone: "0312 444 56 78",
+    email: "tedarik@xyz.com",
+    contact: "Mehmet Öz"
+  },
+  {
+    id: "acc-3",
+    code: "120.01.003",
+    name: "Beta Market Zinciri",
+    type: "customer",
+    taxNumber: "5554443322",
+    address: "Ticaret Merkezi B Blok",
+    city: "İzmir",
+    country: "Türkiye",
+    phone: "0232 333 44 55",
+    email: "siparis@betamarket.com",
+    contact: "Ayşe Demir"
+  },
+  {
+    id: "acc-4",
+    code: "120.01.004",
+    name: "Global Üretim Ltd.",
+    type: "supplier",
+    taxNumber: "1112223334",
+    address: "Endüstri Bölgesi 5. Sokak",
+    city: "Bursa",
+    country: "Türkiye",
+    phone: "0224 222 33 44",
+    email: "uretim@global.com",
+    contact: "Can Yıldırım"
+  }
+]
+
+// Mock data for warehouses (Depolar)
+const mockWarehouses = [
+  {
+    id: "wh-1",
+    code: "DEPO-01",
+    name: "Ana Depo - İstanbul",
+    type: "main",
+    isCustomerWarehouse: false,
+    address: "Lojistik Merkez A-1",
+    city: "İstanbul",
+    capacity: 10000,
+    currentStock: 6500,
+    manager: "Ali Veli",
+    phone: "0212 666 77 88"
+  },
+  {
+    id: "wh-2",
+    code: "DEPO-02",
+    name: "Bölge Deposu - Ankara",
+    type: "regional",
+    isCustomerWarehouse: false,
+    address: "Sanayi Sitesi D-4",
+    city: "Ankara",
+    capacity: 5000,
+    currentStock: 3200,
+    manager: "Fatma Kaya",
+    phone: "0312 555 44 33"
+  },
+  {
+    id: "wh-3",
+    code: "DEPO-03",
+    name: "Müşteri Deposu - Beta Market",
+    type: "customer",
+    isCustomerWarehouse: true,
+    customerId: "acc-3",
+    address: "Beta Market Lojistik Merkezi",
+    city: "İzmir",
+    capacity: 3000,
+    currentStock: 1800,
+    manager: "Zeynep Arslan",
+    phone: "0232 777 88 99"
+  },
+  {
+    id: "wh-4",
+    code: "DEPO-04",
+    name: "Transit Depo - Bursa",
+    type: "transit",
+    isCustomerWarehouse: false,
+    address: "Otoyol Çıkışı No:25",
+    city: "Bursa",
+    capacity: 2000,
+    currentStock: 500,
+    manager: "Hasan Çelik",
+    phone: "0224 888 99 00"
+  }
+]
+
+// Mock data for transporters (Nakliyeciler)
+const mockTransporters = [
+  {
+    id: "trans-1",
+    truckPlate: "34 ABC 123",
+    trailerPlate: "34 TR 456",
+    driverName: "Mustafa Yılmaz",
+    driverTC: "12345678901",
+    driverPhone: "0555 111 22 33",
+    vehicleType: "Tenteli TIR",
+    logisticsCompany: "Hızlı Nakliyat A.Ş.",
+    taxNumber: "9998887776",
+    createdAt: "2024-01-15T10:00:00Z",
+    lastUsed: "2024-12-25T14:30:00Z",
+    totalShipments: 45
+  },
+  {
+    id: "trans-2",
+    truckPlate: "06 XYZ 789",
+    trailerPlate: "06 DR 012",
+    driverName: "Ahmet Demir",
+    driverTC: "98765432109",
+    driverPhone: "0544 222 33 44",
+    vehicleType: "Sal Dorse",
+    logisticsCompany: "Güven Lojistik Ltd.",
+    taxNumber: "5556667778",
+    createdAt: "2024-02-20T11:00:00Z",
+    lastUsed: "2024-12-24T09:15:00Z",
+    totalShipments: 32
+  },
+  {
+    id: "trans-3",
+    truckPlate: "35 DEF 456",
+    trailerPlate: null,
+    driverName: "Mehmet Kara",
+    driverTC: "55544433322",
+    driverPhone: "0533 333 44 55",
+    vehicleType: "Kamyon",
+    logisticsCompany: "Kendi Aracı",
+    taxNumber: null,
+    createdAt: "2024-03-10T08:00:00Z",
+    lastUsed: "2024-12-23T16:45:00Z",
+    totalShipments: 18
+  },
+  {
+    id: "trans-4",
+    truckPlate: "16 GHI 789",
+    trailerPlate: "16 DS 345",
+    driverName: "Ali Çetin",
+    driverTC: "11122233344",
+    driverPhone: "0542 444 55 66",
+    vehicleType: "Damper",
+    logisticsCompany: "Öz Nakliyat",
+    taxNumber: "3334445556",
+    createdAt: "2024-04-05T12:30:00Z",
+    lastUsed: "2024-12-22T13:20:00Z",
+    totalShipments: 27
+  }
+]
+
 // Mock data
-const mockIncomingShipments = [
+const mockShipments = [
   {
     id: "1",
     shipmentNumber: "INC-2024-001",
@@ -124,6 +297,8 @@ const mockIncomingShipments = [
     notes: "Soğuk zincir gerekli"
   }
 ]
+
+const mockIncomingShipments = mockShipments.filter(s => s.type === 'incoming')
 
 const mockOutgoingShipments = [
   {
@@ -282,6 +457,45 @@ const mockOutgoingShipments = [
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams
+    
+    // Check if requesting special data
+    const dataType = searchParams.get('dataType')
+    
+    // Return accounts if requested
+    if (dataType === 'accounts') {
+      const type = searchParams.get('type')
+      let accounts = [...mockAccounts]
+      if (type && type !== 'all') {
+        accounts = accounts.filter(a => a.type === type)
+      }
+      return NextResponse.json({ success: true, data: accounts })
+    }
+    
+    // Return warehouses if requested
+    if (dataType === 'warehouses') {
+      const type = searchParams.get('type')
+      let warehouses = [...mockWarehouses]
+      if (type && type !== 'all') {
+        warehouses = warehouses.filter(w => w.type === type)
+      }
+      return NextResponse.json({ success: true, data: warehouses })
+    }
+    
+    // Return transporters if requested
+    if (dataType === 'transporters') {
+      const truckPlate = searchParams.get('truckPlate')
+      if (truckPlate) {
+        const transporter = mockTransporters.find(t => 
+          t.truckPlate.toLowerCase().replace(/\s/g, '') === truckPlate.toLowerCase().replace(/\s/g, '')
+        )
+        return NextResponse.json({ 
+          success: true, 
+          data: transporter || null,
+          found: !!transporter 
+        })
+      }
+      return NextResponse.json({ success: true, data: mockTransporters })
+    }
     const type = searchParams.get('type') || ''
     const status = searchParams.get('status') || ''
     const priority = searchParams.get('priority') || ''

@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState } from "react"
+import React, { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -17,11 +17,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+} from "@/components/ui/command"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Form,
   FormControl,
@@ -63,36 +71,90 @@ import {
   Hash,
   ArrowUpFromLine,
   ArrowDownToLine,
-  Info
+  Info,
+  Search,
+  Plus,
+  RefreshCw,
+  Warehouse,
+  CreditCard,
+  Check,
+  X,
+  ArrowLeftRight,
+  Undo,
+  PackagePlus
 } from "lucide-react"
 import {
   Alert,
   AlertDescription,
   AlertTitle,
 } from "@/components/ui/alert"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog"
+
+// Types
+interface Account {
+  id: string
+  code: string
+  name: string
+  type: "customer" | "supplier"
+  taxNumber: string
+  address: string
+  city: string
+  country: string
+  phone: string
+  email: string
+  contact: string
+}
+
+interface Warehouse {
+  id: string
+  code: string
+  name: string
+  type: string
+  isCustomerWarehouse: boolean
+  customerId?: string
+  address: string
+  city: string
+  capacity: number
+  currentStock: number
+  manager: string
+  phone: string
+}
+
+interface Transporter {
+  id: string
+  truckPlate: string
+  trailerPlate: string | null
+  driverName: string
+  driverTC: string
+  driverPhone: string
+  vehicleType: string
+  logisticsCompany: string
+  taxNumber: string | null
+  createdAt: string
+  lastUsed: string
+  totalShipments: number
+}
 
 // Form validation schema
 const shipmentFormSchema = z.object({
-  type: z.enum(["incoming", "outgoing"]),
+  type: z.enum(["incoming", "outgoing", "transfer", "return", "consignment"]),
   priority: z.enum(["low", "medium", "high", "urgent"]),
   
-  // Origin information
-  originName: z.string().min(2, "Gönderici adı en az 2 karakter olmalıdır"),
-  originAddress: z.string().min(5, "Gönderici adresi zorunludur"),
-  originCity: z.string().min(2, "Şehir zorunludur"),
-  originCountry: z.string().min(2, "Ülke zorunludur"),
-  originContact: z.string().optional(),
-  originPhone: z.string().optional(),
-  originEmail: z.string().email().optional().or(z.literal("")),
+  // Account selection
+  originAccountId: z.string().min(1, "Gönderici cari hesap seçimi zorunludur"),
+  destinationAccountId: z.string().min(1, "Alıcı cari hesap seçimi zorunludur"),
   
-  // Destination information
-  destinationName: z.string().min(2, "Alıcı adı en az 2 karakter olmalıdır"),
-  destinationAddress: z.string().min(5, "Alıcı adresi zorunludur"),
-  destinationCity: z.string().min(2, "Şehir zorunludur"),
-  destinationCountry: z.string().min(2, "Ülke zorunludur"),
-  destinationContact: z.string().optional(),
-  destinationPhone: z.string().optional(),
-  destinationEmail: z.string().email().optional().or(z.literal("")),
+  // Warehouse selection
+  originWarehouseId: z.string().min(1, "Çıkış deposu seçimi zorunludur"),
+  destinationWarehouseId: z.string().min(1, "Giriş deposu seçimi zorunludur"),
+  isCustomerWarehouse: z.boolean().default(false),
   
   // Cargo information
   cargoDescription: z.string().min(3, "Kargo açıklaması zorunludur"),
@@ -101,11 +163,15 @@ const shipmentFormSchema = z.object({
   cargoQuantity: z.string().optional(),
   cargoValue: z.string().optional(),
   
-  // Vehicle and driver (optional)
-  vehiclePlate: z.string().optional(),
-  vehicleType: z.string().optional(),
+  // Transport information
+  truckPlate: z.string().optional(),
+  trailerPlate: z.string().optional(),
   driverName: z.string().optional(),
+  driverTC: z.string().optional(),
   driverPhone: z.string().optional(),
+  vehicleType: z.string().optional(),
+  logisticsCompany: z.string().optional(),
+  logisticsTaxNumber: z.string().optional(),
   
   // Dates
   pickupDate: z.date().optional(),
@@ -126,44 +192,152 @@ export default function CreateShipmentPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [activeTab, setActiveTab] = useState("basic")
   
+  // Data states
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [transporters, setTransporters] = useState<Transporter[]>([])
+  const [loadingAccounts, setLoadingAccounts] = useState(false)
+  const [loadingWarehouses, setLoadingWarehouses] = useState(false)
+  const [searchingTransporter, setSearchingTransporter] = useState(false)
+  const [foundTransporter, setFoundTransporter] = useState<Transporter | null>(null)
+  const [showNewTransporterDialog, setShowNewTransporterDialog] = useState(false)
+  
+  // Account and Warehouse selection states
+  const [originAccountOpen, setOriginAccountOpen] = useState(false)
+  const [destinationAccountOpen, setDestinationAccountOpen] = useState(false)
+  const [originWarehouseOpen, setOriginWarehouseOpen] = useState(false)
+  const [destinationWarehouseOpen, setDestinationWarehouseOpen] = useState(false)
+  
   const form = useForm<ShipmentFormData>({
     resolver: zodResolver(shipmentFormSchema),
     defaultValues: {
       type: "outgoing",
       priority: "medium",
-      originCountry: "Türkiye",
-      destinationCountry: "Türkiye",
       requiresTracking: true,
       requiresInsurance: false,
       fragile: false,
+      isCustomerWarehouse: false,
     }
   })
+  
+  // Load accounts
+  useEffect(() => {
+    loadAccounts()
+    loadWarehouses()
+  }, [])
+  
+  const loadAccounts = async () => {
+    setLoadingAccounts(true)
+    try {
+      const response = await fetch('/api/shipments-mock?dataType=accounts')
+      const result = await response.json()
+      if (result.success) {
+        setAccounts(result.data || [])
+      }
+    } catch (error) {
+      console.error('Failed to load accounts:', error)
+    } finally {
+      setLoadingAccounts(false)
+    }
+  }
+  
+  const loadWarehouses = async () => {
+    setLoadingWarehouses(true)
+    try {
+      const response = await fetch('/api/shipments-mock?dataType=warehouses')
+      const result = await response.json()
+      if (result.success) {
+        setWarehouses(result.data || [])
+      }
+    } catch (error) {
+      console.error('Failed to load warehouses:', error)
+    } finally {
+      setLoadingWarehouses(false)
+    }
+  }
+  
+  // Search transporter by plate
+  const searchTransporter = async (plate: string) => {
+    if (!plate || plate.length < 3) return
+    
+    setSearchingTransporter(true)
+    try {
+      const response = await fetch(`/api/shipments-mock?dataType=transporters&truckPlate=${encodeURIComponent(plate)}`)
+      const result = await response.json()
+      
+      if (result.success && result.found) {
+        setFoundTransporter(result.data)
+        // Auto-fill form fields
+        form.setValue('trailerPlate', result.data.trailerPlate || '')
+        form.setValue('driverName', result.data.driverName)
+        form.setValue('driverTC', result.data.driverTC)
+        form.setValue('driverPhone', result.data.driverPhone)
+        form.setValue('vehicleType', result.data.vehicleType)
+        form.setValue('logisticsCompany', result.data.logisticsCompany)
+        form.setValue('logisticsTaxNumber', result.data.taxNumber || '')
+        
+        toast({
+          title: "Nakliyeci Bulundu",
+          description: `${result.data.driverName} - ${result.data.logisticsCompany}`,
+        })
+      } else {
+        setFoundTransporter(null)
+        setShowNewTransporterDialog(true)
+      }
+    } catch (error) {
+      console.error('Failed to search transporter:', error)
+    } finally {
+      setSearchingTransporter(false)
+    }
+  }
   
   const onSubmit = async (data: ShipmentFormData) => {
     setIsSubmitting(true)
     
     try {
-      // Prepare the shipment data for API
+      // Get selected account and warehouse details
+      const originAccount = accounts.find(a => a.id === data.originAccountId)
+      const destinationAccount = accounts.find(a => a.id === data.destinationAccountId)
+      const originWarehouse = warehouses.find(w => w.id === data.originWarehouseId)
+      const destinationWarehouse = warehouses.find(w => w.id === data.destinationWarehouseId)
+      
+      // Check if destination is customer warehouse
+      if (data.isCustomerWarehouse && destinationWarehouse?.isCustomerWarehouse) {
+        toast({
+          title: "Uyarı",
+          description: "Müşteri deposuna gönderilen ürünlerde stok kontrolü yapılamayacaktır.",
+          variant: "default",
+        })
+      }
+      
+      // Prepare shipment data
       const shipmentData = {
         type: data.type,
         priority: data.priority,
         origin: {
-          name: data.originName,
-          address: data.originAddress,
-          city: data.originCity,
-          country: data.originCountry,
-          contact: data.originContact,
-          phone: data.originPhone,
-          email: data.originEmail,
+          accountId: data.originAccountId,
+          accountName: originAccount?.name,
+          warehouseId: data.originWarehouseId,
+          warehouseName: originWarehouse?.name,
+          address: originWarehouse?.address || originAccount?.address,
+          city: originWarehouse?.city || originAccount?.city,
+          country: originAccount?.country || "Türkiye",
+          contact: originAccount?.contact,
+          phone: originAccount?.phone,
+          email: originAccount?.email,
         },
         destination: {
-          name: data.destinationName,
-          address: data.destinationAddress,
-          city: data.destinationCity,
-          country: data.destinationCountry,
-          contact: data.destinationContact,
-          phone: data.destinationPhone,
-          email: data.destinationEmail,
+          accountId: data.destinationAccountId,
+          accountName: destinationAccount?.name,
+          warehouseId: data.destinationWarehouseId,
+          warehouseName: destinationWarehouse?.name,
+          address: destinationWarehouse?.address || destinationAccount?.address,
+          city: destinationWarehouse?.city || destinationAccount?.city,
+          country: destinationAccount?.country || "Türkiye",
+          contact: destinationAccount?.contact,
+          phone: destinationAccount?.phone,
+          email: destinationAccount?.email,
+          isCustomerWarehouse: data.isCustomerWarehouse,
         },
         cargo: {
           description: data.cargoDescription,
@@ -172,14 +346,16 @@ export default function CreateShipmentPage() {
           quantity: data.cargoQuantity ? parseInt(data.cargoQuantity) : undefined,
           value: data.cargoValue ? parseFloat(data.cargoValue) : undefined,
         },
-        vehicle: data.vehiclePlate ? {
-          plate: data.vehiclePlate,
-          type: data.vehicleType || "Kamyon",
-        } : undefined,
-        driver: data.driverName ? {
-          name: data.driverName,
-          phone: data.driverPhone || "",
-        } : undefined,
+        transport: {
+          truckPlate: data.truckPlate,
+          trailerPlate: data.trailerPlate,
+          driverName: data.driverName,
+          driverTC: data.driverTC,
+          driverPhone: data.driverPhone,
+          vehicleType: data.vehicleType,
+          logisticsCompany: data.logisticsCompany,
+          logisticsTaxNumber: data.logisticsTaxNumber,
+        },
         pickupDate: data.pickupDate?.toISOString(),
         deliveryDate: data.deliveryDate?.toISOString(),
         notes: data.notes,
@@ -189,6 +365,15 @@ export default function CreateShipmentPage() {
           fragile: data.fragile,
         }
       }
+      
+      // Generate shipment number based on type
+      const typePrefix = {
+        incoming: 'GEL',
+        outgoing: 'GID',
+        transfer: 'TRN',
+        return: 'IAD',
+        consignment: 'KON'
+      }[data.type]
       
       const response = await fetch("/api/shipments-mock", {
         method: "POST",
@@ -206,8 +391,31 @@ export default function CreateShipmentPage() {
           description: `Sevkiyat ${result.data.shipmentNumber} numarası ile oluşturuldu.`,
         })
         
-        // Redirect to the appropriate page
-        router.push(`/shipment/${data.type}`)
+        // Save new transporter if needed
+        if (data.truckPlate && !foundTransporter) {
+          // In a real app, this would save to database
+          console.log('New transporter to save:', {
+            truckPlate: data.truckPlate,
+            trailerPlate: data.trailerPlate,
+            driverName: data.driverName,
+            driverTC: data.driverTC,
+            driverPhone: data.driverPhone,
+            vehicleType: data.vehicleType,
+            logisticsCompany: data.logisticsCompany,
+            logisticsTaxNumber: data.logisticsTaxNumber,
+          })
+        }
+        
+        // Redirect based on type
+        const redirectPath = {
+          incoming: '/shipment/incoming',
+          outgoing: '/shipment/outgoing',
+          transfer: '/shipment/lists',
+          return: '/shipment/lists',
+          consignment: '/shipment/lists'
+        }[data.type]
+        
+        router.push(redirectPath)
       } else {
         throw new Error(result.message || "Sevkiyat oluşturulamadı")
       }
@@ -223,6 +431,28 @@ export default function CreateShipmentPage() {
   }
   
   const shipmentType = form.watch("type")
+  const selectedOriginAccount = accounts.find(a => a.id === form.watch("originAccountId"))
+  const selectedDestinationAccount = accounts.find(a => a.id === form.watch("destinationAccountId"))
+  const selectedOriginWarehouse = warehouses.find(w => w.id === form.watch("originWarehouseId"))
+  const selectedDestinationWarehouse = warehouses.find(w => w.id === form.watch("destinationWarehouseId"))
+  
+  // Get shipment type icon and color
+  const getShipmentTypeIcon = (type: string) => {
+    switch (type) {
+      case 'incoming':
+        return <ArrowDownToLine className="h-4 w-4 text-blue-600" />
+      case 'outgoing':
+        return <ArrowUpFromLine className="h-4 w-4 text-indigo-600" />
+      case 'transfer':
+        return <ArrowLeftRight className="h-4 w-4 text-green-600" />
+      case 'return':
+        return <Undo className="h-4 w-4 text-orange-600" />
+      case 'consignment':
+        return <PackagePlus className="h-4 w-4 text-purple-600" />
+      default:
+        return <Package className="h-4 w-4" />
+    }
+  }
   
   return (
     <div className="space-y-6">
@@ -250,35 +480,57 @@ export default function CreateShipmentPage() {
           {/* Shipment Type Selection */}
           <Card>
             <CardHeader>
-              <CardTitle>Sevkiyat Tipi</CardTitle>
+              <CardTitle>Sevkiyat Tipi ve Öncelik</CardTitle>
               <CardDescription>
-                Oluşturacağınız sevkiyatın tipini seçin
+                Oluşturacağınız sevkiyatın tipini ve önceliğini seçin
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
               <FormField
                 control={form.control}
                 name="type"
                 render={({ field }) => (
                   <FormItem>
+                    <FormLabel>Sevkiyat Tipi</FormLabel>
                     <FormControl>
                       <RadioGroup
                         onValueChange={field.onChange}
                         defaultValue={field.value}
-                        className="grid grid-cols-2 gap-4"
+                        className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"
                       >
                         <div className="flex items-center space-x-2">
                           <RadioGroupItem value="incoming" id="incoming" />
                           <Label htmlFor="incoming" className="flex items-center gap-2 cursor-pointer">
                             <ArrowDownToLine className="h-4 w-4 text-blue-600" />
-                            Gelen Sevkiyat
+                            Gelen
                           </Label>
                         </div>
                         <div className="flex items-center space-x-2">
                           <RadioGroupItem value="outgoing" id="outgoing" />
                           <Label htmlFor="outgoing" className="flex items-center gap-2 cursor-pointer">
                             <ArrowUpFromLine className="h-4 w-4 text-indigo-600" />
-                            Giden Sevkiyat
+                            Giden
+                          </Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="transfer" id="transfer" />
+                          <Label htmlFor="transfer" className="flex items-center gap-2 cursor-pointer">
+                            <ArrowLeftRight className="h-4 w-4 text-green-600" />
+                            Transfer
+                          </Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="return" id="return" />
+                          <Label htmlFor="return" className="flex items-center gap-2 cursor-pointer">
+                            <Undo className="h-4 w-4 text-orange-600" />
+                            İade
+                          </Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="consignment" id="consignment" />
+                          <Label htmlFor="consignment" className="flex items-center gap-2 cursor-pointer">
+                            <PackagePlus className="h-4 w-4 text-purple-600" />
+                            Konsinye
                           </Label>
                         </div>
                       </RadioGroup>
@@ -288,51 +540,49 @@ export default function CreateShipmentPage() {
                 )}
               />
               
-              <div className="mt-4">
-                <FormField
-                  control={form.control}
-                  name="priority"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Öncelik</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Öncelik seçin" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="low">
-                            <div className="flex items-center gap-2">
-                              <div className="h-2 w-2 rounded-full bg-gray-400" />
-                              Düşük
-                            </div>
-                          </SelectItem>
-                          <SelectItem value="medium">
-                            <div className="flex items-center gap-2">
-                              <div className="h-2 w-2 rounded-full bg-blue-500" />
-                              Normal
-                            </div>
-                          </SelectItem>
-                          <SelectItem value="high">
-                            <div className="flex items-center gap-2">
-                              <div className="h-2 w-2 rounded-full bg-orange-500" />
-                              Yüksek
-                            </div>
-                          </SelectItem>
-                          <SelectItem value="urgent">
-                            <div className="flex items-center gap-2">
-                              <div className="h-2 w-2 rounded-full bg-red-500" />
-                              Acil
-                            </div>
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
+              <FormField
+                control={form.control}
+                name="priority"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Öncelik</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Öncelik seçin" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="low">
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 w-2 rounded-full bg-gray-400" />
+                            Düşük
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="medium">
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 w-2 rounded-full bg-blue-500" />
+                            Normal
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="high">
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 w-2 rounded-full bg-orange-500" />
+                            Yüksek
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="urgent">
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 w-2 rounded-full bg-red-500" />
+                            Acil
+                          </div>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
             </CardContent>
           </Card>
           
@@ -343,7 +593,7 @@ export default function CreateShipmentPage() {
                 <div className="border-b">
                   <TabsList className="grid w-full grid-cols-5 h-auto p-0 bg-transparent">
                     <TabsTrigger value="basic" className="rounded-none border-b-2 data-[state=active]:border-primary">
-                      Gönderici/Alıcı
+                      Cari/Depo
                     </TabsTrigger>
                     <TabsTrigger value="cargo" className="rounded-none border-b-2 data-[state=active]:border-primary">
                       Kargo Bilgileri
@@ -361,255 +611,367 @@ export default function CreateShipmentPage() {
                 </div>
                 
                 <div className="p-6">
-                  {/* Basic Information Tab */}
+                  {/* Basic Information Tab - Account and Warehouse Selection */}
                   <TabsContent value="basic" className="space-y-6 mt-0">
                     <div className="grid gap-6 md:grid-cols-2">
                       {/* Origin Section */}
                       <div className="space-y-4">
                         <div className="flex items-center gap-2 text-lg font-semibold">
                           <Building className="h-5 w-5 text-muted-foreground" />
-                          {shipmentType === "incoming" ? "Gönderici Bilgileri" : "Çıkış Noktası"}
+                          {shipmentType === "incoming" ? "Gönderici" : "Çıkış Noktası"}
                         </div>
                         
+                        {/* Origin Account Selection */}
                         <FormField
                           control={form.control}
-                          name="originName"
+                          name="originAccountId"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>İsim/Firma *</FormLabel>
-                              <FormControl>
-                                <Input placeholder="Örn: ABC Lojistik Ltd." {...field} />
-                              </FormControl>
+                              <FormLabel>Cari Hesap *</FormLabel>
+                              <Popover open={originAccountOpen} onOpenChange={setOriginAccountOpen}>
+                                <PopoverTrigger asChild>
+                                  <FormControl>
+                                    <Button
+                                      variant="outline"
+                                      role="combobox"
+                                      className={cn(
+                                        "w-full justify-between",
+                                        !field.value && "text-muted-foreground"
+                                      )}
+                                    >
+                                      {field.value
+                                        ? accounts.find((account) => account.id === field.value)?.name
+                                        : "Cari hesap seçin..."}
+                                      <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                    </Button>
+                                  </FormControl>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-[400px] p-0">
+                                  <Command>
+                                    <CommandInput placeholder="Cari hesap ara..." />
+                                    <CommandEmpty>Cari hesap bulunamadı.</CommandEmpty>
+                                    <CommandGroup>
+                                      {loadingAccounts ? (
+                                        <CommandItem>Yükleniyor...</CommandItem>
+                                      ) : (
+                                        accounts
+                                          .filter(a => shipmentType === "incoming" ? a.type === "supplier" : true)
+                                          .map((account) => (
+                                            <CommandItem
+                                              key={account.id}
+                                              value={account.id}
+                                              onSelect={() => {
+                                                form.setValue("originAccountId", account.id)
+                                                setOriginAccountOpen(false)
+                                              }}
+                                            >
+                                              <Check
+                                                className={cn(
+                                                  "mr-2 h-4 w-4",
+                                                  field.value === account.id ? "opacity-100" : "opacity-0"
+                                                )}
+                                              />
+                                              <div>
+                                                <div className="font-medium">{account.name}</div>
+                                                <div className="text-xs text-muted-foreground">
+                                                  {account.code} - {account.city}
+                                                </div>
+                                              </div>
+                                            </CommandItem>
+                                          ))
+                                      )}
+                                    </CommandGroup>
+                                  </Command>
+                                </PopoverContent>
+                              </Popover>
                               <FormMessage />
                             </FormItem>
                           )}
                         />
                         
+                        {/* Show selected account details */}
+                        {selectedOriginAccount && (
+                          <div className="rounded-lg border p-3 text-sm space-y-1">
+                            <div className="font-medium">{selectedOriginAccount.name}</div>
+                            <div className="text-muted-foreground">{selectedOriginAccount.address}</div>
+                            <div className="text-muted-foreground">{selectedOriginAccount.city}</div>
+                            {selectedOriginAccount.contact && (
+                              <div className="text-muted-foreground">İletişim: {selectedOriginAccount.contact}</div>
+                            )}
+                          </div>
+                        )}
+                        
+                        {/* Origin Warehouse Selection */}
                         <FormField
                           control={form.control}
-                          name="originAddress"
+                          name="originWarehouseId"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Adres *</FormLabel>
-                              <FormControl>
-                                <Textarea 
-                                  placeholder="Detaylı adres bilgisi..."
-                                  className="min-h-[80px]"
-                                  {...field}
-                                />
-                              </FormControl>
+                              <FormLabel>Çıkış Deposu *</FormLabel>
+                              <Popover open={originWarehouseOpen} onOpenChange={setOriginWarehouseOpen}>
+                                <PopoverTrigger asChild>
+                                  <FormControl>
+                                    <Button
+                                      variant="outline"
+                                      role="combobox"
+                                      className={cn(
+                                        "w-full justify-between",
+                                        !field.value && "text-muted-foreground"
+                                      )}
+                                    >
+                                      {field.value
+                                        ? warehouses.find((warehouse) => warehouse.id === field.value)?.name
+                                        : "Depo seçin..."}
+                                      <Warehouse className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                    </Button>
+                                  </FormControl>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-[400px] p-0">
+                                  <Command>
+                                    <CommandInput placeholder="Depo ara..." />
+                                    <CommandEmpty>Depo bulunamadı.</CommandEmpty>
+                                    <CommandGroup>
+                                      {loadingWarehouses ? (
+                                        <CommandItem>Yükleniyor...</CommandItem>
+                                      ) : (
+                                        warehouses
+                                          .filter(w => !w.isCustomerWarehouse)
+                                          .map((warehouse) => (
+                                            <CommandItem
+                                              key={warehouse.id}
+                                              value={warehouse.id}
+                                              onSelect={() => {
+                                                form.setValue("originWarehouseId", warehouse.id)
+                                                setOriginWarehouseOpen(false)
+                                              }}
+                                            >
+                                              <Check
+                                                className={cn(
+                                                  "mr-2 h-4 w-4",
+                                                  field.value === warehouse.id ? "opacity-100" : "opacity-0"
+                                                )}
+                                              />
+                                              <div>
+                                                <div className="font-medium">{warehouse.name}</div>
+                                                <div className="text-xs text-muted-foreground">
+                                                  {warehouse.code} - Kapasite: {warehouse.currentStock}/{warehouse.capacity}
+                                                </div>
+                                              </div>
+                                            </CommandItem>
+                                          ))
+                                      )}
+                                    </CommandGroup>
+                                  </Command>
+                                </PopoverContent>
+                              </Popover>
                               <FormMessage />
                             </FormItem>
                           )}
                         />
                         
-                        <div className="grid grid-cols-2 gap-4">
-                          <FormField
-                            control={form.control}
-                            name="originCity"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Şehir *</FormLabel>
-                                <FormControl>
-                                  <Input placeholder="Örn: İstanbul" {...field} />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
+                        {/* Show selected warehouse details */}
+                        {selectedOriginWarehouse && (
+                          <div className="rounded-lg border p-3 text-sm space-y-1">
+                            <div className="font-medium">{selectedOriginWarehouse.name}</div>
+                            <div className="text-muted-foreground">{selectedOriginWarehouse.address}</div>
+                            <div className="text-muted-foreground">
+                              Stok: {selectedOriginWarehouse.currentStock} / {selectedOriginWarehouse.capacity}
+                            </div>
+                            {selectedOriginWarehouse.manager && (
+                              <div className="text-muted-foreground">Müdür: {selectedOriginWarehouse.manager}</div>
                             )}
-                          />
-                          
-                          <FormField
-                            control={form.control}
-                            name="originCountry"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Ülke *</FormLabel>
-                                <FormControl>
-                                  <Input placeholder="Örn: Türkiye" {...field} />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                        </div>
-                        
-                        <FormField
-                          control={form.control}
-                          name="originContact"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>İletişim Kişisi</FormLabel>
-                              <FormControl>
-                                <Input 
-                                  placeholder="Örn: Ahmet Yılmaz"
-                                  {...field}
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        
-                        <div className="grid grid-cols-2 gap-4">
-                          <FormField
-                            control={form.control}
-                            name="originPhone"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Telefon</FormLabel>
-                                <FormControl>
-                                  <Input 
-                                    placeholder="Örn: 0212 123 45 67"
-                                    {...field}
-                                  />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                          
-                          <FormField
-                            control={form.control}
-                            name="originEmail"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>E-posta</FormLabel>
-                                <FormControl>
-                                  <Input 
-                                    type="email"
-                                    placeholder="ornek@sirket.com"
-                                    {...field}
-                                  />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                        </div>
+                          </div>
+                        )}
                       </div>
                       
                       {/* Destination Section */}
                       <div className="space-y-4">
                         <div className="flex items-center gap-2 text-lg font-semibold">
                           <MapPin className="h-5 w-5 text-muted-foreground" />
-                          {shipmentType === "incoming" ? "Alıcı Bilgileri" : "Varış Noktası"}
+                          {shipmentType === "incoming" ? "Alıcı" : "Varış Noktası"}
                         </div>
                         
+                        {/* Destination Account Selection */}
                         <FormField
                           control={form.control}
-                          name="destinationName"
+                          name="destinationAccountId"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>İsim/Firma *</FormLabel>
-                              <FormControl>
-                                <Input placeholder="Örn: XYZ Market" {...field} />
-                              </FormControl>
+                              <FormLabel>Cari Hesap *</FormLabel>
+                              <Popover open={destinationAccountOpen} onOpenChange={setDestinationAccountOpen}>
+                                <PopoverTrigger asChild>
+                                  <FormControl>
+                                    <Button
+                                      variant="outline"
+                                      role="combobox"
+                                      className={cn(
+                                        "w-full justify-between",
+                                        !field.value && "text-muted-foreground"
+                                      )}
+                                    >
+                                      {field.value
+                                        ? accounts.find((account) => account.id === field.value)?.name
+                                        : "Cari hesap seçin..."}
+                                      <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                    </Button>
+                                  </FormControl>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-[400px] p-0">
+                                  <Command>
+                                    <CommandInput placeholder="Cari hesap ara..." />
+                                    <CommandEmpty>Cari hesap bulunamadı.</CommandEmpty>
+                                    <CommandGroup>
+                                      {loadingAccounts ? (
+                                        <CommandItem>Yükleniyor...</CommandItem>
+                                      ) : (
+                                        accounts
+                                          .filter(a => shipmentType === "outgoing" ? a.type === "customer" : true)
+                                          .map((account) => (
+                                            <CommandItem
+                                              key={account.id}
+                                              value={account.id}
+                                              onSelect={() => {
+                                                form.setValue("destinationAccountId", account.id)
+                                                setDestinationAccountOpen(false)
+                                              }}
+                                            >
+                                              <Check
+                                                className={cn(
+                                                  "mr-2 h-4 w-4",
+                                                  field.value === account.id ? "opacity-100" : "opacity-0"
+                                                )}
+                                              />
+                                              <div>
+                                                <div className="font-medium">{account.name}</div>
+                                                <div className="text-xs text-muted-foreground">
+                                                  {account.code} - {account.city}
+                                                </div>
+                                              </div>
+                                            </CommandItem>
+                                          ))
+                                      )}
+                                    </CommandGroup>
+                                  </Command>
+                                </PopoverContent>
+                              </Popover>
                               <FormMessage />
                             </FormItem>
                           )}
                         />
                         
+                        {/* Show selected account details */}
+                        {selectedDestinationAccount && (
+                          <div className="rounded-lg border p-3 text-sm space-y-1">
+                            <div className="font-medium">{selectedDestinationAccount.name}</div>
+                            <div className="text-muted-foreground">{selectedDestinationAccount.address}</div>
+                            <div className="text-muted-foreground">{selectedDestinationAccount.city}</div>
+                            {selectedDestinationAccount.contact && (
+                              <div className="text-muted-foreground">İletişim: {selectedDestinationAccount.contact}</div>
+                            )}
+                          </div>
+                        )}
+                        
+                        {/* Destination Warehouse Selection */}
                         <FormField
                           control={form.control}
-                          name="destinationAddress"
+                          name="destinationWarehouseId"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Adres *</FormLabel>
-                              <FormControl>
-                                <Textarea 
-                                  placeholder="Detaylı adres bilgisi..."
-                                  className="min-h-[80px]"
-                                  {...field}
-                                />
-                              </FormControl>
+                              <FormLabel>Giriş Deposu *</FormLabel>
+                              <Popover open={destinationWarehouseOpen} onOpenChange={setDestinationWarehouseOpen}>
+                                <PopoverTrigger asChild>
+                                  <FormControl>
+                                    <Button
+                                      variant="outline"
+                                      role="combobox"
+                                      className={cn(
+                                        "w-full justify-between",
+                                        !field.value && "text-muted-foreground"
+                                      )}
+                                    >
+                                      {field.value
+                                        ? warehouses.find((warehouse) => warehouse.id === field.value)?.name
+                                        : "Depo seçin..."}
+                                      <Warehouse className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                    </Button>
+                                  </FormControl>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-[400px] p-0">
+                                  <Command>
+                                    <CommandInput placeholder="Depo ara..." />
+                                    <CommandEmpty>Depo bulunamadı.</CommandEmpty>
+                                    <CommandGroup>
+                                      {loadingWarehouses ? (
+                                        <CommandItem>Yükleniyor...</CommandItem>
+                                      ) : (
+                                        warehouses.map((warehouse) => (
+                                          <CommandItem
+                                            key={warehouse.id}
+                                            value={warehouse.id}
+                                            onSelect={() => {
+                                              form.setValue("destinationWarehouseId", warehouse.id)
+                                              form.setValue("isCustomerWarehouse", warehouse.isCustomerWarehouse)
+                                              setDestinationWarehouseOpen(false)
+                                            }}
+                                          >
+                                            <Check
+                                              className={cn(
+                                                "mr-2 h-4 w-4",
+                                                field.value === warehouse.id ? "opacity-100" : "opacity-0"
+                                              )}
+                                            />
+                                            <div>
+                                              <div className="font-medium">
+                                                {warehouse.name}
+                                                {warehouse.isCustomerWarehouse && (
+                                                  <Badge variant="secondary" className="ml-2 text-xs">Müşteri</Badge>
+                                                )}
+                                              </div>
+                                              <div className="text-xs text-muted-foreground">
+                                                {warehouse.code} - Kapasite: {warehouse.currentStock}/{warehouse.capacity}
+                                              </div>
+                                            </div>
+                                          </CommandItem>
+                                        ))
+                                      )}
+                                    </CommandGroup>
+                                  </Command>
+                                </PopoverContent>
+                              </Popover>
                               <FormMessage />
                             </FormItem>
                           )}
                         />
                         
-                        <div className="grid grid-cols-2 gap-4">
-                          <FormField
-                            control={form.control}
-                            name="destinationCity"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Şehir *</FormLabel>
-                                <FormControl>
-                                  <Input placeholder="Örn: Ankara" {...field} />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
+                        {/* Show selected warehouse details */}
+                        {selectedDestinationWarehouse && (
+                          <div className="rounded-lg border p-3 text-sm space-y-1">
+                            <div className="font-medium">
+                              {selectedDestinationWarehouse.name}
+                              {selectedDestinationWarehouse.isCustomerWarehouse && (
+                                <Badge variant="secondary" className="ml-2 text-xs">Müşteri Deposu</Badge>
+                              )}
+                            </div>
+                            <div className="text-muted-foreground">{selectedDestinationWarehouse.address}</div>
+                            <div className="text-muted-foreground">
+                              Stok: {selectedDestinationWarehouse.currentStock} / {selectedDestinationWarehouse.capacity}
+                            </div>
+                            {selectedDestinationWarehouse.manager && (
+                              <div className="text-muted-foreground">Müdür: {selectedDestinationWarehouse.manager}</div>
                             )}
-                          />
-                          
-                          <FormField
-                            control={form.control}
-                            name="destinationCountry"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Ülke *</FormLabel>
-                                <FormControl>
-                                  <Input placeholder="Örn: Türkiye" {...field} />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                        </div>
+                          </div>
+                        )}
                         
-                        <FormField
-                          control={form.control}
-                          name="destinationContact"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>İletişim Kişisi</FormLabel>
-                              <FormControl>
-                                <Input 
-                                  placeholder="Örn: Mehmet Öz"
-                                  {...field}
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        
-                        <div className="grid grid-cols-2 gap-4">
-                          <FormField
-                            control={form.control}
-                            name="destinationPhone"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Telefon</FormLabel>
-                                <FormControl>
-                                  <Input 
-                                    placeholder="Örn: 0312 987 65 43"
-                                    {...field}
-                                  />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                          
-                          <FormField
-                            control={form.control}
-                            name="destinationEmail"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>E-posta</FormLabel>
-                                <FormControl>
-                                  <Input 
-                                    type="email"
-                                    placeholder="alici@sirket.com"
-                                    {...field}
-                                  />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                        </div>
+                        {/* Customer Warehouse Warning */}
+                        {form.watch("isCustomerWarehouse") && (
+                          <Alert>
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertTitle>Müşteri Deposu</AlertTitle>
+                            <AlertDescription>
+                              Bu depo bir müşteri deposudur. Müşteri depolarında stok kontrolleri yapılamayacaktır.
+                            </AlertDescription>
+                          </Alert>
+                        )}
                       </div>
                     </div>
                   </TabsContent>
@@ -802,100 +1164,210 @@ export default function CreateShipmentPage() {
                       <Info className="h-4 w-4" />
                       <AlertTitle>Taşıma Bilgileri</AlertTitle>
                       <AlertDescription>
-                        Araç ve sürücü bilgileri opsiyoneldir. Daha sonra da eklenebilir.
+                        Çekici plakasını girerek daha önce kayıtlı nakliyeci bilgilerini otomatik getirebilirsiniz.
                       </AlertDescription>
                     </Alert>
                     
-                    <div className="grid gap-6 md:grid-cols-2">
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-2 text-lg font-semibold">
-                          <Truck className="h-5 w-5 text-muted-foreground" />
-                          Araç Bilgileri
-                        </div>
-                        
+                    <div className="grid gap-6">
+                      {/* Truck Plate with Search */}
+                      <div className="grid gap-6 md:grid-cols-2">
                         <FormField
                           control={form.control}
-                          name="vehiclePlate"
+                          name="truckPlate"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Araç Plakası</FormLabel>
-                              <FormControl>
-                                <Input 
-                                  placeholder="Örn: 34 ABC 123"
-                                  {...field}
-                                />
-                              </FormControl>
+                              <FormLabel>Çekici Plakası</FormLabel>
+                              <div className="flex gap-2">
+                                <FormControl>
+                                  <Input 
+                                    placeholder="Örn: 34 ABC 123"
+                                    {...field}
+                                    onChange={(e) => {
+                                      field.onChange(e)
+                                      // Clear found transporter if plate changes
+                                      if (foundTransporter) {
+                                        setFoundTransporter(null)
+                                      }
+                                    }}
+                                  />
+                                </FormControl>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  onClick={() => searchTransporter(field.value || '')}
+                                  disabled={!field.value || searchingTransporter}
+                                >
+                                  {searchingTransporter ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Search className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </div>
                               <FormMessage />
+                              {foundTransporter && (
+                                <div className="text-sm text-green-600 flex items-center gap-1 mt-1">
+                                  <CheckCircle className="h-3 w-3" />
+                                  Nakliyeci bilgileri otomatik dolduruldu
+                                </div>
+                              )}
                             </FormItem>
                           )}
                         />
                         
                         <FormField
                           control={form.control}
-                          name="vehicleType"
+                          name="trailerPlate"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Araç Tipi</FormLabel>
-                              <Select onValueChange={field.onChange} value={field.value}>
-                                <FormControl>
-                                  <SelectTrigger>
-                                    <SelectValue placeholder="Araç tipi seçin" />
-                                  </SelectTrigger>
-                                </FormControl>
-                                <SelectContent>
-                                  <SelectItem value="Kamyon">Kamyon</SelectItem>
-                                  <SelectItem value="TIR">TIR</SelectItem>
-                                  <SelectItem value="Kamyonet">Kamyonet</SelectItem>
-                                  <SelectItem value="Minivan">Minivan</SelectItem>
-                                  <SelectItem value="Kargo">Kargo Aracı</SelectItem>
-                                  <SelectItem value="Konteyner">Konteyner</SelectItem>
-                                </SelectContent>
-                              </Select>
+                              <FormLabel>Dorse Plakası</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  placeholder="Örn: 34 TR 456"
+                                  {...field}
+                                />
+                              </FormControl>
                               <FormMessage />
                             </FormItem>
                           )}
                         />
                       </div>
                       
+                      {/* Driver Information */}
                       <div className="space-y-4">
                         <div className="flex items-center gap-2 text-lg font-semibold">
                           <User className="h-5 w-5 text-muted-foreground" />
                           Sürücü Bilgileri
                         </div>
                         
-                        <FormField
-                          control={form.control}
-                          name="driverName"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Sürücü Adı</FormLabel>
-                              <FormControl>
-                                <Input 
-                                  placeholder="Örn: Ali Veli"
-                                  {...field}
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
+                        <div className="grid gap-4 md:grid-cols-3">
+                          <FormField
+                            control={form.control}
+                            name="driverName"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Sürücü Adı Soyadı</FormLabel>
+                                <FormControl>
+                                  <Input 
+                                    placeholder="Örn: Ahmet Yılmaz"
+                                    {...field}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          
+                          <FormField
+                            control={form.control}
+                            name="driverTC"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>TC Kimlik No</FormLabel>
+                                <FormControl>
+                                  <Input 
+                                    placeholder="11 haneli TC No"
+                                    maxLength={11}
+                                    {...field}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          
+                          <FormField
+                            control={form.control}
+                            name="driverPhone"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Sürücü Telefonu</FormLabel>
+                                <FormControl>
+                                  <Input 
+                                    placeholder="Örn: 0555 123 45 67"
+                                    {...field}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        </div>
+                      </div>
+                      
+                      {/* Vehicle and Logistics Information */}
+                      <div className="space-y-4">
+                        <div className="flex items-center gap-2 text-lg font-semibold">
+                          <Truck className="h-5 w-5 text-muted-foreground" />
+                          Araç ve Lojistik Bilgileri
+                        </div>
                         
-                        <FormField
-                          control={form.control}
-                          name="driverPhone"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Sürücü Telefonu</FormLabel>
-                              <FormControl>
-                                <Input 
-                                  placeholder="Örn: 0555 123 45 67"
-                                  {...field}
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
+                        <div className="grid gap-4 md:grid-cols-3">
+                          <FormField
+                            control={form.control}
+                            name="vehicleType"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Araç Tipi</FormLabel>
+                                <Select onValueChange={field.onChange} value={field.value}>
+                                  <FormControl>
+                                    <SelectTrigger>
+                                      <SelectValue placeholder="Araç tipi seçin" />
+                                    </SelectTrigger>
+                                  </FormControl>
+                                  <SelectContent>
+                                    <SelectItem value="Tenteli TIR">Tenteli TIR</SelectItem>
+                                    <SelectItem value="Sal Dorse">Sal Dorse</SelectItem>
+                                    <SelectItem value="Damper">Damper</SelectItem>
+                                    <SelectItem value="Frigo">Frigorifik</SelectItem>
+                                    <SelectItem value="Lowbed">Lowbed</SelectItem>
+                                    <SelectItem value="Tanker">Tanker</SelectItem>
+                                    <SelectItem value="Konteyner">Konteyner</SelectItem>
+                                    <SelectItem value="Kamyon">Kamyon</SelectItem>
+                                    <SelectItem value="Kamyonet">Kamyonet</SelectItem>
+                                    <SelectItem value="Minivan">Minivan</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          
+                          <FormField
+                            control={form.control}
+                            name="logisticsCompany"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Lojistik Firması</FormLabel>
+                                <FormControl>
+                                  <Input 
+                                    placeholder="Örn: Hızlı Nakliyat A.Ş."
+                                    {...field}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          
+                          <FormField
+                            control={form.control}
+                            name="logisticsTaxNumber"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Vergi No</FormLabel>
+                                <FormControl>
+                                  <Input 
+                                    placeholder="10 haneli vergi no"
+                                    maxLength={10}
+                                    {...field}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        </div>
                       </div>
                     </div>
                   </TabsContent>
@@ -1078,6 +1550,31 @@ export default function CreateShipmentPage() {
           </Card>
         </form>
       </Form>
+      
+      {/* New Transporter Dialog */}
+      <Dialog open={showNewTransporterDialog} onOpenChange={setShowNewTransporterDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Yeni Nakliyeci</DialogTitle>
+            <DialogDescription>
+              Bu plaka sistemde kayıtlı değil. Yeni nakliyeci olarak kaydedilecektir.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-4">
+            <div className="text-sm">
+              <strong>Çekici Plakası:</strong> {form.watch("truckPlate")}
+            </div>
+            <div className="text-sm text-muted-foreground">
+              Form doldurulduktan sonra bu nakliyeci bilgileri otomatik olarak kaydedilecektir.
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowNewTransporterDialog(false)}>
+              Anladım
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
