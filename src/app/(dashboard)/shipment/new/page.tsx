@@ -4,18 +4,24 @@ import React from "react"
 import { useRouter } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { PlusCircle, PackagePlus, Truck, Package, ArrowUpFromLine, ArrowDownToLine } from "lucide-react"
+import { PlusCircle, PackagePlus, Truck, Package, ArrowUpFromLine, ArrowDownToLine, Plus } from "lucide-react"
 
 export default function NewShipmentPage() {
   const router = useRouter()
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Yeni Sevkiyat</h1>
-        <p className="text-muted-foreground">
-          Yeni sevkiyat oluşturun ve planlayın
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Yeni Sevkiyat</h1>
+          <p className="text-muted-foreground">
+            Yeni sevkiyat oluşturun ve planlayın
+          </p>
+        </div>
+        <Button onClick={() => router.push('/shipment/create')}>
+          <Plus className="h-4 w-4 mr-2" />
+          Yeni Sevkiyat Oluştur
+        </Button>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
