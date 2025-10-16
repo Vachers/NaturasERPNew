@@ -6,36 +6,49 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Plus, Grid3X3, Table, Download, Filter } from 'lucide-react';
 import Link from 'next/link';
-import { CurrentAccount } from '@/types/current-accounts';
-import { mockCurrentAccounts } from '@/lib/mock-current-accounts-data';
+import { CurrentAccount, CurrentAccountType, RiskLevel } from '@/types/current-accounts';
+import { fetchCurrentAccounts, exportCurrentAccountsToExcel } from '@/lib/api/current-accounts';
 import { CurrentAccountsTable } from '@/components/current-accounts/current-accounts-table';
 import { CurrentAccountCard } from '@/components/current-accounts/current-account-card';
-import { exportCurrentAccountsToExcel } from '@/lib/api/current-accounts';
+import { useToast } from '@/hooks/use-toast';
 
 export default function CurrentAccountCardsPage() {
   const [accounts, setAccounts] = useState<CurrentAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'table' | 'grid'>('table');
+  const { toast } = useToast();
 
   useEffect(() => {
     const loadAccounts = async () => {
       try {
         setLoading(true);
         
-        // Simulate API call - replace with actual API call
-        await new Promise(resolve => setTimeout(resolve, 800));
-        
-        // Use mock data for now
-        setAccounts(mockCurrentAccounts);
+        const response = await fetchCurrentAccounts({});
+        if (response.success && response.data) {
+          setAccounts(response.data);
+        } else {
+          toast({
+            title: 'Hata',
+            description: 'Cari hesaplar yüklenemedi.',
+            variant: 'destructive'
+          });
+          setAccounts([]); // Set empty array on failure
+        }
       } catch (error) {
         console.error('Error loading current accounts:', error);
+        toast({
+          title: 'Hata',
+          description: 'Bir hata oluştu.',
+          variant: 'destructive'
+        });
+        setAccounts([]); // Set empty array on error
       } finally {
         setLoading(false);
       }
     };
 
     loadAccounts();
-  }, []);
+  }, [toast]);
 
   const handleEdit = (account: CurrentAccount) => {
     // Navigate to edit page
@@ -206,7 +219,7 @@ export default function CurrentAccountCardsPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {accounts.filter(a => a.type === 'MUSTERI').length}
+                {accounts.filter(a => a.type === CurrentAccountType.CUSTOMER).length}
               </div>
               <p className="text-xs text-muted-foreground">
                 Toplam müşteri sayısı
@@ -220,7 +233,7 @@ export default function CurrentAccountCardsPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {accounts.filter(a => a.type === 'TEDARIKCI').length}
+                {accounts.filter(a => a.type === CurrentAccountType.SUPPLIER).length}
               </div>
               <p className="text-xs text-muted-foreground">
                 Toplam tedarikçi sayısı
@@ -248,7 +261,7 @@ export default function CurrentAccountCardsPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-orange-600">
-                {accounts.filter(a => a.riskLevel === 'YUKSEK' || a.riskLevel === 'KRITIK').length}
+                {accounts.filter(a => a.riskLevel === RiskLevel.HIGH || a.riskLevel === RiskLevel.CRITICAL).length}
               </div>
               <p className="text-xs text-muted-foreground">
                 Yüksek/kritik risk seviyesi

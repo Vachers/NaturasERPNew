@@ -89,9 +89,9 @@ export function CurrentAccountsTable({
       filtered = filtered.filter(account =>
         account.name.toLowerCase().includes(searchLower) ||
         account.code.toLowerCase().includes(searchLower) ||
-        account.contactInfo.email?.toLowerCase().includes(searchLower) ||
-        account.taxInfo.taxNumber?.includes(searchTerm) ||
-        account.contactInfo.phone?.includes(searchTerm)
+        account.email?.toLowerCase().includes(searchLower) ||
+        account.taxNumber?.includes(searchTerm) ||
+        account.phone?.includes(searchTerm)
       );
     }
 
@@ -415,9 +415,9 @@ export function CurrentAccountsTable({
                   <TableCell>
                     <div className="space-y-1">
                       <div className="font-medium">{account.name}</div>
-                      {account.taxInfo.taxNumber && (
+                      {account.taxNumber && (
                         <div className="text-sm text-muted-foreground">
-                          VN: {account.taxInfo.taxNumber}
+                          VN: {account.taxNumber}
                         </div>
                       )}
                     </div>
@@ -429,16 +429,16 @@ export function CurrentAccountsTable({
                   </TableCell>
                   <TableCell>
                     <div className="space-y-1">
-                      {account.contactInfo.phone && (
+                      {account.phone && (
                         <div className="flex items-center text-sm">
                           <Phone className="h-3 w-3 mr-1" />
-                          {account.contactInfo.phone}
+                          {account.phone}
                         </div>
                       )}
-                      {account.contactInfo.email && (
+                      {account.email && (
                         <div className="flex items-center text-sm">
                           <Mail className="h-3 w-3 mr-1" />
-                          {account.contactInfo.email}
+                          {account.email}
                         </div>
                       )}
                     </div>

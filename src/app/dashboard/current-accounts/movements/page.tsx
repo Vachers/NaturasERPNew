@@ -46,7 +46,6 @@ import {
   MovementFilters,
   AccountStatus
 } from '@/types/current-accounts';
-import { mockCurrentAccountMovements, mockCurrentAccounts } from '@/lib/mock-current-accounts-data';
 
 const documentTypeLabels = {
   [DocumentType.INVOICE]: 'Fatura',
@@ -272,34 +271,72 @@ export default function MovementsPage() {
   });
 
   useEffect(() => {
-    // Load mock data
-    const mockMovements = mockCurrentAccountMovements.slice(0, 50).map(movement => {
-      const account = mockCurrentAccounts.find(acc => acc.id === movement.currentAccountId);
-      return { ...movement, account };
-    });
-    setMovements(mockMovements);
-    setFilteredMovements(mockMovements);
-    
-    // Calculate statistics
-    const totalDebit = mockMovements
-      .filter(m => m.type === MovementType.DEBIT)
-      .reduce((sum, m) => sum + m.amount, 0);
-      
-    const totalCredit = mockMovements
-      .filter(m => m.type === MovementType.CREDIT)
-      .reduce((sum, m) => sum + m.amount, 0);
+    const loadData = async () => {
+      try {
+        setIsLoading(true);
+        
+        // Fetch movements from API
+        const response = await fetch('/api/current-accounts/movements');
+        if (response.ok) {
+          const data = await response.json();
+          const movementsWithAccounts = data.movements || [];
+          
+          setMovements(movementsWithAccounts);
+          setFilteredMovements(movementsWithAccounts);
+          
+          // Calculate statistics
+          const totalDebit = movementsWithAccounts
+            .filter((m: any) => m.type === MovementType.DEBIT)
+            .reduce((sum: number, m: any) => sum + m.amount, 0);
+            
+          const totalCredit = movementsWithAccounts
+            .filter((m: any) => m.type === MovementType.CREDIT)
+            .reduce((sum: number, m: any) => sum + m.amount, 0);
 
-    setStats({
-      totalMovements: mockMovements.length,
-      totalDebit,
-      totalCredit,
-      netBalance: totalCredit - totalDebit,
-      paidCount: mockMovements.filter(m => m.isPaid).length,
-      unpaidCount: mockMovements.filter(m => !m.isPaid).length,
-      overdueCount: mockMovements.filter(m => m.isOverdue).length,
-    });
-    
-    setIsLoading(false);
+          setStats({
+            totalMovements: movementsWithAccounts.length,
+            totalDebit,
+            totalCredit,
+            netBalance: totalCredit - totalDebit,
+            paidCount: movementsWithAccounts.filter((m: any) => m.isPaid).length,
+            unpaidCount: movementsWithAccounts.filter((m: any) => !m.isPaid).length,
+            overdueCount: movementsWithAccounts.filter((m: any) => m.isOverdue).length,
+          });
+        } else {
+          console.error('Failed to fetch movements:', response.statusText);
+          // Set empty data on API failure
+          setMovements([]);
+          setFilteredMovements([]);
+          setStats({
+            totalMovements: 0,
+            totalDebit: 0,
+            totalCredit: 0,
+            netBalance: 0,
+            paidCount: 0,
+            unpaidCount: 0,
+            overdueCount: 0,
+          });
+        }
+      } catch (error) {
+        console.error('Error loading movements:', error);
+        // Set empty data on error
+        setMovements([]);
+        setFilteredMovements([]);
+        setStats({
+          totalMovements: 0,
+          totalDebit: 0,
+          totalCredit: 0,
+          netBalance: 0,
+          paidCount: 0,
+          unpaidCount: 0,
+          overdueCount: 0,
+        });
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadData();
   }, []);
 
   // Apply filters and sorting
@@ -419,19 +456,48 @@ export default function MovementsPage() {
     }
   };
 
-  const handleSaveMovement = (movement: Partial<CurrentAccountMovement>) => {
-    const account = mockCurrentAccounts.find(acc => acc.id === movement.currentAccountId);
-    const movementWithAccount = { ...movement, account } as (CurrentAccountMovement & { account?: CurrentAccount });
+  const handleSaveMovement = async (movement: Partial<CurrentAccountMovement>) => {
+    try {
+      const isEdit = !!movement.id;
+      const endpoint = isEdit ? `/api/current-accounts/movements/${movement.id}` : '/api/current-accounts/movements';
+      const method = isEdit ? 'PUT' : 'POST';
+      
+      const response = await fetch(endpoint, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(movement),
+      });
 
-    setMovements(prev => {
-      const index = prev.findIndex(m => m.id === movement.id);
-      if (index > -1) {
-        const newMovements = [...prev];
-        newMovements[index] = movementWithAccount;
-        return newMovements;
+      if (response.ok) {
+        const savedMovement = await response.json();
+        
+        setMovements(prev => {
+          const index = prev.findIndex(m => m.id === movement.id);
+          if (index > -1) {
+            const newMovements = [...prev];
+            newMovements[index] = savedMovement;
+            return newMovements;
+          }
+          return [savedMovement, ...prev];
+        });
+        
+        toast({
+          title: isEdit ? "Hareket güncellendi" : "Hareket oluşturuldu",
+          description: "İşlem başarıyla tamamlandı",
+        });
+      } else {
+        throw new Error(`Failed to ${isEdit ? 'update' : 'create'} movement`);
       }
-      return [movementWithAccount, ...prev];
-    });
+    } catch (error) {
+      console.error('Error saving movement:', error);
+      toast({
+        title: "Hata",
+        description: "İşlem sırasında bir hata oluştu",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleDeleteMovement = () => {

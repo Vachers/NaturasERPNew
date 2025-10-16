@@ -40,7 +40,6 @@ import {
   AccountStatus,
   CurrentAccountCategory 
 } from '@/types/current-accounts';
-import { mockCurrentAccounts, mockCurrentAccountMovements } from '@/lib/mock-current-accounts-data';
 import { ReportCustomizer, CustomReport } from '@/components/current-accounts/report-customizer';
 import { toast } from '@/hooks/use-toast';
 import { ScheduledReports } from '@/components/current-accounts/scheduled-reports';
@@ -138,60 +137,104 @@ export default function ReportsPage() {
   const [activeAnalysisType, setActiveAnalysisType] = useState<string>('aging');
 
   useEffect(() => {
-    setAccounts(mockCurrentAccounts);
-    // Calculate report statistics
-    const accounts = mockCurrentAccounts;
-    const movements = mockCurrentAccountMovements;
+    const loadData = async () => {
+      try {
+        // Fetch accounts from API
+        const response = await fetch('/api/current-accounts');
+        if (response.ok) {
+          const data = await response.json();
+          const accounts = data.accounts || [];
+          setAccounts(accounts);
 
-    const totalBalance = accounts.reduce((sum, acc) => sum + acc.currentBalance, 0);
-    const totalDebit = accounts.filter(acc => acc.currentBalance < 0).reduce((sum, acc) => sum + Math.abs(acc.currentBalance), 0);
-    const totalCredit = accounts.filter(acc => acc.currentBalance > 0).reduce((sum, acc) => sum + acc.currentBalance, 0);
+          // Calculate report statistics
+          const totalBalance = accounts.reduce((sum: number, acc: any) => sum + (acc.currentBalance || 0), 0);
+          const totalDebit = accounts.filter((acc: any) => (acc.currentBalance || 0) < 0).reduce((sum: number, acc: any) => sum + Math.abs(acc.currentBalance || 0), 0);
+          const totalCredit = accounts.filter((acc: any) => (acc.currentBalance || 0) > 0).reduce((sum: number, acc: any) => sum + (acc.currentBalance || 0), 0);
 
-    // Calculate aging data (mock calculation)
-    const agingData: AgingData = {
-      current: totalCredit * 0.4,
-      days30: totalCredit * 0.3,
-      days60: totalCredit * 0.15,
-      days90: totalCredit * 0.08,
-      days120: totalCredit * 0.05,
-      over120: totalCredit * 0.02,
-      total: totalCredit
+          // Calculate aging data (mock calculation for now)
+          const agingData: AgingData = {
+            current: totalCredit * 0.4,
+            days30: totalCredit * 0.3,
+            days60: totalCredit * 0.15,
+            days90: totalCredit * 0.08,
+            days120: totalCredit * 0.05,
+            over120: totalCredit * 0.02,
+            total: totalCredit
+          };
+
+          // Top debtors and creditors
+          const sortedByBalance = [...accounts].sort((a: any, b: any) => (a.currentBalance || 0) - (b.currentBalance || 0));
+          const topDebtors = sortedByBalance
+            .filter((acc: any) => (acc.currentBalance || 0) < 0)
+            .slice(0, 5)
+            .map((acc: any) => ({
+              name: acc.name,
+              amount: Math.abs(acc.currentBalance || 0),
+              overdueDays: Math.floor(Math.random() * 90)
+            }));
+
+          const topCreditors = sortedByBalance
+            .filter((acc: any) => (acc.currentBalance || 0) > 0)
+            .slice(-5)
+            .reverse()
+            .map((acc: any) => ({
+              name: acc.name,
+              amount: acc.currentBalance || 0
+            }));
+
+          setReportStats({
+            totalAccounts: accounts.length,
+            activeAccounts: accounts.filter((acc: any) => acc.isActive).length,
+            totalBalance,
+            totalDebit,
+            totalCredit,
+            riskAccounts: accounts.filter((acc: any) => acc.riskLevel === RiskLevel.HIGH || acc.riskLevel === RiskLevel.CRITICAL).length,
+            agingData,
+            topDebtors,
+            topCreditors
+          });
+        } else {
+          console.error('Failed to fetch accounts for reports:', response.statusText);
+          setAccounts([]);
+          setReportStats({
+            totalAccounts: 0,
+            activeAccounts: 0,
+            totalBalance: 0,
+            totalDebit: 0,
+            totalCredit: 0,
+            riskAccounts: 0,
+            agingData: {
+              current: 0,
+              days30: 0,
+              days60: 0,
+              days90: 0,
+              days120: 0,
+              over120: 0,
+              total: 0
+            },
+            topDebtors: [],
+            topCreditors: []
+          });
+        }
+      } catch (error) {
+        console.error('Error loading data for reports:', error);
+        setAccounts([]);
+      }
     };
 
-    // Top debtors and creditors
-    const sortedByBalance = [...accounts].sort((a, b) => a.currentBalance - b.currentBalance);
-    const topDebtors = sortedByBalance
-      .filter(acc => acc.currentBalance < 0)
-      .slice(0, 5)
-      .map(acc => ({
-        name: acc.name,
-        amount: Math.abs(acc.currentBalance),
-        overdueDays: Math.floor(Math.random() * 90)
-      }));
-
-    const topCreditors = sortedByBalance
-      .filter(acc => acc.currentBalance > 0)
-      .slice(-5)
-      .reverse()
-      .map(acc => ({
-        name: acc.name,
-        amount: acc.currentBalance
-      }));
-
-    setReportStats({
-      totalAccounts: accounts.length,
-      activeAccounts: accounts.filter(acc => acc.isActive).length,
-      totalBalance,
-      totalDebit,
-      totalCredit,
-      riskAccounts: accounts.filter(acc => acc.riskLevel === RiskLevel.HIGH || acc.riskLevel === RiskLevel.CRITICAL).length,
-      agingData,
-      topDebtors,
-      topCreditors
-    });
+    loadData();
   }, []);
 
   const handlePreviewReport = () => {
+    if (!selectedTemplate) {
+      toast({
+        title: 'Hata',
+        description: 'Lütfen bir rapor şablonu seçin.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     if ((selectedTemplate === 'customer-statement' || selectedTemplate === 'summary-report') && !filters.accountId) {
       toast({
         title: 'Hata',
@@ -202,32 +245,72 @@ export default function ReportsPage() {
     }
 
     // Create preview data based on selected template
-    let previewData: any[] = [];
+    let previewContent = '';
     const selectedAccount = accounts.find(acc => acc.id === filters.accountId);
     
     if (selectedTemplate === 'balance-sheet') {
-      previewData = mockCurrentAccounts.slice(0, 5).map(acc => ({
-        'Cari Kodu': acc.code,
-        'Cari Adı': acc.name,
-        'Borç': formatCurrency(Math.abs(Math.min(acc.currentBalance, 0))),
-        'Alacak': formatCurrency(Math.max(acc.currentBalance, 0)),
-        'Bakiye': formatCurrency(acc.currentBalance)
-      }));
+      const sampleAccounts = accounts.slice(0, 5);
+      previewContent = `CARI HESAP MİZANI RAPORU\n`;
+      previewContent += `Tarih Aralığı: ${dateRange.from?.toLocaleDateString('tr-TR')} - ${dateRange.to?.toLocaleDateString('tr-TR')}\n\n`;
+      previewContent += `ÖZET:\n`;
+      previewContent += `- Toplam Hesap Sayısı: ${sampleAccounts.length}\n`;
+      previewContent += `- Toplam Borç: ${formatCurrency(reportStats?.totalDebit || 0)}\n`;
+      previewContent += `- Toplam Alacak: ${formatCurrency(reportStats?.totalCredit || 0)}\n\n`;
+      previewContent += `İLK 5 HESAP:\n`;
+      sampleAccounts.forEach(acc => {
+        previewContent += `${acc.code} - ${acc.name}: ${formatCurrency(acc.currentBalance || 0)}\n`;
+      });
+    } else if (selectedTemplate === 'aging-analysis') {
+      previewContent = `YAŞLANDIRMA ANALİZİ RAPORU\n`;
+      previewContent += `Tarih: ${new Date().toLocaleDateString('tr-TR')}\n\n`;
+      previewContent += `YAŞLANDIRMA DAĞILIMI:\n`;
+      previewContent += `- Vadesi Gelmemiş: ${formatCurrency(reportStats?.agingData.current || 0)} (40%)\n`;
+      previewContent += `- 0-30 Gün: ${formatCurrency(reportStats?.agingData.days30 || 0)} (30%)\n`;
+      previewContent += `- 31-60 Gün: ${formatCurrency(reportStats?.agingData.days60 || 0)} (15%)\n`;
+      previewContent += `- 61-90 Gün: ${formatCurrency(reportStats?.agingData.days90 || 0)} (8%)\n`;
+      previewContent += `- 91-120 Gün: ${formatCurrency(reportStats?.agingData.days120 || 0)} (5%)\n`;
+      previewContent += `- 120+ Gün: ${formatCurrency(reportStats?.agingData.over120 || 0)} (2%)\n`;
     } else if (selectedTemplate === 'customer-statement' && selectedAccount) {
-      previewData = [{
-        'Cari Kodu': selectedAccount.code,
-        'Cari Adı': selectedAccount.name,
-        'Toplam Bakiye': formatCurrency(selectedAccount.currentBalance),
-        'Risk Seviyesi': selectedAccount.riskLevel,
-        'Durum': selectedAccount.isActive ? 'Aktif' : 'Pasif'
-      }];
+      previewContent = `MÜŞTERİ EKSTRESİ\n`;
+      previewContent += `Müşteri: ${selectedAccount.name}\n`;
+      previewContent += `Kodu: ${selectedAccount.code}\n`;
+      previewContent += `Telefon: ${selectedAccount.contactInfo?.phone || 'Belirtilmemiş'}\n`;
+      previewContent += `E-posta: ${selectedAccount.contactInfo?.email || 'Belirtilmemiş'}\n\n`;
+      previewContent += `MALİ BİLGİLER:\n`;
+      previewContent += `- Güncel Bakiye: ${formatCurrency(selectedAccount.currentBalance || 0)}\n`;
+      previewContent += `- Risk Seviyesi: ${selectedAccount.riskLevel}\n`;
+      previewContent += `- Kredi Limiti: ${formatCurrency(selectedAccount.financialLimits?.creditLimit || 0)}\n`;
+    } else if (selectedTemplate === 'summary-report') {
+      previewContent = `ÖZET RAPOR\n`;
+      previewContent += `Rapor Tarihi: ${new Date().toLocaleDateString('tr-TR')}\n\n`;
+      previewContent += `GENEL İSTATİSTİKLER:\n`;
+      previewContent += `- Toplam Hesap: ${reportStats?.totalAccounts || 0}\n`;
+      previewContent += `- Aktif Hesap: ${reportStats?.activeAccounts || 0}\n`;
+      previewContent += `- Riskli Hesap: ${reportStats?.riskAccounts || 0}\n`;
+      previewContent += `- Net Bakiye: ${formatCurrency(reportStats?.totalBalance || 0)}\n`;
     }
 
-    alert(`Rapor Önizlemesi:\n\n${JSON.stringify(previewData, null, 2)}`);
+    // Show preview in a more user-friendly way
+    const previewWindow = window.open('', '_blank', 'width=600,height=400');
+    if (previewWindow) {
+      previewWindow.document.write(`
+        <html>
+          <head><title>Rapor Önizlemesi</title></head>
+          <body style="font-family: monospace; padding: 20px; white-space: pre-line;">
+            <h2>Rapor Önizlemesi</h2>
+            <hr>
+            ${previewContent}
+            <hr>
+            <button onclick="window.close()" style="margin-top: 20px; padding: 10px 20px;">Kapat</button>
+          </body>
+        </html>
+      `);
+      previewWindow.document.close();
+    }
     
     toast({
       title: 'Önizleme Hazır',
-      description: 'Rapor önizlemesi gösteriliyor.',
+      description: 'Rapor önizlemesi yeni pencerede açıldı.',
     });
   };
 
@@ -257,31 +340,80 @@ export default function ReportsPage() {
       description: 'Raporunuz başarıyla oluşturuldu ve indirme işlemi başlatıldı.',
     });
 
-    // Generate CSV content based on selected template
-    let csvContent = '';
-    if (selectedTemplate === 'balance-sheet') {
-      const headers = ['Cari Kodu', 'Cari Adı', 'Borç', 'Alacak', 'Bakiye'];
-      const rows = mockCurrentAccounts.slice(0, 10).map(acc => [
-        acc.code,
-        acc.name,
-        Math.abs(Math.min(acc.currentBalance, 0)),
-        Math.max(acc.currentBalance, 0),
-        acc.currentBalance
-      ]);
-      csvContent = [headers, ...rows].map(row => row.join(',')).join('\n');
-    } else if (selectedTemplate === 'aging-analysis') {
-      csvContent = 'Yaşlandırma Analizi\nVadesi Gelmemiş,0-30 Gün,31-60 Gün,61-90 Gün,90+ Gün\n40%,30%,15%,10%,5%';
-    } else {
-      csvContent = 'Rapor Türü,Tarih\n' + selectedTemplate + ',' + new Date().toLocaleDateString();
-    }
+    try {
+      // Generate report via API
+      const reportData = {
+        template: selectedTemplate,
+        filters,
+        dateRange
+      };
 
-    const dataStr = "data:text/csv;charset=utf-8," + encodeURIComponent(csvContent);
-    const downloadAnchorNode = document.createElement('a');
-    downloadAnchorNode.setAttribute("href", dataStr);
-    downloadAnchorNode.setAttribute("download", `${selectedTemplate}-${Date.now()}.csv`);
-    document.body.appendChild(downloadAnchorNode);
-    downloadAnchorNode.click();
-    downloadAnchorNode.remove();
+      const response = await fetch('/api/current-accounts/reports', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(reportData),
+      });
+
+      if (response.ok) {
+        // If the API returns a file, handle it
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = `${selectedTemplate}-${Date.now()}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+        
+        toast({
+          title: 'Rapor İndiriliyor',
+          description: 'Raporunuz başarıyla oluşturuldu ve indirme işlemi başlatıldı.',
+        });
+      } else {
+        // Fallback to local generation if API fails
+        let csvContent = '';
+        if (selectedTemplate === 'balance-sheet') {
+          const headers = ['Cari Kodu', 'Cari Adı', 'Borç', 'Alacak', 'Bakiye'];
+          const rows = accounts.slice(0, 50).map(acc => [
+            acc.code,
+            acc.name,
+            Math.abs(Math.min(acc.currentBalance || 0, 0)),
+            Math.max(acc.currentBalance || 0, 0),
+            acc.currentBalance || 0
+          ]);
+          csvContent = [headers, ...rows].map(row => row.join(',')).join('\n');
+        } else if (selectedTemplate === 'aging-analysis') {
+          csvContent = 'Yaşlandırma Analizi\nVadesi Gelmemiş,0-30 Gün,31-60 Gün,61-90 Gün,91-120 Gün,120+ Gün\n';
+          csvContent += `${reportStats?.agingData.current},${reportStats?.agingData.days30},${reportStats?.agingData.days60},${reportStats?.agingData.days90},${reportStats?.agingData.days120},${reportStats?.agingData.over120}`;
+        } else {
+          csvContent = 'Rapor Türü,Tarih\n' + selectedTemplate + ',' + new Date().toLocaleDateString();
+        }
+
+        const dataStr = "data:text/csv;charset=utf-8," + encodeURIComponent(csvContent);
+        const downloadAnchorNode = document.createElement('a');
+        downloadAnchorNode.setAttribute("href", dataStr);
+        downloadAnchorNode.setAttribute("download", `${selectedTemplate}-${Date.now()}.csv`);
+        document.body.appendChild(downloadAnchorNode);
+        downloadAnchorNode.click();
+        downloadAnchorNode.remove();
+        
+        toast({
+          title: 'Rapor İndiriliyor',
+          description: 'Raporunuz yerel olarak oluşturuldu ve indiriliyor.',
+        });
+      }
+    } catch (error) {
+      console.error('Error generating report:', error);
+      toast({
+        title: 'Hata',
+        description: 'Rapor oluşturulurken bir hata oluştu.',
+        variant: 'destructive',
+      });
+    }
   };
 
   const handleCustomReportGeneration = (report: CustomReport) => {

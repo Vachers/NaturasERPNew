@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Plus, TrendingUp, TrendingDown, AlertTriangle, Users } from 'lucide-react';
 import Link from 'next/link';
 import { CurrentAccount, AccountStatistics } from '@/types/current-accounts';
-import { mockCurrentAccounts, mockDataStatistics } from '@/lib/mock-current-accounts-data';
 import { calculateAccountStatistics, formatCurrency } from '@/lib/current-accounts-utils';
 import { AccountsOverview } from '@/components/current-accounts/accounts-overview';
 import { QuickStats } from '@/components/current-accounts/quick-stats';
@@ -19,19 +18,50 @@ export default function CurrentAccountsPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Simulate API call - replace with actual API call
     const loadData = async () => {
       try {
         setIsLoading(true);
         
-        // Simulate loading delay
-        await new Promise(resolve => setTimeout(resolve, 500));
-        
-        // Use mock data for now
-        setAccounts(mockCurrentAccounts);
-        setStatistics(calculateAccountStatistics(mockCurrentAccounts));
+        const response = await fetch('/api/current-accounts');
+        if (response.ok) {
+          const data = await response.json();
+          setAccounts(data.accounts || []);
+          setStatistics(calculateAccountStatistics(data.accounts || []));
+        } else {
+          console.error('Failed to fetch current accounts:', response.statusText);
+          // Set empty data on API failure
+          setAccounts([]);
+          setStatistics({
+            totalAccounts: 0,
+            activeAccounts: 0,
+            inactiveAccounts: 0,
+            customerCount: 0,
+            supplierCount: 0,
+            totalBalance: 0,
+            totalCreditBalance: 0,
+            totalDebitBalance: 0,
+            averageBalance: 0,
+            overdueAccountCount: 0,
+            riskyAccountCount: 0
+          });
+        }
       } catch (error) {
-        console.error('Error loading current accounts data:', error);
+        console.error('Error loading current accounts:', error);
+        // Set empty data on error
+        setAccounts([]);
+        setStatistics({
+          totalAccounts: 0,
+          activeAccounts: 0,
+          inactiveAccounts: 0,
+          customerCount: 0,
+          supplierCount: 0,
+          totalBalance: 0,
+          totalCreditBalance: 0,
+          totalDebitBalance: 0,
+          averageBalance: 0,
+          overdueAccountCount: 0,
+          riskyAccountCount: 0
+        });
       } finally {
         setIsLoading(false);
       }

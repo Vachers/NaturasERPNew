@@ -132,43 +132,76 @@ export interface CurrentAccount {
   category: CurrentAccountCategory;  // Cari Kategorisi
   status: AccountStatus;            // Hesap Durumu
   
-  // Contact & Address Information
-  contactInfo: ContactInfo;         // İletişim Bilgileri
-  billingAddress?: AddressInfo;     // Fatura Adresi
-  shippingAddress?: AddressInfo;    // Sevkiyat Adresi
+  // Contact Information (Flat Structure)
+  phone?: string;                   // Telefon
+  mobile?: string;                  // Cep Telefonu
+  fax?: string;                    // Faks
+  email?: string;                  // E-posta
+  website?: string;                // Website
+  contactPerson?: string;          // İletişim Kişisi
+  contactTitle?: string;           // İletişim Kişisi Unvanı
+  contactPhone?: string;           // İletişim Kişisi Telefonu
+  contactEmail?: string;           // İletişim Kişisi E-postası
+  
+  // Billing Address Information
+  billingStreet?: string;          // Fatura Sokak/Cadde
+  billingDistrict?: string;        // Fatura İlçe
+  billingCity?: string;            // Fatura İl
+  billingPostalCode?: string;      // Fatura Posta Kodu
+  billingCountry?: string;         // Fatura Ülke
+  billingFullAddress?: string;     // Fatura Tam Adres
+  
+  // Shipping Address Information
+  shippingStreet?: string;         // Sevkiyat Sokak/Cadde
+  shippingDistrict?: string;       // Sevkiyat İlçe
+  shippingCity?: string;           // Sevkiyat İl
+  shippingPostalCode?: string;     // Sevkiyat Posta Kodu
+  shippingCountry?: string;        // Sevkiyat Ülke
+  shippingFullAddress?: string;    // Sevkiyat Tam Adres
   
   // Tax Information
-  taxInfo: TaxInfo;                // Vergi Bilgileri
+  taxNumber?: string;              // Vergi Numarası
+  taxOffice?: string;              // Vergi Dairesi
+  identityNumber?: string;         // TC Kimlik No
+  mersisNumber?: string;           // MERSİS No
+  tradeRegisterNumber?: string;    // Ticaret Sicil No
+  isVatExempt?: boolean;           // KDV Muafiyeti
+  vatRate?: number;                // KDV Oranı
   
   // Financial Information
-  financialLimits: FinancialLimits; // Mali Limitler
-  currentBalance: number;           // Güncel Bakiye
-  riskLevel: RiskLevel;            // Risk Seviyesi
-  riskScore?: number;              // Risk Skoru (0-100)
+  creditLimit?: number;            // Kredi Limiti
+  riskLimit?: number;              // Risk Limiti
+  paymentTermDays?: number;        // Ödeme Vadesi (gün)
+  discountRate?: number;           // İndirim Oranı
+  earlyPaymentDiscount?: number;   // Erken Ödeme İndirimi
+  latePaymentInterest?: number;    // Gecikme Faizi
+  currentBalance: number;          // Güncel Bakiye
+  riskLevel: RiskLevel;           // Risk Seviyesi
+  riskScore?: number;             // Risk Skoru (0-100)
   
   // Relationship Information
-  parentAccountId?: string;         // Üst Hesap ID
-  groupCode?: string;               // Grup Kodu
-  salesRepresentativeId?: string;   // Satış Temsilcisi ID
+  parentAccountId?: string;        // Üst Hesap ID
+  groupCode?: string;              // Grup Kodu
+  salesRepresentativeId?: string;  // Satış Temsilcisi ID
   
   // Additional Information
-  notes?: string;                   // Notlar
-  tags?: string[];                 // Etiketler
+  notes?: string;                  // Notlar
+  tags?: string[] | string;       // Etiketler (can be array or JSON string)
   attachments?: AttachmentInfo[];  // Ekli Dosyalar
   
   // System Information
   isActive: boolean;               // Aktif mi?
-  createdAt: Date;                 // Oluşturma Tarihi
-  updatedAt: Date;                 // Güncelleme Tarihi
-  createdBy: string;               // Oluşturan Kullanıcı
-  updatedBy: string;               // Güncelleyen Kullanıcı
+  createdAt: Date | string;        // Oluşturma Tarihi
+  updatedAt: Date | string;        // Güncelleme Tarihi
+  createdBy?: string;              // Oluşturan Kullanıcı
+  updatedBy?: string;              // Güncelleyen Kullanıcı
   
   // Computed Properties
-  totalDebitAmount?: number;        // Toplam Borç
-  totalCreditAmount?: number;       // Toplam Alacak
-  movementCount?: number;           // Hareket Sayısı
-  lastMovementDate?: Date;          // Son Hareket Tarihi
-  overdueAmount?: number;           // Vadesi Geçen Tutar
+  totalDebitAmount?: number;       // Toplam Borç
+  totalCreditAmount?: number;      // Toplam Alacak
+  movementCount?: number;          // Hareket Sayısı
+  lastMovementDate?: Date | string; // Son Hareket Tarihi
+  overdueAmount?: number;          // Vadesi Geçen Tutar
 }
 
 /** Current Account Movement - Cari Hesap Hareketi */

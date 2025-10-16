@@ -82,11 +82,15 @@ export function TaxInfoForm({ data, onDataChange, onNext, onPrevious, onCancel }
   };
 
   const isValid = () => {
-    if (isIndividual) {
-      return data.identityNumber && validateIdentityNumber(data.identityNumber);
-    } else {
-      return data.taxNumber && validateTaxNumber(data.taxNumber) && data.taxOffice;
+    // Tax info is optional, but if provided, must be valid
+    if (data.identityNumber) {
+      return validateIdentityNumber(data.identityNumber);
     }
+    if (data.taxNumber) {
+      return validateTaxNumber(data.taxNumber) && data.taxOffice;
+    }
+    // Allow proceeding without tax information
+    return true;
   };
 
   return (
