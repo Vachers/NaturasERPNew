@@ -51,15 +51,21 @@ export default function LoginPage() {
       if (email === "admin@pareto.com" && password === "123456") {
         setSuccess(true)
         
-        // Store auth token
+        // Store auth token and user data
         localStorage.setItem("authToken", "demo-token-123")
+        localStorage.setItem("pareto-user", JSON.stringify({
+          id: "1",
+          email: "admin@pareto.com",
+          name: "Sistem Yöneticisi",
+          role: "ADMIN"
+        }))
         if (rememberMe) {
           localStorage.setItem("rememberMe", "true")
         }
         
         // Redirect after success animation
         setTimeout(() => {
-          router.push("/")
+          router.push("/dashboard")
         }, 1000)
       } else {
         setError("E-posta veya şifre hatalı. Demo bilgileri: admin@pareto.com / 123456")

@@ -55,7 +55,7 @@ interface MenuItem {
 const sidebarItems: MenuItem[] = [
   {
     title: "Dashboard",
-    href: "/",
+    href: "/dashboard",
     icon: Home,
   },
   {
@@ -505,15 +505,38 @@ export function Sidebar({ className }: { className?: string }) {
   return (
     <aside
       className={cn(
-        "flex h-full flex-col border-r bg-white transition-all duration-300 ease-in-out",
-        isCollapsed ? "w-[70px]" : "w-[280px]",
+        "flex h-full flex-col border-r bg-white transition-all duration-300 ease-in-out relative",
+        isCollapsed ? "w-[70px]" : "w-[280px] md:w-[300px]",
         className
       )}
     >
+      {/* Floating Expand Button - Only shown when collapsed */}
+      {isCollapsed && (
+        <div className="fixed top-20 left-16 z-[60]">
+          <TooltipProvider delayDuration={0}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={toggleSidebar}
+                  className="h-10 w-10 rounded-full bg-blue-600 hover:bg-blue-700 shadow-xl border-0 text-white"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right">
+                Menüyü Genişlet
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+      )}
+
       {/* Header */}
-      <div className="flex h-16 items-center justify-between border-b bg-white px-4">
-        <Link 
-          href="/" 
+      <div className="flex h-20 items-center justify-between border-b bg-white px-4 pt-2">
+        <Link
+          href="/dashboard"
           className={cn(
             "flex items-center gap-3 transition-opacity",
             isCollapsed && "opacity-0 pointer-events-none"
@@ -528,32 +551,30 @@ export function Sidebar({ className }: { className?: string }) {
           </div>
         </Link>
         
-        <TooltipProvider delayDuration={0}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={toggleSidebar}
-                className="h-8 w-8 hover:bg-gray-100"
-              >
-                {isCollapsed ? (
-                  <ChevronRight className="h-4 w-4 text-gray-600" />
-                ) : (
+        {!isCollapsed && (
+          <TooltipProvider delayDuration={0}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={toggleSidebar}
+                  className="h-8 w-8 hover:bg-gray-100"
+                >
                   <ChevronLeft className="h-4 w-4 text-gray-600" />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">
-              {isCollapsed ? "Menüyü Genişlet" : "Menüyü Daralt"}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right">
+                Menüyü Daralt
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
       </div>
 
       {/* Search Bar */}
       {!isCollapsed && (
-        <div className="border-b bg-gray-50/50 p-3">
+        <div className="border-b bg-gray-50/50 p-4">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <input
@@ -561,14 +582,14 @@ export function Sidebar({ className }: { className?: string }) {
               placeholder="Menüde ara..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm outline-none transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-gray-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             />
           </div>
         </div>
       )}
 
       {/* Navigation */}
-      <ScrollArea className="flex-1 px-3 py-4">
+      <ScrollArea className="flex-1 px-4 py-4">
         <nav className="space-y-1">
           <TooltipProvider delayDuration={0}>
             {filteredItems.map((item, index) => {
@@ -682,7 +703,7 @@ export function Sidebar({ className }: { className?: string }) {
                   {/* Children Items */}
                   {hasChildren && isExpanded && !isCollapsed && (
                     <div className="ml-5 mt-1 space-y-0.5 border-l border-gray-200 pl-2">
-                      {item.children.map((child) => {
+                      {item.children?.map((child) => {
                         const isChildActive = pathname === child.href
                         
                         return (

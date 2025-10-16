@@ -16,8 +16,10 @@ export function MainLayout({ children }: MainLayoutProps) {
         <Sidebar />
         <div className="flex flex-1 flex-col overflow-hidden">
           <Topbar />
-          <main className="flex-1 overflow-y-auto bg-gray-50/50 p-6">
-            {children}
+          <main className="flex-1 overflow-y-auto bg-gray-50/50 p-8 pt-6">
+            <div className="max-w-7xl mx-auto">
+              {children}
+            </div>
           </main>
         </div>
       </div>
