@@ -26,11 +26,16 @@ import {
   Clock,
   Users,
   CreditCard,
-  AlertTriangle
+  AlertTriangle,
+  Check,
+  ChevronsUpDown
 } from 'lucide-react';
-import { 
-  ReportType, 
-  CurrentAccountType, 
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from '@/components/ui/command';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  ReportType,
+  CurrentAccount,
+  CurrentAccountType,
   RiskLevel, 
   AccountStatus,
   CurrentAccountCategory 
@@ -120,13 +125,17 @@ export default function ReportsPage() {
     accountType: 'ALL',
     riskLevel: 'ALL',
     status: 'ALL',
-    category: 'ALL'
+    category: 'ALL',
+    accountId: ''
   });
   const [reportStats, setReportStats] = useState<ReportStats | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [activeTab, setActiveTab] = useState('templates');
+  const [accounts, setAccounts] = useState<CurrentAccount[]>([]);
+  const [popoverOpen, setPopoverOpen] = useState(false);
 
   useEffect(() => {
+    setAccounts(mockCurrentAccounts);
     // Calculate report statistics
     const accounts = mockCurrentAccounts;
     const movements = mockCurrentAccountMovements;
@@ -180,13 +189,31 @@ export default function ReportsPage() {
   }, []);
 
   const handleGenerateReport = async () => {
+    if ((selectedTemplate === 'customer-statement' || selectedTemplate === 'summary-report') && !filters.accountId) {
+      toast({
+        title: 'Hata',
+        description: 'Lütfen bir cari hesap seçin.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     setIsGenerating(true);
+    toast({
+      title: 'Rapor Oluşturuluyor',
+      description: 'Raporunuz hazırlanıyor, lütfen bekleyin...',
+    });
     
     // Simulate report generation
     await new Promise(resolve => setTimeout(resolve, 2000));
     
     setIsGenerating(false);
     
+    toast({
+      title: 'Rapor Hazır',
+      description: 'Raporunuz başarıyla oluşturuldu ve indirme işlemi başlatıldı.',
+    });
+
     // In a real app, this would generate and download the report
     console.log('Report generated:', {
       template: selectedTemplate,
@@ -356,6 +383,49 @@ export default function ReportsPage() {
                 <div className="mt-6 p-4 bg-muted/30 rounded-lg">
                   <h4 className="font-medium mb-4">Rapor Parametreleri</h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {(selectedTemplate === 'customer-statement' || selectedTemplate === 'summary-report') && (
+                      <div className="space-y-2 md:col-span-2">
+                        <Label>Cari Hesap</Label>
+                        <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              role="combobox"
+                              aria-expanded={popoverOpen}
+                              className="w-full justify-between"
+                            >
+                              {filters.accountId
+                                ? accounts.find((account) => account.id === filters.accountId)?.name
+                                : "Cari hesap seçin..."}
+                              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                            <Command>
+                              <CommandInput placeholder="Cari hesap ara..." />
+                              <CommandEmpty>Hesap bulunamadı.</CommandEmpty>
+                              <CommandGroup>
+                                {accounts.map((account) => (
+                                  <CommandItem
+                                    key={account.id}
+                                    value={account.id}
+                                    onSelect={(currentValue) => {
+                                      setFilters({ ...filters, accountId: currentValue === filters.accountId ? "" : currentValue });
+                                      setPopoverOpen(false);
+                                    }}
+                                  >
+                                    <Check
+                                      className={`mr-2 h-4 w-4 ${filters.accountId === account.id ? "opacity-100" : "opacity-0"}`}
+                                    />
+                                    {account.name}
+                                  </CommandItem>
+                                ))}
+                              </CommandGroup>
+                            </Command>
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    )}
                     <div className="space-y-2">
                       <Label>Tarih Aralığı</Label>
                       <div className="flex space-x-2">

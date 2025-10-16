@@ -500,32 +500,108 @@ export function ReportCustomizer({
       
       <DialogContent className="max-w-6xl max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader>
-          <DialogTitle>Rapor Özelleştir</DialogTitle>
+          <DialogTitle>Rapor Özelleştirici</DialogTitle>
           <DialogDescription>
-            Sürükle-bırak ile özel raporlar oluşturun
+            Sürükle-bırak ile özel raporlar oluşturun ve yapılandırın.
           </DialogDescription>
         </DialogHeader>
         
-        <div className="flex-1 overflow-hidden">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full flex flex-col">
-            <TabsList className="grid w-full grid-cols-4">
-              <TabsTrigger value="fields">Alanlar</TabsTrigger>
-              <TabsTrigger value="options">Seçenekler</TabsTrigger>
-              <TabsTrigger value="templates">Şablonlar</TabsTrigger>
-              <TabsTrigger value="preview">Önizleme</TabsTrigger>
-            </TabsList>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 overflow-hidden">
+          {/* Left Column: Report Info & Options */}
+          <div className="lg:col-span-1 flex flex-col space-y-6 overflow-y-auto pr-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Rapor Bilgileri</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <Label htmlFor="report-name">Rapor Adı</Label>
+                  <Input id="report-name" value={reportName} onChange={(e) => setReportName(e.target.value)} placeholder="Örn: Aylık Satış Raporu" />
+                </div>
+                <div>
+                  <Label htmlFor="report-description">Açıklama</Label>
+                  <Textarea id="report-description" value={reportDescription} onChange={(e) => setReportDescription(e.target.value)} placeholder="Raporun amacını açıklayın..." rows={3} />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Çıktı ve Format</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Rapor Türü</Label>
+                    <Select value={reportType} onValueChange={(value: ReportType) => setReportType(value)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={ReportType.SUMMARY}>Özet</SelectItem>
+                        <SelectItem value={ReportType.DETAILED}>Detaylı</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Format</Label>
+                    <Select value={reportFormat} onValueChange={(value: 'PDF' | 'EXCEL' | 'CSV' | 'JSON') => setReportFormat(value)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="EXCEL">Excel</SelectItem>
+                        <SelectItem value="PDF">PDF</SelectItem>
+                        <SelectItem value="CSV">CSV</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Rapor Seçenekleri</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="include-subtotals">Alt Toplamları Göster</Label>
+                  <Switch id="include-subtotals" checked={includeSubTotals} onCheckedChange={setIncludeSubTotals} />
+                </div>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="include-grandtotal">Genel Toplamı Göster</Label>
+                  <Switch id="include-grandtotal" checked={includeGrandTotal} onCheckedChange={setIncludeGrandTotal} />
+                </div>
+              </CardContent>
+            </Card>
             
-            <div className="flex-1 overflow-hidden mt-4">
-              {/* Fields Tab */}
-              <TabsContent value="fields" className="h-full m-0">
+            <Card>
+              <CardHeader>
+                <CardTitle>Şablonlar</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground mb-4">Hazır bir şablon yükleyerek başlayın.</p>
+                <div className="space-y-2">
+                  {REPORT_TEMPLATES.map((template, index) => (
+                    <Button key={index} variant="outline" size="sm" className="w-full justify-start" onClick={() => handleLoadTemplate(template)}>
+                      {template.name}
+                    </Button>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Right Column: Fields & Preview */}
+          <div className="lg:col-span-2 flex flex-col overflow-hidden">
+            <Tabs defaultValue="fields" className="h-full flex flex-col">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="fields">Alan Seçimi</TabsTrigger>
+                <TabsTrigger value="preview">Önizleme</TabsTrigger>
+              </TabsList>
+              <TabsContent value="fields" className="flex-1 overflow-hidden mt-4">
                 <div className="grid grid-cols-2 gap-6 h-full">
                   {/* Available Fields */}
                   <Card className="h-full flex flex-col">
                     <CardHeader className="pb-3">
                       <CardTitle className="text-lg">Kullanılabilir Alanlar</CardTitle>
-                      <CardDescription>
-                        Rapora eklemek için alan seçin
-                      </CardDescription>
                     </CardHeader>
                     <CardContent className="flex-1 overflow-y-auto">
                       <div className="space-y-2">
@@ -537,26 +613,11 @@ export function ReportCustomizer({
                           }, {} as Record<string, ReportField[]>)
                         ).map(([category, fields]) => (
                           <div key={category}>
-                            <h4 className="font-medium text-sm mb-2 capitalize">
-                              {category === 'account' && 'Hesap Bilgileri'}
-                              {category === 'movement' && 'Hareket Bilgileri'}
-                              {category === 'financial' && 'Mali Bilgiler'}
-                              {category === 'contact' && 'İletişim Bilgileri'}
-                              {category === 'system' && 'Sistem Bilgileri'}
-                            </h4>
+                            <h4 className="font-medium text-sm mb-2 capitalize">{category}</h4>
                             <div className="space-y-1">
                               {fields.map((field) => (
-                                <div
-                                  key={field.id}
-                                  className="flex items-center justify-between p-2 border rounded cursor-pointer hover:bg-muted"
-                                  onClick={() => handleAddField(field)}
-                                >
-                                  <div className="flex items-center space-x-2">
-                                    <span className="text-sm">{field.label}</span>
-                                    {field.type === 'currency' && (
-                                      <Badge variant="secondary" className="text-xs">₺</Badge>
-                                    )}
-                                  </div>
+                                <div key={field.id} className="flex items-center justify-between p-2 border rounded cursor-pointer hover:bg-muted" onClick={() => handleAddField(field)}>
+                                  <span className="text-sm">{field.label}</span>
                                   <Plus className="h-4 w-4" />
                                 </div>
                               ))}
@@ -566,56 +627,27 @@ export function ReportCustomizer({
                       </div>
                     </CardContent>
                   </Card>
-                  
                   {/* Selected Fields */}
                   <Card className="h-full flex flex-col">
                     <CardHeader className="pb-3">
                       <CardTitle className="text-lg">Seçilen Alanlar</CardTitle>
-                      <CardDescription>
-                        Sırası değiştirmek için sürükleyin
-                      </CardDescription>
                     </CardHeader>
                     <CardContent className="flex-1 overflow-y-auto">
                       {selectedFields.length === 0 ? (
                         <div className="text-center text-muted-foreground py-8">
-                          <Table className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                          <p>Henüz alan seçilmemiş</p>
+                          <p>Alan eklemek için soldaki listeden seçin.</p>
                         </div>
                       ) : (
-                        <DndContext
-                          sensors={sensors}
-                          collisionDetection={closestCenter}
-                          onDragStart={handleDragStart}
-                          onDragEnd={handleDragEnd}
-                        >
-                          <SortableContext 
-                            items={selectedFields.map(f => f.id)} 
-                            strategy={verticalListSortingStrategy}
-                          >
+                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+                          <SortableContext items={selectedFields.map(f => f.id)} strategy={verticalListSortingStrategy}>
                             <div className="space-y-2">
                               {selectedFields.map((field) => (
-                                <SortableField
-                                  key={field.id}
-                                  field={field}
-                                  onUpdate={(updatedField) => handleUpdateField(field.id, updatedField)}
-                                  onRemove={() => handleRemoveField(field.id)}
-                                />
+                                <SortableField key={field.id} field={field} onUpdate={(updatedField) => handleUpdateField(field.id, updatedField)} onRemove={() => handleRemoveField(field.id)} />
                               ))}
                             </div>
                           </SortableContext>
-                          
                           <DragOverlay>
-                            {draggedField ? (
-                              <div className="bg-card border rounded-lg p-3 opacity-95">
-                                <div className="flex items-center space-x-2">
-                                  <GripVertical className="h-4 w-4 text-muted-foreground" />
-                                  <Badge variant="outline" className="text-xs">
-                                    {draggedField.category}
-                                  </Badge>
-                                  <span className="font-medium">{draggedField.label}</span>
-                                </div>
-                              </div>
-                            ) : null}
+                            {draggedField ? <div className="bg-card border rounded-lg p-3 opacity-95 shadow-lg">{draggedField.label}</div> : null}
                           </DragOverlay>
                         </DndContext>
                       )}
@@ -623,218 +655,36 @@ export function ReportCustomizer({
                   </Card>
                 </div>
               </TabsContent>
-              
-              {/* Options Tab */}
-              <TabsContent value="options" className="h-full m-0">
-                <div className="space-y-6 max-w-2xl">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Temel Bilgiler</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      <div>
-                        <Label htmlFor="report-name">Rapor Adı</Label>
-                        <Input
-                          id="report-name"
-                          value={reportName}
-                          onChange={(e) => setReportName(e.target.value)}
-                          placeholder="Rapor adı girin..."
-                        />
-                      </div>
-                      
-                      <div>
-                        <Label htmlFor="report-description">Açıklama</Label>
-                        <Textarea
-                          id="report-description"
-                          value={reportDescription}
-                          onChange={(e) => setReportDescription(e.target.value)}
-                          placeholder="Rapor açıklaması..."
-                          rows={3}
-                        />
-                      </div>
-                      
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <Label>Rapor Türü</Label>
-                          <Select value={reportType} onValueChange={(value: ReportType) => setReportType(value)}>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value={ReportType.SUMMARY}>Özet</SelectItem>
-                              <SelectItem value={ReportType.DETAILED}>Detaylı</SelectItem>
-                              <SelectItem value={ReportType.BALANCE_SHEET}>Mizan</SelectItem>
-                              <SelectItem value={ReportType.AGING_REPORT}>Yaşlandırma</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        
-                        <div>
-                          <Label>Format</Label>
-                          <Select value={reportFormat} onValueChange={(value: 'PDF' | 'EXCEL' | 'CSV' | 'JSON') => setReportFormat(value)}>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="PDF">PDF</SelectItem>
-                              <SelectItem value="EXCEL">Excel</SelectItem>
-                              <SelectItem value="CSV">CSV</SelectItem>
-                              <SelectItem value="JSON">JSON</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                  
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Rapor Seçenekleri</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <Label>Alt Toplamlar</Label>
-                          <p className="text-sm text-muted-foreground">
-                            Gruplama yapıldığında alt toplamları göster
-                          </p>
-                        </div>
-                        <Switch
-                          checked={includeSubTotals}
-                          onCheckedChange={setIncludeSubTotals}
-                        />
-                      </div>
-                      
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <Label>Genel Toplam</Label>
-                          <p className="text-sm text-muted-foreground">
-                            Rapor sonunda genel toplam göster
-                          </p>
-                        </div>
-                        <Switch
-                          checked={includeGrandTotal}
-                          onCheckedChange={setIncludeGrandTotal}
-                        />
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-              </TabsContent>
-              
-              {/* Templates Tab */}
-              <TabsContent value="templates" className="h-full m-0">
-                <div className="grid grid-cols-2 gap-4">
-                  {REPORT_TEMPLATES.map((template, index) => (
-                    <Card key={index} className="cursor-pointer hover:shadow-md transition-shadow">
-                      <CardHeader>
-                        <CardTitle className="text-lg">{template.name}</CardTitle>
-                        <CardDescription>{template.description}</CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="space-y-2">
-                          <div className="flex items-center space-x-2">
-                            <Badge variant="outline">{template.type}</Badge>
-                            <span className="text-sm text-muted-foreground">
-                              {template.fields?.length} alan
-                            </span>
-                          </div>
-                          <Button 
-                            size="sm" 
-                            onClick={() => handleLoadTemplate(template)}
-                            className="w-full"
-                          >
-                            Şablonu Yükle
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </TabsContent>
-              
-              {/* Preview Tab */}
-              <TabsContent value="preview" className="h-full m-0">
+              <TabsContent value="preview" className="flex-1 overflow-auto mt-4">
                 <Card className="h-full">
                   <CardHeader>
                     <CardTitle>Rapor Önizlemesi</CardTitle>
-                    <CardDescription>
-                      Raporunuzun nasıl görüneceğini inceleyin
-                    </CardDescription>
                   </CardHeader>
-                  <CardContent className="overflow-auto">
+                  <CardContent>
                     {selectedFields.length === 0 ? (
                       <div className="text-center text-muted-foreground py-8">
-                        <Eye className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                        <p>Önizleme için alan seçin</p>
+                        <p>Önizleme için alan seçin.</p>
                       </div>
                     ) : (
                       <div className="border rounded-lg overflow-auto">
-                        <table className="w-full">
+                        <table className="w-full text-sm">
                           <thead className="bg-muted">
                             <tr>
-                              {selectedFields
-                                .filter(f => f.visible !== false)
-                                .map((field) => (
-                                  <th
-                                    key={field.id}
-                                    className={`px-4 py-2 text-sm font-medium text-${field.alignment || 'left'}`}
-                                    style={{ width: field.width || 120 }}
-                                  >
-                                    {field.label}
-                                  </th>
-                                ))}
+                              {selectedFields.filter(f => f.visible !== false).map((field) => (
+                                <th key={field.id} className={`p-2 font-medium text-${field.alignment || 'left'}`}>{field.label}</th>
+                              ))}
                             </tr>
                           </thead>
                           <tbody>
-                            <tr className="border-t">
-                              {selectedFields
-                                .filter(f => f.visible !== false)
-                                .map((field) => (
-                                  <td
-                                    key={field.id}
-                                    className={`px-4 py-2 text-sm text-${field.alignment || 'left'}`}
-                                  >
-                                    {field.type === 'currency' && '₺1.234,56'}
-                                    {field.type === 'date' && '01.01.2024'}
-                                    {field.type === 'boolean' && 'Evet'}
-                                    {field.type === 'number' && '123'}
-                                    {field.type === 'string' && 'Örnek Veri'}
+                            {[1, 2].map(i => (
+                              <tr key={i} className="border-t">
+                                {selectedFields.filter(f => f.visible !== false).map((field) => (
+                                  <td key={field.id} className={`p-2 text-${field.alignment || 'left'}`}>
+                                    {`Örnek ${field.label}`}
                                   </td>
                                 ))}
-                            </tr>
-                            <tr className="border-t">
-                              {selectedFields
-                                .filter(f => f.visible !== false)
-                                .map((field) => (
-                                  <td
-                                    key={field.id}
-                                    className={`px-4 py-2 text-sm text-${field.alignment || 'left'}`}
-                                  >
-                                    {field.type === 'currency' && '₺2.567,89'}
-                                    {field.type === 'date' && '15.01.2024'}
-                                    {field.type === 'boolean' && 'Hayır'}
-                                    {field.type === 'number' && '456'}
-                                    {field.type === 'string' && 'Başka Veri'}
-                                  </td>
-                                ))}
-                            </tr>
-                            {includeGrandTotal && (
-                              <tr className="border-t bg-muted font-medium">
-                                {selectedFields
-                                  .filter(f => f.visible !== false)
-                                  .map((field, index) => (
-                                    <td
-                                      key={field.id}
-                                      className={`px-4 py-2 text-sm text-${field.alignment || 'left'}`}
-                                    >
-                                      {index === 0 && 'TOPLAM'}
-                                      {field.type === 'currency' && field.aggregation === 'sum' && '₺3.802,45'}
-                                      {field.type === 'number' && field.aggregation === 'sum' && '579'}
-                                    </td>
-                                  ))}
                               </tr>
-                            )}
+                            ))}
                           </tbody>
                         </table>
                       </div>
@@ -842,30 +692,18 @@ export function ReportCustomizer({
                   </CardContent>
                 </Card>
               </TabsContent>
-            </div>
-          </Tabs>
+            </Tabs>
+          </div>
         </div>
         
-        <DialogFooter className="flex items-center justify-between">
+        <DialogFooter className="flex items-center justify-between pt-4 border-t">
           <div className="flex items-center space-x-2">
-            <Button variant="outline" onClick={resetReport}>
-              <RotateCcw className="h-4 w-4 mr-2" />
-              Sıfırla
-            </Button>
-            <Button variant="outline" onClick={handleSaveTemplate}>
-              <Save className="h-4 w-4 mr-2" />
-              Şablon Olarak Kaydet
-            </Button>
+            <Button variant="outline" onClick={resetReport}><RotateCcw className="h-4 w-4 mr-2" />Sıfırla</Button>
+            <Button variant="outline" onClick={handleSaveTemplate}><Save className="h-4 w-4 mr-2" />Şablon Kaydet</Button>
           </div>
-          
           <div className="flex items-center space-x-2">
-            <Button variant="outline" onClick={() => setIsOpen(false)}>
-              İptal
-            </Button>
-            <Button onClick={handleGenerateReport}>
-              <Download className="h-4 w-4 mr-2" />
-              Raporu Oluştur
-            </Button>
+            <Button variant="ghost" onClick={() => setIsOpen(false)}>İptal</Button>
+            <Button onClick={handleGenerateReport}><Download className="h-4 w-4 mr-2" />Raporu Oluştur</Button>
           </div>
         </DialogFooter>
       </DialogContent>

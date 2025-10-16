@@ -21,16 +21,20 @@ import {
   TrendingUp,
   TrendingDown,
   FileText,
-  CreditCard
+  CreditCard,
+  User
 } from 'lucide-react';
-import { 
-  CurrentAccountMovement, 
-  MovementType, 
-  DocumentType, 
+import NewMovementModalGeneric from '@/components/current-accounts/new-movement-modal-generic';
+import {
+  CurrentAccount,
+  CurrentAccountMovement,
+  MovementType,
+  DocumentType,
   PaymentMethod,
-  MovementFilters 
+  MovementFilters,
+  AccountStatus
 } from '@/types/current-accounts';
-import { mockCurrentAccountMovements } from '@/lib/mock-current-accounts-data';
+import { mockCurrentAccountMovements, mockCurrentAccounts } from '@/lib/mock-current-accounts-data';
 
 const documentTypeLabels = {
   [DocumentType.INVOICE]: 'Fatura',
@@ -56,13 +60,16 @@ const paymentMethodLabels = {
 };
 
 interface MovementTableProps {
-  movements: CurrentAccountMovement[];
+  movements: (CurrentAccountMovement & { account?: CurrentAccount })[];
   onSort: (field: string) => void;
   sortField: string;
   sortOrder: 'asc' | 'desc';
+  onView: (movement: CurrentAccountMovement) => void;
+  onEdit: (movement: CurrentAccountMovement) => void;
+  onDelete: (movementId: string) => void;
 }
 
-function MovementTable({ movements, onSort, sortField, sortOrder }: MovementTableProps) {
+function MovementTable({ movements, onSort, sortField, sortOrder, onView, onEdit, onDelete }: MovementTableProps) {
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('tr-TR', {
       style: 'currency',
@@ -70,7 +77,7 @@ function MovementTable({ movements, onSort, sortField, sortOrder }: MovementTabl
     }).format(amount);
   };
 
-  const formatDate = (date: Date) => {
+  const formatDateValue = (date: Date) => {
     return new Intl.DateTimeFormat('tr-TR').format(new Date(date));
   };
 
@@ -112,6 +119,7 @@ function MovementTable({ movements, onSort, sortField, sortOrder }: MovementTabl
           <thead className="border-b bg-muted/30">
             <tr>
               <SortableHeader field="date">Tarih</SortableHeader>
+              <SortableHeader field="currentAccountId">Cari Hesap</SortableHeader>
               <SortableHeader field="documentType">Belge</SortableHeader>
               <SortableHeader field="description">Açıklama</SortableHeader>
               <SortableHeader field="type">Tür</SortableHeader>
@@ -126,7 +134,20 @@ function MovementTable({ movements, onSort, sortField, sortOrder }: MovementTabl
             {movements.map((movement, index) => (
               <tr key={movement.id} className={`border-b hover:bg-muted/20 ${index % 2 === 0 ? 'bg-background' : 'bg-muted/10'}`}>
                 <td className="p-3 text-sm">
-                  {formatDate(movement.date)}
+                  {formatDateValue(movement.date)}
+                </td>
+                <td className="p-3">
+                  <div className="flex items-center space-x-2">
+                    <User className="h-4 w-4 text-muted-foreground" />
+                    <div>
+                      <div className="text-sm font-medium">
+                        {movement.account?.name}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {movement.account?.code}
+                      </div>
+                    </div>
+                  </div>
                 </td>
                 <td className="p-3">
                   <div className="flex items-center space-x-2">
@@ -186,20 +207,20 @@ function MovementTable({ movements, onSort, sortField, sortOrder }: MovementTabl
                   </div>
                 </td>
                 <td className="p-3 text-sm">
-                  {movement.dueDate ? formatDate(movement.dueDate) : '-'}
+                  {movement.dueDate ? formatDateValue(movement.dueDate) : '-'}
                 </td>
                 <td className="p-3">
                   {getPaymentStatusBadge(movement.isPaid, movement.isOverdue)}
                 </td>
                 <td className="p-3">
                   <div className="flex items-center space-x-1">
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => onView(movement)}>
                       <Eye className="h-4 w-4" />
                     </Button>
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => onEdit(movement)}>
                       <Edit className="h-4 w-4" />
                     </Button>
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-500">
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-500" onClick={() => onDelete(movement.id)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
@@ -214,13 +235,14 @@ function MovementTable({ movements, onSort, sortField, sortOrder }: MovementTabl
 }
 
 export default function MovementsPage() {
-  const [movements, setMovements] = useState<CurrentAccountMovement[]>([]);
-  const [filteredMovements, setFilteredMovements] = useState<CurrentAccountMovement[]>([]);
-  const [filters, setFilters] = useState<MovementFilters>({});
+  const [movements, setMovements] = useState<(CurrentAccountMovement & { account?: CurrentAccount })[]>([]);
+  const [filteredMovements, setFilteredMovements] = useState<(CurrentAccountMovement & { account?: CurrentAccount })[]>([]);
+  const [filters, setFilters] = useState<MovementFilters & { status?: 'paid' | 'unpaid' | 'overdue' }>({});
   const [sortField, setSortField] = useState<string>('date');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Statistics
   const [stats, setStats] = useState({
@@ -235,7 +257,10 @@ export default function MovementsPage() {
 
   useEffect(() => {
     // Load mock data
-    const mockMovements = mockCurrentAccountMovements.slice(0, 50); // Use first 50 movements
+    const mockMovements = mockCurrentAccountMovements.slice(0, 50).map(movement => {
+      const account = mockCurrentAccounts.find(acc => acc.id === movement.currentAccountId);
+      return { ...movement, account };
+    });
     setMovements(mockMovements);
     setFilteredMovements(mockMovements);
     
@@ -282,8 +307,21 @@ export default function MovementsPage() {
       filtered = filtered.filter(m => 
         m.description.toLowerCase().includes(searchTerm) ||
         m.documentNumber?.toLowerCase().includes(searchTerm) ||
-        m.reference?.toLowerCase().includes(searchTerm)
+        m.reference?.toLowerCase().includes(searchTerm) ||
+        m.account?.name.toLowerCase().includes(searchTerm) ||
+        m.account?.code.toLowerCase().includes(searchTerm)
       );
+    }
+
+    // Apply status filter
+    if (filters.status) {
+      if (filters.status === 'paid') {
+        filtered = filtered.filter(m => m.isPaid);
+      } else if (filters.status === 'unpaid') {
+        filtered = filtered.filter(m => !m.isPaid && !m.isOverdue);
+      } else if (filters.status === 'overdue') {
+        filtered = filtered.filter(m => m.isOverdue);
+      }
     }
 
     // Apply document type filter
@@ -337,6 +375,10 @@ export default function MovementsPage() {
           aValue = a.description.toLowerCase();
           bValue = b.description.toLowerCase();
           break;
+        case 'currentAccountId':
+            aValue = a.account?.name.toLowerCase() || '';
+            bValue = b.account?.name.toLowerCase() || '';
+            break;
         default:
           aValue = a[sortField as keyof CurrentAccountMovement];
           bValue = b[sortField as keyof CurrentAccountMovement];
@@ -361,11 +403,51 @@ export default function MovementsPage() {
     }
   };
 
+  const handleAddNewMovement = (newMovement: Partial<CurrentAccountMovement>) => {
+    const account = mockCurrentAccounts.find(acc => acc.id === newMovement.currentAccountId);
+    const movementWithAccount = { ...newMovement, account } as (CurrentAccountMovement & { account?: CurrentAccount });
+
+    setMovements(prev => [movementWithAccount, ...prev]);
+  };
+
+  const formatDate = (date: Date) => {
+    return new Intl.DateTimeFormat('tr-TR').format(new Date(date));
+  };
+
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('tr-TR', {
       style: 'currency',
       currency: 'TRY',
     }).format(amount);
+  };
+
+  const handleExport = () => {
+    const header = [
+      "Tarih", "Cari Hesap Adı", "Cari Hesap Kodu", "Belge Türü", "Belge No",
+      "Açıklama", "Tür", "Tutar", "Bakiye", "Vade Tarihi", "Durum"
+    ];
+    const rows = filteredMovements.map(m => [
+      formatDate(m.date),
+      m.account?.name,
+      m.account?.code,
+      m.documentType ? documentTypeLabels[m.documentType] : '',
+      m.documentNumber,
+      m.description,
+      m.type === MovementType.DEBIT ? 'Borç' : 'Alacak',
+      m.amount,
+      m.runningBalance,
+      m.dueDate ? formatDate(m.dueDate) : '',
+      m.isPaid ? 'Ödendi' : (m.isOverdue ? 'Vadesi Geçti' : 'Bekliyor')
+    ].join(','));
+
+    const csvContent = "data:text/csv;charset=utf-8," + [header.join(','), ...rows].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", "cari_hareketler.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   return (
@@ -379,16 +461,22 @@ export default function MovementsPage() {
           </p>
         </div>
         <div className="flex items-center space-x-2">
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" onClick={handleExport}>
             <Download className="mr-2 h-4 w-4" />
             Dışa Aktar
           </Button>
-          <Button size="sm">
+          <Button size="sm" onClick={() => setIsModalOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
             Yeni Hareket
           </Button>
         </div>
       </div>
+
+      <NewMovementModalGeneric
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSave={handleAddNewMovement}
+      />
 
       {/* Statistics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -493,6 +581,24 @@ export default function MovementsPage() {
             </div>
 
             <div className="space-y-2">
+              <Label htmlFor="status">Durum</Label>
+              <Select
+                value={filters.status || 'ALL'}
+                onValueChange={(value) => setFilters({ ...filters, status: value === 'ALL' ? undefined : value as any })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Tümü</SelectItem>
+                  <SelectItem value="paid">Ödendi</SelectItem>
+                  <SelectItem value="unpaid">Bekliyor</SelectItem>
+                  <SelectItem value="overdue">Vadesi Geçti</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
               <Label htmlFor="amountRange">Tutar Aralığı</Label>
               <div className="flex space-x-2">
                 <Input
@@ -541,11 +647,14 @@ export default function MovementsPage() {
                   <div className="text-muted-foreground">Yükleniyor...</div>
                 </div>
               ) : filteredMovements.length > 0 ? (
-                <MovementTable 
+                <MovementTable
                   movements={filteredMovements}
                   onSort={handleSort}
                   sortField={sortField}
                   sortOrder={sortOrder}
+                  onView={(movement) => alert(`View movement: ${movement.id}`)}
+                  onEdit={(movement) => alert(`Edit movement: ${movement.id}`)}
+                  onDelete={(movementId) => alert(`Delete movement: ${movementId}`)}
                 />
               ) : (
                 <div className="flex items-center justify-center h-48">

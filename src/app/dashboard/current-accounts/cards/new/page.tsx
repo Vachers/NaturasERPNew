@@ -14,6 +14,7 @@ import { TaxInfoForm } from '@/components/current-accounts/forms/tax-info-form';
 import { FinancialInfoForm } from '@/components/current-accounts/forms/financial-info-form';
 import { AdditionalInfoForm } from '@/components/current-accounts/forms/additional-info-form';
 import { createCurrentAccount } from '@/lib/api/current-accounts';
+import { useToast } from '@/hooks/use-toast';
 
 const STEPS = [
   { id: 'basic', title: 'Temel Bilgiler', description: 'Ad, kod ve tür bilgileri' },
@@ -23,97 +24,131 @@ const STEPS = [
   { id: 'additional', title: 'Ek Bilgiler', description: 'Notlar ve etiketler' }
 ];
 
+const createDefaultFlattenedData = () => ({
+  name: '',
+  code: '',
+  type: CurrentAccountType.CUSTOMER,
+  status: AccountStatus.ACTIVE,
+  phone: '',
+  mobile: '',
+  fax: '',
+  email: '',
+  website: '',
+  contactPerson: '',
+  contactTitle: '',
+  contactPhone: '',
+  contactEmail: '',
+  billingStreet: '',
+  billingDistrict: '',
+  billingCity: '',
+  billingPostalCode: '',
+  billingCountry: 'Türkiye',
+  billingFullAddress: '',
+  shippingStreet: '',
+  shippingDistrict: '',
+  shippingCity: '',
+  shippingPostalCode: '',
+  shippingCountry: 'Türkiye',
+  shippingFullAddress: '',
+  sameAsBilling: false,
+  taxNumber: '',
+  taxOffice: '',
+  identityNumber: '',
+  mersisNumber: '',
+  tradeRegisterNumber: '',
+  isVatExempt: false,
+  vatRate: 0.20,
+  accountType: CurrentAccountType.CUSTOMER,
+  creditLimit: 0,
+  riskLimit: 0,
+  paymentTermDays: 30,
+  discountRate: 0,
+  earlyPaymentDiscount: 0,
+  latePaymentInterest: 0,
+  category: CurrentAccountCategory.REGULAR,
+  riskLevel: RiskLevel.LOW,
+  riskScore: 0,
+  currentBalance: 0,
+  salesRepresentativeId: '',
+  groupCode: '',
+  parentAccountId: '',
+  notes: '',
+  tags: [],
+  isActive: true,
+  attachments: [],
+});
+
+const unflattenAccountData = (formData: any): Partial<CurrentAccount> => ({
+  name: formData.name,
+  code: formData.code,
+  type: formData.type,
+  status: formData.status,
+  category: formData.category,
+  riskLevel: formData.riskLevel,
+  riskScore: formData.riskScore,
+  notes: formData.notes,
+  tags: formData.tags,
+  isActive: formData.isActive,
+  attachments: formData.attachments,
+  groupCode: formData.groupCode,
+  salesRepresentativeId: formData.salesRepresentativeId,
+  parentAccountId: formData.parentAccountId,
+  currentBalance: formData.currentBalance,
+  contactInfo: {
+    phone: formData.phone,
+    mobile: formData.mobile,
+    fax: formData.fax,
+    email: formData.email,
+    website: formData.website,
+    contactPerson: formData.contactPerson,
+    contactTitle: formData.contactTitle,
+    contactPhone: formData.contactPhone,
+    contactEmail: formData.contactEmail,
+  },
+  billingAddress: {
+    street: formData.billingStreet,
+    district: formData.billingDistrict,
+    city: formData.billingCity,
+    postalCode: formData.billingPostalCode,
+    country: formData.billingCountry,
+    fullAddress: formData.billingFullAddress,
+  },
+  shippingAddress: {
+    street: formData.shippingStreet,
+    district: formData.shippingDistrict,
+    city: formData.shippingCity,
+    postalCode: formData.shippingPostalCode,
+    country: formData.shippingCountry,
+    fullAddress: formData.shippingFullAddress,
+  },
+  taxInfo: {
+    taxNumber: formData.taxNumber,
+    taxOffice: formData.taxOffice,
+    identityNumber: formData.identityNumber,
+    mersisNumber: formData.mersisNumber,
+    tradeRegisterNumber: formData.tradeRegisterNumber,
+    isVatExempt: formData.isVatExempt,
+    vatRate: formData.vatRate,
+  },
+  financialLimits: {
+    creditLimit: formData.creditLimit,
+    riskLimit: formData.riskLimit,
+    paymentTermDays: formData.paymentTermDays,
+    discountRate: formData.discountRate,
+    earlyPaymentDiscount: formData.earlyPaymentDiscount,
+    latePaymentInterest: formData.latePaymentInterest,
+  },
+});
+
 export default function NewCurrentAccountPage() {
   const router = useRouter();
+  const { toast } = useToast();
   const [currentStep, setCurrentStep] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
-  const [formData, setFormData] = useState<Partial<CurrentAccount>>({
-    // Basic Info
-    name: '',
-    code: '',
-    type: CurrentAccountType.CUSTOMER,
-    category: CurrentAccountCategory.REGULAR,
-    status: AccountStatus.ACTIVE,
-    
-    // Contact Info
-    contactInfo: {
-      phone: '',
-      mobile: '',
-      fax: '',
-      email: '',
-      website: '',
-      contactPerson: '',
-      contactTitle: '',
-      contactPhone: '',
-      contactEmail: ''
-    },
-    
-    billingAddress: {
-      street: '',
-      district: '',
-      city: '',
-      postalCode: '',
-      country: 'Türkiye',
-      fullAddress: ''
-    },
-    
-    shippingAddress: {
-      street: '',
-      district: '',
-      city: '',
-      postalCode: '',
-      country: 'Türkiye',
-      fullAddress: ''
-    },
-    
-    // Tax Info
-    taxInfo: {
-      taxNumber: '',
-      taxOffice: '',
-      identityNumber: '',
-      mersisNumber: '',
-      tradeRegisterNumber: '',
-      isVatExempt: false,
-      vatRate: 0.20
-    },
-    
-    // Financial Info
-    financialLimits: {
-      creditLimit: 0,
-      riskLimit: 0,
-      paymentTermDays: 30,
-      discountRate: 0,
-      earlyPaymentDiscount: 0,
-      latePaymentInterest: 0
-    },
-    
-    // Additional Info
-    notes: '',
-    tags: [],
-    
-    // System defaults
-    currentBalance: 0,
-    riskLevel: RiskLevel.LOW,
-    riskScore: 0,
-    isActive: true,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    createdBy: 'current-user',
-    updatedBy: 'current-user',
-    
-    // Computed properties
-    totalDebitAmount: 0,
-    totalCreditAmount: 0,
-    movementCount: 0,
-    overdueAmount: 0
-  });
+  const [formData, setFormData] = useState(createDefaultFlattenedData());
 
-  const updateFormData = (stepData: Partial<CurrentAccount>) => {
-    setFormData(prev => ({
-      ...prev,
-      ...stepData
-    }));
+  const handleDataChange = (newData: any) => {
+    setFormData(prev => ({ ...prev, ...newData }));
   };
 
   const nextStep = () => {
@@ -128,70 +163,65 @@ export default function NewCurrentAccountPage() {
     }
   };
 
+  const handleCancel = () => {
+    router.push('/dashboard/current-accounts/cards');
+  };
+
   const handleSubmit = async () => {
     try {
       setIsSubmitting(true);
-      
-      // Generate ID for the new account
+      const unflattenedData = unflattenAccountData(formData);
       const newAccount: CurrentAccount = {
-        ...formData,
+        ...unflattenedData,
         id: `acc_${Date.now()}`,
-        code: formData.code || `CRI${Date.now().toString().slice(-4)}`,
+        code: unflattenedData.code || `CRI${Date.now().toString().slice(-4)}`,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        createdBy: 'current-user',
+        updatedBy: 'current-user',
       } as CurrentAccount;
       
-      // Call API to create account
       const result = await createCurrentAccount(newAccount);
       
       if (result.success) {
+        toast({ title: 'Başarılı', description: 'Yeni cari hesap başarıyla oluşturuldu.' });
         router.push(`/dashboard/current-accounts/cards/${result.data?.id}`);
       } else {
         throw new Error(result.error || 'Failed to create account');
       }
     } catch (error) {
       console.error('Error creating account:', error);
-      alert('Hesap oluşturulurken bir hata oluştu. Lütfen tekrar deneyin.');
+      toast({ title: 'Hata', description: 'Hesap oluşturulurken bir hata oluştu.', variant: 'destructive' });
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleSaveDraft = () => {
+    console.log("Draft saved:", formData);
+    toast({ title: 'Taslak Kaydedildi', description: 'Form bilgileri taslak olarak kaydedildi.' });
+    router.push('/dashboard/current-accounts/cards');
+  };
+
   const renderStepContent = () => {
+    const commonProps = {
+      onCancel: handleCancel,
+      onPrevious: prevStep,
+      onNext: nextStep,
+      onDataChange: handleDataChange,
+    };
+
     switch (STEPS[currentStep].id) {
       case 'basic':
-        return (
-          <BasicInfoForm
-            data={formData}
-            onChange={updateFormData}
-          />
-        );
+        return <BasicInfoForm {...commonProps} data={formData} />;
       case 'contact':
-        return (
-          <ContactInfoForm
-            data={formData}
-            onChange={updateFormData}
-          />
-        );
+        return <ContactInfoForm {...commonProps} data={formData} />;
       case 'tax':
-        return (
-          <TaxInfoForm
-            data={formData}
-            onChange={updateFormData}
-          />
-        );
+        return <TaxInfoForm {...commonProps} data={formData} />;
       case 'financial':
-        return (
-          <FinancialInfoForm
-            data={formData}
-            onChange={updateFormData}
-          />
-        );
+        return <FinancialInfoForm {...commonProps} data={formData} />;
       case 'additional':
-        return (
-          <AdditionalInfoForm
-            data={formData}
-            onChange={updateFormData}
-          />
-        );
+        return <AdditionalInfoForm {...commonProps} data={formData} onSave={handleSubmit} onSaveDraft={handleSaveDraft} isLoading={isSubmitting} />;
       default:
         return null;
     }
@@ -271,51 +301,8 @@ export default function NewCurrentAccountPage() {
       </div>
 
       {/* Form Content */}
-      <Card>
-        <CardContent className="p-6">
-          {renderStepContent()}
-        </CardContent>
-      </Card>
-
-      {/* Navigation Buttons */}
-      <div className="flex justify-between">
-        <Button
-          variant="outline"
-          onClick={prevStep}
-          disabled={currentStep === 0}
-        >
-          <ArrowLeft className="h-4 w-4 mr-2" />
-          Önceki
-        </Button>
-
-        <div className="flex space-x-2">
-          <Button variant="outline" asChild>
-            <Link href="/dashboard/current-accounts/cards">
-              İptal
-            </Link>
-          </Button>
-          
-          {currentStep === STEPS.length - 1 ? (
-            <Button 
-              onClick={handleSubmit}
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? (
-                'Kaydediliyor...'
-              ) : (
-                <>
-                  <Save className="h-4 w-4 mr-2" />
-                  Hesabı Oluştur
-                </>
-              )}
-            </Button>
-          ) : (
-            <Button onClick={nextStep}>
-              Sonraki
-              <ArrowRight className="h-4 w-4 ml-2" />
-            </Button>
-          )}
-        </div>
+      <div>
+        {renderStepContent()}
       </div>
     </div>
   );
