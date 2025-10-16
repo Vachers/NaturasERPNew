@@ -44,7 +44,8 @@ import { mockCurrentAccounts } from '@/lib/mock-current-accounts-data';
 interface NewMovementModalGenericProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave?: (newMovement: Partial<CurrentAccountMovement>) => void;
+  onSave: (movement: Partial<CurrentAccountMovement>) => void;
+  initialData?: Partial<CurrentAccountMovement> | null;
 }
 
 interface MovementFormData {
@@ -63,9 +64,10 @@ interface MovementFormData {
 }
 
 export default function NewMovementModalGeneric({ 
-  isOpen, 
+  isOpen,
   onClose,
-  onSave 
+  onSave,
+  initialData,
 }: NewMovementModalGenericProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [accounts, setAccounts] = useState<CurrentAccount[]>([]);
@@ -77,12 +79,31 @@ export default function NewMovementModalGeneric({
   });
   const { toast } = useToast();
 
+  const isEditMode = Boolean(initialData && initialData.id);
+
   useEffect(() => {
     if (isOpen) {
-      // In a real app, you'd fetch this from an API
       setAccounts(mockCurrentAccounts);
+      if (isEditMode && initialData) {
+        setFormData({
+          currentAccountId: initialData.currentAccountId,
+          type: initialData.type || MovementType.CREDIT,
+          amount: initialData.amount || 0,
+          date: initialData.date ? new Date(initialData.date) : new Date(),
+          dueDate: initialData.dueDate ? new Date(initialData.dueDate) : undefined,
+          description: initialData.description || '',
+          documentType: initialData.documentType,
+          documentNumber: initialData.documentNumber,
+          paymentMethod: initialData.paymentMethod,
+          category: initialData.category,
+          reference: initialData.reference,
+          notes: initialData.notes,
+        });
+      } else {
+        resetForm();
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, initialData, isEditMode]);
 
   const handleInputChange = (field: keyof MovementFormData, value: any) => {
     setFormData(prev => ({
@@ -119,8 +140,8 @@ export default function NewMovementModalGeneric({
     try {
       await new Promise(resolve => setTimeout(resolve, 1000));
       
-      const newMovement: Partial<CurrentAccountMovement> = {
-        id: `mov_${Date.now()}`,
+      const movementData: Partial<CurrentAccountMovement> = {
+        id: (isEditMode && initialData) ? initialData.id : `mov_${Date.now()}`,
         currentAccountId: formData.currentAccountId,
         type: formData.type,
         amount: formData.amount,
@@ -142,12 +163,12 @@ export default function NewMovementModalGeneric({
       };
 
       if (onSave) {
-        onSave(newMovement);
+        onSave(movementData);
       }
 
       toast({
         title: 'Başarılı!',
-        description: 'Yeni hareket başarıyla eklendi.',
+        description: `Hareket başarıyla ${isEditMode ? 'güncellendi' : 'eklendi'}.`,
       });
 
       resetForm();
@@ -207,10 +228,10 @@ export default function NewMovementModalGeneric({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Plus className="h-5 w-5" />
-            Yeni Hareket Ekle
+            {isEditMode ? 'Hareketi Düzenle' : 'Yeni Hareket Ekle'}
           </DialogTitle>
           <DialogDescription>
-            Yeni bir borç veya alacak hareketi ekleyin.
+            {isEditMode ? 'Hareketi düzenleyin.' : 'Yeni bir borç veya alacak hareketi ekleyin.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -220,6 +241,7 @@ export default function NewMovementModalGeneric({
             <Select
               value={formData.currentAccountId}
               onValueChange={(value) => handleInputChange('currentAccountId', value)}
+              disabled={isEditMode}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Cari hesap seçin..." />
@@ -456,9 +478,9 @@ export default function NewMovementModalGeneric({
             {isLoading ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
             ) : (
-              <Plus className="h-4 w-4 mr-2" />
+              isEditMode ? <Save className="h-4 w-4 mr-2" /> : <Plus className="h-4 w-4 mr-2" />
             )}
-            {isLoading ? 'Ekleniyor...' : 'Hareket Ekle'}
+            {isLoading ? (isEditMode ? 'Kaydediliyor...' : 'Ekleniyor...') : (isEditMode ? 'Değişiklikleri Kaydet' : 'Hareket Ekle')}
           </Button>
         </DialogFooter>
       </DialogContent>

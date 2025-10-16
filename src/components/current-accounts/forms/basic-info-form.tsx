@@ -62,7 +62,7 @@ export function BasicInfoForm({ data, onDataChange, onNext, onCancel }: BasicInf
     setIsGeneratingCode(false);
   };
 
-  const isValid = data.code && data.name && data.type && data.status;
+  const isValid = !!(data.code && data.name);
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -118,7 +118,7 @@ export function BasicInfoForm({ data, onDataChange, onNext, onCancel }: BasicInf
           {/* Account Type */}
           <div className="space-y-2">
             <Label htmlFor="type">
-              Hesap Türü <span className="text-red-500">*</span>
+              Hesap Türü
             </Label>
             <Select
               value={data.type}
@@ -140,7 +140,7 @@ export function BasicInfoForm({ data, onDataChange, onNext, onCancel }: BasicInf
           {/* Account Status */}
           <div className="space-y-2">
             <Label htmlFor="status">
-              Hesap Durumu <span className="text-red-500">*</span>
+              Hesap Durumu
             </Label>
             <Select
               value={data.status}

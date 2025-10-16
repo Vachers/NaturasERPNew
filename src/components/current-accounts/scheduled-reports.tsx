@@ -52,6 +52,7 @@ import {
   Play,
   Pause,
   Send,
+  Eye,
 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { ReportType } from '@/types/current-accounts';
@@ -404,6 +405,10 @@ export function ScheduledReports({ className }: ScheduledReportsProps) {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => alert(`Viewing report: ${report.name}`)}>
+                          <Eye className="h-4 w-4 mr-2" />
+                          Görüntüle
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleEdit(report)}>
                           <Edit className="h-4 w-4 mr-2" />
                           Düzenle

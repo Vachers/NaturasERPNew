@@ -44,6 +44,7 @@ import { mockCurrentAccounts, mockCurrentAccountMovements } from '@/lib/mock-cur
 import { ReportCustomizer, CustomReport } from '@/components/current-accounts/report-customizer';
 import { toast } from '@/hooks/use-toast';
 import { ScheduledReports } from '@/components/current-accounts/scheduled-reports';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 
 interface ReportTemplate {
   id: string;
@@ -133,6 +134,7 @@ export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState('templates');
   const [accounts, setAccounts] = useState<CurrentAccount[]>([]);
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   useEffect(() => {
     setAccounts(mockCurrentAccounts);
@@ -220,6 +222,18 @@ export default function ReportsPage() {
       dateRange,
       filters
     });
+
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
+      template: selectedTemplate,
+      dateRange,
+      filters
+    }));
+    const downloadAnchorNode = document.createElement('a');
+    downloadAnchorNode.setAttribute("href", dataStr);
+    downloadAnchorNode.setAttribute("download", "report.json");
+    document.body.appendChild(downloadAnchorNode);
+    downloadAnchorNode.click();
+    downloadAnchorNode.remove();
   };
 
   const handleCustomReportGeneration = (report: CustomReport) => {
@@ -266,12 +280,29 @@ export default function ReportsPage() {
           </p>
         </div>
         <div className="flex items-center space-x-2">
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" onClick={() => setIsSettingsOpen(true)}>
             <Settings className="mr-2 h-4 w-4" />
             Rapor Ayarları
           </Button>
         </div>
       </div>
+
+      <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rapor Ayarları</DialogTitle>
+            <DialogDescription>
+              Genel rapor ayarlarını yapılandırın.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <p>Rapor ayarları yakında eklenecektir.</p>
+          </div>
+          <DialogFooter>
+            <Button onClick={() => setIsSettingsOpen(false)}>Kapat</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Statistics Overview */}
       {reportStats && (
@@ -380,155 +411,95 @@ export default function ReportsPage() {
               </div>
 
               {selectedTemplate && (
-                <div className="mt-6 p-4 bg-muted/30 rounded-lg">
-                  <h4 className="font-medium mb-4">Rapor Parametreleri</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {(selectedTemplate === 'customer-statement' || selectedTemplate === 'summary-report') && (
-                      <div className="space-y-2 md:col-span-2">
-                        <Label>Cari Hesap</Label>
-                        <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-                          <PopoverTrigger asChild>
-                            <Button
-                              variant="outline"
-                              role="combobox"
-                              aria-expanded={popoverOpen}
-                              className="w-full justify-between"
-                            >
-                              {filters.accountId
-                                ? accounts.find((account) => account.id === filters.accountId)?.name
-                                : "Cari hesap seçin..."}
-                              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                            </Button>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
-                            <Command>
-                              <CommandInput placeholder="Cari hesap ara..." />
-                              <CommandEmpty>Hesap bulunamadı.</CommandEmpty>
-                              <CommandGroup>
-                                {accounts.map((account) => (
-                                  <CommandItem
-                                    key={account.id}
-                                    value={account.id}
-                                    onSelect={(currentValue) => {
+                <Card className="mt-6">
+                  <CardHeader>
+                    <CardTitle>Rapor Parametreleri</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {(selectedTemplate === 'customer-statement' || selectedTemplate === 'summary-report') && (
+                        <div className="space-y-2">
+                          <Label>Cari Hesap</Label>
+                          <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+                            <PopoverTrigger asChild>
+                              <Button variant="outline" role="combobox" aria-expanded={popoverOpen} className="w-full justify-between">
+                                {filters.accountId ? accounts.find((account) => account.id === filters.accountId)?.name : "Cari hesap seçin..."}
+                                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                              <Command>
+                                <CommandInput placeholder="Cari hesap ara..." />
+                                <CommandEmpty>Hesap bulunamadı.</CommandEmpty>
+                                <CommandGroup>
+                                  {accounts.map((account) => (
+                                    <CommandItem key={account.id} value={account.id} onSelect={(currentValue) => {
                                       setFilters({ ...filters, accountId: currentValue === filters.accountId ? "" : currentValue });
                                       setPopoverOpen(false);
-                                    }}
-                                  >
-                                    <Check
-                                      className={`mr-2 h-4 w-4 ${filters.accountId === account.id ? "opacity-100" : "opacity-0"}`}
-                                    />
-                                    {account.name}
-                                  </CommandItem>
-                                ))}
-                              </CommandGroup>
-                            </Command>
-                          </PopoverContent>
-                        </Popover>
+                                    }}>
+                                      <Check className={`mr-2 h-4 w-4 ${filters.accountId === account.id ? "opacity-100" : "opacity-0"}`} />
+                                      {account.name}
+                                    </CommandItem>
+                                  ))}
+                                </CommandGroup>
+                              </Command>
+                            </PopoverContent>
+                          </Popover>
+                        </div>
+                      )}
+                      <div className="space-y-2">
+                        <Label>Tarih Aralığı</Label>
+                        <div className="flex space-x-2">
+                          <Input type="date" value={dateRange.from?.toISOString().split('T')[0] || ''} onChange={(e) => setDateRange({ ...dateRange, from: e.target.value ? new Date(e.target.value) : undefined })} />
+                          <Input type="date" value={dateRange.to?.toISOString().split('T')[0] || ''} onChange={(e) => setDateRange({ ...dateRange, to: e.target.value ? new Date(e.target.value) : undefined })} />
+                        </div>
                       </div>
-                    )}
-                    <div className="space-y-2">
-                      <Label>Tarih Aralığı</Label>
-                      <div className="flex space-x-2">
-                        <Input
-                          type="date"
-                          value={dateRange.from?.toISOString().split('T')[0] || ''}
-                          onChange={(e) => setDateRange({
-                            ...dateRange,
-                            from: e.target.value ? new Date(e.target.value) : undefined
-                          })}
-                        />
-                        <Input
-                          type="date"
-                          value={dateRange.to?.toISOString().split('T')[0] || ''}
-                          onChange={(e) => setDateRange({
-                            ...dateRange,
-                            to: e.target.value ? new Date(e.target.value) : undefined
-                          })}
-                        />
+                      <div className="space-y-2">
+                        <Label>Hesap Türü</Label>
+                        <Select value={filters.accountType} onValueChange={(value) => setFilters({ ...filters, accountType: value })}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="ALL">Tümü</SelectItem>
+                            <SelectItem value={CurrentAccountType.CUSTOMER}>Müşteri</SelectItem>
+                            <SelectItem value={CurrentAccountType.SUPPLIER}>Tedarikçi</SelectItem>
+                            <SelectItem value={CurrentAccountType.BOTH}>Müşteri/Tedarikçi</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Risk Seviyesi</Label>
+                        <Select value={filters.riskLevel} onValueChange={(value) => setFilters({ ...filters, riskLevel: value })}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="ALL">Tümü</SelectItem>
+                            <SelectItem value={RiskLevel.LOW}>Düşük</SelectItem>
+                            <SelectItem value={RiskLevel.MEDIUM}>Orta</SelectItem>
+                            <SelectItem value={RiskLevel.HIGH}>Yüksek</SelectItem>
+                            <SelectItem value={RiskLevel.CRITICAL}>Kritik</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Hesap Durumu</Label>
+                        <Select value={filters.status} onValueChange={(value) => setFilters({ ...filters, status: value })}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="ALL">Tümü</SelectItem>
+                            <SelectItem value={AccountStatus.ACTIVE}>Aktif</SelectItem>
+                            <SelectItem value={AccountStatus.INACTIVE}>Pasif</SelectItem>
+                            <SelectItem value={AccountStatus.SUSPENDED}>Askıda</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
-                    
-                    <div className="space-y-2">
-                      <Label>Hesap Türü</Label>
-                      <Select
-                        value={filters.accountType}
-                        onValueChange={(value) => setFilters({ ...filters, accountType: value })}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="ALL">Tümü</SelectItem>
-                          <SelectItem value={CurrentAccountType.CUSTOMER}>Müşteri</SelectItem>
-                          <SelectItem value={CurrentAccountType.SUPPLIER}>Tedarikçi</SelectItem>
-                          <SelectItem value={CurrentAccountType.BOTH}>Müşteri/Tedarikçi</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label>Risk Seviyesi</Label>
-                      <Select
-                        value={filters.riskLevel}
-                        onValueChange={(value) => setFilters({ ...filters, riskLevel: value })}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="ALL">Tümü</SelectItem>
-                          <SelectItem value={RiskLevel.LOW}>Düşük</SelectItem>
-                          <SelectItem value={RiskLevel.MEDIUM}>Orta</SelectItem>
-                          <SelectItem value={RiskLevel.HIGH}>Yüksek</SelectItem>
-                          <SelectItem value={RiskLevel.CRITICAL}>Kritik</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label>Hesap Durumu</Label>
-                      <Select
-                        value={filters.status}
-                        onValueChange={(value) => setFilters({ ...filters, status: value })}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="ALL">Tümü</SelectItem>
-                          <SelectItem value={AccountStatus.ACTIVE}>Aktif</SelectItem>
-                          <SelectItem value={AccountStatus.INACTIVE}>Pasif</SelectItem>
-                          <SelectItem value={AccountStatus.SUSPENDED}>Askıda</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between mt-6">
-                    <div className="flex items-center space-x-2">
-                      <Button variant="outline" size="sm">
-                        <Eye className="mr-2 h-4 w-4" />
-                        Önizleme
+                    <div className="flex items-center justify-end space-x-2 mt-4">
+                      <Button variant="outline" size="sm"><Eye className="mr-2 h-4 w-4" />Önizleme</Button>
+                      <Button onClick={handleGenerateReport} disabled={isGenerating} size="sm">
+                        {isGenerating ? 'Oluşturuluyor...' : <><Download className="mr-2 h-4 w-4" />Raporu Oluştur</>}
                       </Button>
                     </div>
-                    <div className="flex items-center space-x-2">
-                      <Button
-                        onClick={handleGenerateReport}
-                        disabled={isGenerating}
-                        className="min-w-[120px]"
-                      >
-                        {isGenerating ? (
-                          <>Oluşturuluyor...</>
-                        ) : (
-                          <>
-                            <Download className="mr-2 h-4 w-4" />
-                            Raporu Oluştur
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                </div>
+                  </CardContent>
+                </Card>
               )}
             </CardContent>
           </Card>
@@ -608,10 +579,35 @@ export default function ReportsPage() {
                 </CardContent>
               </Card>
 
-              {/* Top Debtors and Creditors */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <Card>
-                  <CardHeader>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Hesap Türüne Göre Dağılım</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {/* Placeholder for a chart */}
+                  <div className="h-64 w-full bg-muted flex items-center justify-center">
+                    <p>Hesap Türü Dağılım Grafiği</p>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Risk Seviyesine Göre Dağılım</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {/* Placeholder for a chart */}
+                  <div className="h-64 w-full bg-muted flex items-center justify-center">
+                    <p>Risk Seviyesi Dağılım Grafiği</p>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Top Debtors and Creditors */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader>
                     <CardTitle className="flex items-center">
                       <TrendingDown className="mr-2 h-5 w-5 text-red-500" />
                       En Yüksek Borçlular

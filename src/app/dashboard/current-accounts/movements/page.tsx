@@ -24,7 +24,19 @@ import {
   CreditCard,
   User
 } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import ViewMovementModal from '@/components/current-accounts/view-movement-modal';
 import NewMovementModalGeneric from '@/components/current-accounts/new-movement-modal-generic';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   CurrentAccount,
   CurrentAccountMovement,
@@ -242,7 +254,11 @@ export default function MovementsPage() {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isDeleteAlertOpen, setIsDeleteAlertOpen] = useState(false);
+  const [selectedMovement, setSelectedMovement] = useState<(CurrentAccountMovement & { account?: CurrentAccount }) | null>(null);
+  const { toast } = useToast();
 
   // Statistics
   const [stats, setStats] = useState({
@@ -403,11 +419,42 @@ export default function MovementsPage() {
     }
   };
 
-  const handleAddNewMovement = (newMovement: Partial<CurrentAccountMovement>) => {
-    const account = mockCurrentAccounts.find(acc => acc.id === newMovement.currentAccountId);
-    const movementWithAccount = { ...newMovement, account } as (CurrentAccountMovement & { account?: CurrentAccount });
+  const handleSaveMovement = (movement: Partial<CurrentAccountMovement>) => {
+    const account = mockCurrentAccounts.find(acc => acc.id === movement.currentAccountId);
+    const movementWithAccount = { ...movement, account } as (CurrentAccountMovement & { account?: CurrentAccount });
 
-    setMovements(prev => [movementWithAccount, ...prev]);
+    setMovements(prev => {
+      const index = prev.findIndex(m => m.id === movement.id);
+      if (index > -1) {
+        const newMovements = [...prev];
+        newMovements[index] = movementWithAccount;
+        return newMovements;
+      }
+      return [movementWithAccount, ...prev];
+    });
+  };
+
+  const handleDeleteMovement = () => {
+    if (selectedMovement) {
+      setMovements(prev => prev.filter(m => m.id !== selectedMovement.id));
+    }
+    setIsDeleteAlertOpen(false);
+    setSelectedMovement(null);
+  };
+
+  const openViewModal = (movement: CurrentAccountMovement) => {
+    setSelectedMovement(movement as any);
+    setIsViewModalOpen(true);
+  };
+
+  const openEditModal = (movement: CurrentAccountMovement) => {
+    setSelectedMovement(movement as any);
+    setIsEditModalOpen(true);
+  };
+
+  const openDeleteAlert = (movementId: string) => {
+    setSelectedMovement(movements.find(m => m.id === movementId) || null);
+    setIsDeleteAlertOpen(true);
   };
 
   const formatDate = (date: Date) => {
@@ -465,7 +512,7 @@ export default function MovementsPage() {
             <Download className="mr-2 h-4 w-4" />
             Dışa Aktar
           </Button>
-          <Button size="sm" onClick={() => setIsModalOpen(true)}>
+          <Button size="sm" onClick={() => setIsEditModalOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
             Yeni Hareket
           </Button>
@@ -473,10 +520,30 @@ export default function MovementsPage() {
       </div>
 
       <NewMovementModalGeneric
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSave={handleAddNewMovement}
+        isOpen={isEditModalOpen}
+        onClose={() => { setIsEditModalOpen(false); setSelectedMovement(null); }}
+        onSave={handleSaveMovement}
+        initialData={selectedMovement}
       />
+      <ViewMovementModal
+        isOpen={isViewModalOpen}
+        onClose={() => setIsViewModalOpen(false)}
+        movement={selectedMovement}
+      />
+      <AlertDialog open={isDeleteAlertOpen} onOpenChange={setIsDeleteAlertOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu işlem geri alınamaz. Bu, hareketi kalıcı olarak silecektir.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteMovement}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Statistics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -652,9 +719,9 @@ export default function MovementsPage() {
                   onSort={handleSort}
                   sortField={sortField}
                   sortOrder={sortOrder}
-                  onView={(movement) => alert(`View movement: ${movement.id}`)}
-                  onEdit={(movement) => alert(`Edit movement: ${movement.id}`)}
-                  onDelete={(movementId) => alert(`Delete movement: ${movementId}`)}
+                  onView={openViewModal}
+                  onEdit={openEditModal}
+                  onDelete={openDeleteAlert}
                 />
               ) : (
                 <div className="flex items-center justify-center h-48">
