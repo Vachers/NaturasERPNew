@@ -4,6 +4,15 @@ import { CurrentAccountType, AccountStatus, CurrentAccountCategory, RiskLevel } 
 
 export async function GET(req: NextRequest) {
   try {
+    // Validate database connection
+    if (!process.env.DATABASE_URL) {
+      console.error("DATABASE_URL environment variable is not set")
+      return NextResponse.json(
+        { success: false, error: "Database configuration error" },
+        { status: 500 }
+      )
+    }
+
     const searchParams = req.nextUrl.searchParams
     const page = parseInt(searchParams.get("page") || "1")
     const pageSize = parseInt(searchParams.get("pageSize") || "50")
@@ -18,10 +27,10 @@ export async function GET(req: NextRequest) {
     
     if (search) {
       where.OR = [
-        { name: { contains: search } },
-        { code: { contains: search } },
+        { name: { contains: search, mode: 'insensitive' } },
+        { code: { contains: search, mode: 'insensitive' } },
         { taxNumber: { contains: search } },
-        { email: { contains: search } },
+        { email: { contains: search, mode: 'insensitive' } },
         { phone: { contains: search } },
         { mobile: { contains: search } }
       ]
@@ -35,9 +44,20 @@ export async function GET(req: NextRequest) {
       where.isActive = status === "active"
     }
 
-    // Get accounts from database
-    const totalCount = await prisma.currentAccount.count({ where })
-    const accountList = await prisma.currentAccount.findMany({
+    // Test database connection first
+    try {
+      await prisma.$queryRaw`SELECT 1`
+    } catch (dbError) {
+      console.error("Database connection failed:", dbError)
+      return NextResponse.json(
+        { success: false, error: "Database connection failed" },
+        { status: 503 }
+      )
+    }
+
+    // Get accounts from database (using cariler model)
+    const totalCount = await prisma.cariler.count({ where })
+    const accountList = await prisma.cariler.findMany({
       where,
       skip: (page - 1) * pageSize,
       take: pageSize,
@@ -47,7 +67,7 @@ export async function GET(req: NextRequest) {
       include: {
         _count: {
           select: {
-            movements: true,
+            cari_movements: true,
             shipments: true,
             documents: true
           }
@@ -55,9 +75,22 @@ export async function GET(req: NextRequest) {
       }
     })
     
+    // Map cariler data to expected format
     const accountsWithBalance = accountList.map(account => ({
       ...account,
-      tags: account.tags ? JSON.parse(account.tags) : []
+      // Map cariler fields to expected CurrentAccount interface
+      currentBalance: account.currentDebt || 0,
+      status: account.isActive ? 'ACTIVE' : 'INACTIVE',
+      category: 'REGULAR', // Default category
+      riskLevel: 'LOW', // Default risk level
+      riskScore: 0,
+      // Map Turkish model to English for consistency
+      billingCountry: 'Türkiye',
+      shippingCountry: 'Türkiye',
+      vatRate: 0.20,
+      paymentTermDays: 30,
+      tags: [], // No tags in cariler model
+      movements: account._count?.cari_movements || 0
     }))
 
     return NextResponse.json({
@@ -70,10 +103,20 @@ export async function GET(req: NextRequest) {
         totalPages: Math.ceil(totalCount / pageSize)
       }
     })
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error fetching current accounts:", error)
+    console.error("Error details:", {
+      message: error.message,
+      code: error.code,
+      stack: error.stack
+    })
+    
     return NextResponse.json(
-      { success: false, error: "Failed to fetch current accounts" },
+      {
+        success: false,
+        error: "Failed to fetch current accounts",
+        details: process.env.NODE_ENV === 'development' ? error.message : undefined
+      },
       { status: 500 }
     )
   }
@@ -153,13 +196,31 @@ export async function POST(req: NextRequest) {
       updatedBy: body.updatedBy || "system"
     }
 
-    // Create account in database
-    const account = await prisma.currentAccount.create({
-      data: accountData,
+    // Create account in database (using cariler model)
+    const cariData = {
+      code: accountData.code,
+      name: accountData.name,
+      type: accountData.type as any, // Map to CariType enum
+      taxNumber: accountData.taxNumber,
+      taxOffice: accountData.taxOffice,
+      address: accountData.billingFullAddress,
+      phone: accountData.phone,
+      email: accountData.email,
+      website: accountData.website,
+      contactPerson: accountData.contactPerson,
+      creditLimit: accountData.creditLimit,
+      currentDebt: accountData.currentBalance || 0,
+      isActive: accountData.isActive,
+      notes: accountData.notes,
+      updatedAt: new Date()
+    }
+
+    const account = await prisma.cariler.create({
+      data: cariData,
       include: {
         _count: {
           select: {
-            movements: true,
+            cari_movements: true,
             shipments: true,
             documents: true
           }
