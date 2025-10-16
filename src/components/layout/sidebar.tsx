@@ -512,7 +512,7 @@ export function Sidebar({ className }: { className?: string }) {
     >
       {/* Floating Expand Button - Only shown when collapsed */}
       {isCollapsed && (
-        <div className="fixed top-20 left-16 z-[60]">
+        <div className="fixed top-4 left-[72px] z-[100]">
           <TooltipProvider delayDuration={0}>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -520,12 +520,12 @@ export function Sidebar({ className }: { className?: string }) {
                   variant="default"
                   size="sm"
                   onClick={toggleSidebar}
-                  className="h-10 w-10 rounded-full bg-blue-600 hover:bg-blue-700 shadow-xl border-0 text-white"
+                  className="h-8 w-8 rounded-full bg-blue-600 hover:bg-blue-700 shadow-2xl border-2 border-white text-white flex items-center justify-center"
                 >
-                  <ChevronRight className="h-5 w-5" />
+                  <ChevronRight className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="right">
+              <TooltipContent side="right" className="bg-gray-900 text-white">
                 Menüyü Genişlet
               </TooltipContent>
             </Tooltip>
@@ -689,13 +689,35 @@ export function Sidebar({ className }: { className?: string }) {
                       </div>
                     </TooltipTrigger>
                     {isCollapsed && (
-                      <TooltipContent side="right" className="flex items-center gap-2">
-                        {item.title}
-                        {item.badge && (
-                          <Badge variant={item.badgeVariant || "secondary"} className="ml-2">
-                            {item.badge}
-                          </Badge>
-                        )}
+                      <TooltipContent side="right" className="p-0 max-w-xs">
+                        <div className="p-3">
+                          <div className="flex items-center gap-2 mb-2">
+                            <span className="font-medium">{item.title}</span>
+                            {item.badge && (
+                              <Badge variant={item.badgeVariant || "secondary"} className="ml-auto">
+                                {item.badge}
+                              </Badge>
+                            )}
+                          </div>
+                          {hasChildren && (
+                            <div className="space-y-1">
+                              <div className="text-xs text-muted-foreground mb-1">Alt Menüler:</div>
+                              {item.children?.slice(0, 4).map((child) => (
+                                <div key={child.href} className="text-xs text-gray-600 flex items-center gap-1">
+                                  <span>• {child.title}</span>
+                                  {child.badge && (
+                                    <Badge variant="outline" className="h-4 px-1 text-[10px]">
+                                      {child.badge}
+                                    </Badge>
+                                  )}
+                                </div>
+                              ))}
+                              {item.children && item.children.length > 4 && (
+                                <div className="text-xs text-muted-foreground">+{item.children.length - 4} daha...</div>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </TooltipContent>
                     )}
                   </Tooltip>
