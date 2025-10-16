@@ -135,6 +135,7 @@ export default function ReportsPage() {
   const [accounts, setAccounts] = useState<CurrentAccount[]>([]);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [activeAnalysisType, setActiveAnalysisType] = useState<string>('aging');
 
   useEffect(() => {
     setAccounts(mockCurrentAccounts);
@@ -190,6 +191,46 @@ export default function ReportsPage() {
     });
   }, []);
 
+  const handlePreviewReport = () => {
+    if ((selectedTemplate === 'customer-statement' || selectedTemplate === 'summary-report') && !filters.accountId) {
+      toast({
+        title: 'Hata',
+        description: 'Lütfen bir cari hesap seçin.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    // Create preview data based on selected template
+    let previewData: any[] = [];
+    const selectedAccount = accounts.find(acc => acc.id === filters.accountId);
+    
+    if (selectedTemplate === 'balance-sheet') {
+      previewData = mockCurrentAccounts.slice(0, 5).map(acc => ({
+        'Cari Kodu': acc.code,
+        'Cari Adı': acc.name,
+        'Borç': formatCurrency(Math.abs(Math.min(acc.currentBalance, 0))),
+        'Alacak': formatCurrency(Math.max(acc.currentBalance, 0)),
+        'Bakiye': formatCurrency(acc.currentBalance)
+      }));
+    } else if (selectedTemplate === 'customer-statement' && selectedAccount) {
+      previewData = [{
+        'Cari Kodu': selectedAccount.code,
+        'Cari Adı': selectedAccount.name,
+        'Toplam Bakiye': formatCurrency(selectedAccount.currentBalance),
+        'Risk Seviyesi': selectedAccount.riskLevel,
+        'Durum': selectedAccount.isActive ? 'Aktif' : 'Pasif'
+      }];
+    }
+
+    alert(`Rapor Önizlemesi:\n\n${JSON.stringify(previewData, null, 2)}`);
+    
+    toast({
+      title: 'Önizleme Hazır',
+      description: 'Rapor önizlemesi gösteriliyor.',
+    });
+  };
+
   const handleGenerateReport = async () => {
     if ((selectedTemplate === 'customer-statement' || selectedTemplate === 'summary-report') && !filters.accountId) {
       toast({
@@ -216,21 +257,28 @@ export default function ReportsPage() {
       description: 'Raporunuz başarıyla oluşturuldu ve indirme işlemi başlatıldı.',
     });
 
-    // In a real app, this would generate and download the report
-    console.log('Report generated:', {
-      template: selectedTemplate,
-      dateRange,
-      filters
-    });
+    // Generate CSV content based on selected template
+    let csvContent = '';
+    if (selectedTemplate === 'balance-sheet') {
+      const headers = ['Cari Kodu', 'Cari Adı', 'Borç', 'Alacak', 'Bakiye'];
+      const rows = mockCurrentAccounts.slice(0, 10).map(acc => [
+        acc.code,
+        acc.name,
+        Math.abs(Math.min(acc.currentBalance, 0)),
+        Math.max(acc.currentBalance, 0),
+        acc.currentBalance
+      ]);
+      csvContent = [headers, ...rows].map(row => row.join(',')).join('\n');
+    } else if (selectedTemplate === 'aging-analysis') {
+      csvContent = 'Yaşlandırma Analizi\nVadesi Gelmemiş,0-30 Gün,31-60 Gün,61-90 Gün,90+ Gün\n40%,30%,15%,10%,5%';
+    } else {
+      csvContent = 'Rapor Türü,Tarih\n' + selectedTemplate + ',' + new Date().toLocaleDateString();
+    }
 
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
-      template: selectedTemplate,
-      dateRange,
-      filters
-    }));
+    const dataStr = "data:text/csv;charset=utf-8," + encodeURIComponent(csvContent);
     const downloadAnchorNode = document.createElement('a');
     downloadAnchorNode.setAttribute("href", dataStr);
-    downloadAnchorNode.setAttribute("download", "report.json");
+    downloadAnchorNode.setAttribute("download", `${selectedTemplate}-${Date.now()}.csv`);
     document.body.appendChild(downloadAnchorNode);
     downloadAnchorNode.click();
     downloadAnchorNode.remove();
@@ -493,7 +541,7 @@ export default function ReportsPage() {
                       </div>
                     </div>
                     <div className="flex items-center justify-end space-x-2 mt-4">
-                      <Button variant="outline" size="sm"><Eye className="mr-2 h-4 w-4" />Önizleme</Button>
+                      <Button variant="outline" size="sm" onClick={handlePreviewReport}><Eye className="mr-2 h-4 w-4" />Önizleme</Button>
                       <Button onClick={handleGenerateReport} disabled={isGenerating} size="sm">
                         {isGenerating ? 'Oluşturuluyor...' : <><Download className="mr-2 h-4 w-4" />Raporu Oluştur</>}
                       </Button>
@@ -519,142 +567,323 @@ export default function ReportsPage() {
 
         {/* Analytics Tab */}
         <TabsContent value="analytics" className="space-y-6">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-lg font-semibold">Analiz Türü</h3>
+              <p className="text-sm text-muted-foreground">Görüntülemek istediğiniz analiz türünü seçin</p>
+            </div>
+            <Select value={activeAnalysisType} onValueChange={setActiveAnalysisType}>
+              <SelectTrigger className="w-64">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="aging">Yaşlandırma Analizi</SelectItem>
+                <SelectItem value="balance-trend">Bakiye Trend Analizi</SelectItem>
+                <SelectItem value="payment-performance">Ödeme Performansı</SelectItem>
+                <SelectItem value="risk-distribution">Risk Dağılımı</SelectItem>
+                <SelectItem value="account-activity">Hesap Aktivitesi</SelectItem>
+                <SelectItem value="collection-efficiency">Tahsilat Verimliliği</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           {reportStats && (
             <>
-              {/* Aging Analysis */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Yaşlandırma Analizi</CardTitle>
-                  <CardDescription>
-                    Alacakların yaşlandırma dağılımı
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-                      <div className="text-center">
-                        <div className="text-sm text-muted-foreground">Vadesi Gelmemiş</div>
-                        <div className="text-lg font-bold text-green-600">
-                          {formatCurrency(reportStats.agingData.current)}
-                        </div>
-                        <Progress value={40} className="mt-2" />
-                      </div>
-                      <div className="text-center">
-                        <div className="text-sm text-muted-foreground">0-30 Gün</div>
-                        <div className="text-lg font-bold text-yellow-600">
-                          {formatCurrency(reportStats.agingData.days30)}
-                        </div>
-                        <Progress value={30} className="mt-2" />
-                      </div>
-                      <div className="text-center">
-                        <div className="text-sm text-muted-foreground">31-60 Gün</div>
-                        <div className="text-lg font-bold text-orange-600">
-                          {formatCurrency(reportStats.agingData.days60)}
-                        </div>
-                        <Progress value={15} className="mt-2" />
-                      </div>
-                      <div className="text-center">
-                        <div className="text-sm text-muted-foreground">61-90 Gün</div>
-                        <div className="text-lg font-bold text-red-600">
-                          {formatCurrency(reportStats.agingData.days90)}
-                        </div>
-                        <Progress value={8} className="mt-2" />
-                      </div>
-                      <div className="text-center">
-                        <div className="text-sm text-muted-foreground">91-120 Gün</div>
-                        <div className="text-lg font-bold text-red-700">
-                          {formatCurrency(reportStats.agingData.days120)}
-                        </div>
-                        <Progress value={5} className="mt-2" />
-                      </div>
-                      <div className="text-center">
-                        <div className="text-sm text-muted-foreground">120+ Gün</div>
-                        <div className="text-lg font-bold text-red-800">
-                          {formatCurrency(reportStats.agingData.over120)}
-                        </div>
-                        <Progress value={2} className="mt-2" />
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Hesap Türüne Göre Dağılım</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {/* Placeholder for a chart */}
-                  <div className="h-64 w-full bg-muted flex items-center justify-center">
-                    <p>Hesap Türü Dağılım Grafiği</p>
-                  </div>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Risk Seviyesine Göre Dağılım</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {/* Placeholder for a chart */}
-                  <div className="h-64 w-full bg-muted flex items-center justify-center">
-                    <p>Risk Seviyesi Dağılım Grafiği</p>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Top Debtors and Creditors */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Card>
-                <CardHeader>
-                    <CardTitle className="flex items-center">
-                      <TrendingDown className="mr-2 h-5 w-5 text-red-500" />
-                      En Yüksek Borçlular
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-3">
-                      {reportStats.topDebtors.map((debtor, index) => (
-                        <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
-                          <div>
-                            <div className="font-medium">{debtor.name}</div>
-                            <div className="text-sm text-muted-foreground">
-                              {debtor.overdueDays} gün gecikme
-                            </div>
-                          </div>
-                          <div className="text-lg font-bold text-red-600">
-                            {formatCurrency(debtor.amount)}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-
+              {activeAnalysisType === 'aging' && (
                 <Card>
                   <CardHeader>
-                    <CardTitle className="flex items-center">
-                      <TrendingUp className="mr-2 h-5 w-5 text-green-500" />
-                      En Yüksek Alacaklılar
-                    </CardTitle>
+                    <CardTitle>Yaşlandırma Analizi</CardTitle>
+                    <CardDescription>
+                      Alacakların yaşlandırma dağılımı
+                    </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <div className="space-y-3">
-                      {reportStats.topCreditors.map((creditor, index) => (
-                        <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
-                          <div>
-                            <div className="font-medium">{creditor.name}</div>
-                          </div>
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+                        <div className="text-center">
+                          <div className="text-sm text-muted-foreground">Vadesi Gelmemiş</div>
                           <div className="text-lg font-bold text-green-600">
-                            {formatCurrency(creditor.amount)}
+                            {formatCurrency(reportStats.agingData.current)}
                           </div>
+                          <Progress value={40} className="mt-2" />
                         </div>
-                      ))}
+                        <div className="text-center">
+                          <div className="text-sm text-muted-foreground">0-30 Gün</div>
+                          <div className="text-lg font-bold text-yellow-600">
+                            {formatCurrency(reportStats.agingData.days30)}
+                          </div>
+                          <Progress value={30} className="mt-2" />
+                        </div>
+                        <div className="text-center">
+                          <div className="text-sm text-muted-foreground">31-60 Gün</div>
+                          <div className="text-lg font-bold text-orange-600">
+                            {formatCurrency(reportStats.agingData.days60)}
+                          </div>
+                          <Progress value={15} className="mt-2" />
+                        </div>
+                        <div className="text-center">
+                          <div className="text-sm text-muted-foreground">61-90 Gün</div>
+                          <div className="text-lg font-bold text-red-600">
+                            {formatCurrency(reportStats.agingData.days90)}
+                          </div>
+                          <Progress value={8} className="mt-2" />
+                        </div>
+                        <div className="text-center">
+                          <div className="text-sm text-muted-foreground">91-120 Gün</div>
+                          <div className="text-lg font-bold text-red-700">
+                            {formatCurrency(reportStats.agingData.days120)}
+                          </div>
+                          <Progress value={5} className="mt-2" />
+                        </div>
+                        <div className="text-center">
+                          <div className="text-sm text-muted-foreground">120+ Gün</div>
+                          <div className="text-lg font-bold text-red-800">
+                            {formatCurrency(reportStats.agingData.over120)}
+                          </div>
+                          <Progress value={2} className="mt-2" />
+                        </div>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
-              </div>
+              )}
+
+              {activeAnalysisType === 'balance-trend' && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Bakiye Trend Analizi</CardTitle>
+                    <CardDescription>Son 6 aylık bakiye değişimi</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-blue-600">+15.2%</div>
+                        <div className="text-sm text-muted-foreground">Genel Artış</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-green-600">{formatCurrency(2850000)}</div>
+                        <div className="text-sm text-muted-foreground">Ortalama Bakiye</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-orange-600">142</div>
+                        <div className="text-sm text-muted-foreground">Aktif Hesap</div>
+                      </div>
+                    </div>
+                    <div className="mt-6 h-64 w-full bg-muted flex items-center justify-center rounded-lg">
+                      <p className="text-muted-foreground">Bakiye Trend Grafiği</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {activeAnalysisType === 'payment-performance' && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Ödeme Performansı</CardTitle>
+                    <CardDescription>Müşterilerin ödeme alışkanlıkları</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-green-600">78%</div>
+                        <div className="text-sm text-muted-foreground">Zamanında Ödeme</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-yellow-600">15%</div>
+                        <div className="text-sm text-muted-foreground">Gecikmeli Ödeme</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-red-600">7%</div>
+                        <div className="text-sm text-muted-foreground">Ödenmemiş</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-blue-600">12.5</div>
+                        <div className="text-sm text-muted-foreground">Ort. Gün</div>
+                      </div>
+                    </div>
+                    <div className="mt-6 h-64 w-full bg-muted flex items-center justify-center rounded-lg">
+                      <p className="text-muted-foreground">Ödeme Performansı Grafiği</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {activeAnalysisType === 'risk-distribution' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Risk Seviyesi Dağılımı</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-4">
+                        <div className="flex justify-between items-center">
+                          <span className="flex items-center"><div className="w-3 h-3 bg-green-500 rounded mr-2"></div>Düşük Risk</span>
+                          <span className="font-semibold">65%</span>
+                        </div>
+                        <Progress value={65} className="h-2" />
+                        <div className="flex justify-between items-center">
+                          <span className="flex items-center"><div className="w-3 h-3 bg-yellow-500 rounded mr-2"></div>Orta Risk</span>
+                          <span className="font-semibold">25%</span>
+                        </div>
+                        <Progress value={25} className="h-2" />
+                        <div className="flex justify-between items-center">
+                          <span className="flex items-center"><div className="w-3 h-3 bg-orange-500 rounded mr-2"></div>Yüksek Risk</span>
+                          <span className="font-semibold">8%</span>
+                        </div>
+                        <Progress value={8} className="h-2" />
+                        <div className="flex justify-between items-center">
+                          <span className="flex items-center"><div className="w-3 h-3 bg-red-500 rounded mr-2"></div>Kritik Risk</span>
+                          <span className="font-semibold">2%</span>
+                        </div>
+                        <Progress value={2} className="h-2" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Hesap Türü Dağılımı</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-4">
+                        <div className="flex justify-between items-center">
+                          <span className="flex items-center"><div className="w-3 h-3 bg-blue-500 rounded mr-2"></div>Müşteri</span>
+                          <span className="font-semibold">45%</span>
+                        </div>
+                        <Progress value={45} className="h-2" />
+                        <div className="flex justify-between items-center">
+                          <span className="flex items-center"><div className="w-3 h-3 bg-purple-500 rounded mr-2"></div>Tedarikçi</span>
+                          <span className="font-semibold">35%</span>
+                        </div>
+                        <Progress value={35} className="h-2" />
+                        <div className="flex justify-between items-center">
+                          <span className="flex items-center"><div className="w-3 h-3 bg-cyan-500 rounded mr-2"></div>Müşteri/Tedarikçi</span>
+                          <span className="font-semibold">15%</span>
+                        </div>
+                        <Progress value={15} className="h-2" />
+                        <div className="flex justify-between items-center">
+                          <span className="flex items-center"><div className="w-3 h-3 bg-gray-500 rounded mr-2"></div>Diğer</span>
+                          <span className="font-semibold">5%</span>
+                        </div>
+                        <Progress value={5} className="h-2" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {activeAnalysisType === 'account-activity' && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Hesap Aktivitesi</CardTitle>
+                    <CardDescription>Hesapların hareket sıklığı ve aktivite seviyeleri</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-green-600">42%</div>
+                        <div className="text-sm text-muted-foreground">Yüksek Aktif</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-blue-600">35%</div>
+                        <div className="text-sm text-muted-foreground">Orta Aktif</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-yellow-600">18%</div>
+                        <div className="text-sm text-muted-foreground">Düşük Aktif</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-gray-600">5%</div>
+                        <div className="text-sm text-muted-foreground">Pasif</div>
+                      </div>
+                    </div>
+                    <div className="h-64 w-full bg-muted flex items-center justify-center rounded-lg">
+                      <p className="text-muted-foreground">Aktivite Dağılımı Grafiği</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {activeAnalysisType === 'collection-efficiency' && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Tahsilat Verimliliği</CardTitle>
+                    <CardDescription>Alacak tahsilatı performans metrikleri</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-green-600">87.5%</div>
+                        <div className="text-sm text-muted-foreground">Tahsilat Oranı</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-blue-600">18.2 gün</div>
+                        <div className="text-sm text-muted-foreground">Ort. Tahsilat Süresi</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-orange-600">{formatCurrency(125000)}</div>
+                        <div className="text-sm text-muted-foreground">Aylık Tahsilat</div>
+                      </div>
+                    </div>
+                    <div className="h-64 w-full bg-muted flex items-center justify-center rounded-lg">
+                      <p className="text-muted-foreground">Tahsilat Verimlilik Grafiği</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Top Debtors and Creditors - only show for aging analysis */}
+              {activeAnalysisType === 'aging' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center">
+                        <TrendingDown className="mr-2 h-5 w-5 text-red-500" />
+                        En Yüksek Borçlular
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {reportStats.topDebtors.map((debtor, index) => (
+                          <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
+                            <div>
+                              <div className="font-medium">{debtor.name}</div>
+                              <div className="text-sm text-muted-foreground">
+                                {debtor.overdueDays} gün gecikme
+                              </div>
+                            </div>
+                            <div className="text-lg font-bold text-red-600">
+                              {formatCurrency(debtor.amount)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center">
+                        <TrendingUp className="mr-2 h-5 w-5 text-green-500" />
+                        En Yüksek Alacaklılar
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {reportStats.topCreditors.map((creditor, index) => (
+                          <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
+                            <div>
+                              <div className="font-medium">{creditor.name}</div>
+                            </div>
+                            <div className="text-lg font-bold text-green-600">
+                              {formatCurrency(creditor.amount)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
             </>
           )}
         </TabsContent>

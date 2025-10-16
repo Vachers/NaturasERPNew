@@ -224,7 +224,7 @@ export default function EditAccountModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-5xl">
+      <DialogContent className="max-w-6xl max-h-[95vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Cari Hesap Düzenle: {account.name}</DialogTitle>
           <DialogDescription>

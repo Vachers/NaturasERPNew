@@ -498,7 +498,7 @@ export function ReportCustomizer({
         </Button>
       </DialogTrigger>
       
-      <DialogContent className="max-w-7xl w-[90vw] h-[90vh] flex flex-col">
+      <DialogContent className="max-w-[95vw] w-[95vw] h-[95vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Rapor Özelleştirici</DialogTitle>
           <DialogDescription>

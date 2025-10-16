@@ -70,7 +70,7 @@ export function BasicInfoForm({ data, onDataChange, onNext, onCancel }: BasicInf
         <CardHeader>
           <CardTitle>Temel Bilgiler</CardTitle>
           <CardDescription>
-            Cari hesap için temel bilgileri girin. Kırmızı (*) ile işaretli alanlar zorunludur.
+            Cari hesap için temel bilgileri girin. Sadece kod ve ad zorunludur, diğer bilgileri daha sonra ekleyebilirsiniz.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -121,7 +121,7 @@ export function BasicInfoForm({ data, onDataChange, onNext, onCancel }: BasicInf
               Hesap Türü
             </Label>
             <Select
-              value={data.type}
+              value={data.type || CurrentAccountType.CUSTOMER}
               onValueChange={(value) => onDataChange({ type: value as CurrentAccountType })}
             >
               <SelectTrigger>
@@ -135,6 +135,9 @@ export function BasicInfoForm({ data, onDataChange, onNext, onCancel }: BasicInf
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-sm text-muted-foreground">
+              Bu alan sonradan değiştirilebilir
+            </p>
           </div>
 
           {/* Account Status */}
@@ -143,7 +146,7 @@ export function BasicInfoForm({ data, onDataChange, onNext, onCancel }: BasicInf
               Hesap Durumu
             </Label>
             <Select
-              value={data.status}
+              value={data.status || AccountStatus.ACTIVE}
               onValueChange={(value) => onDataChange({ status: value as AccountStatus })}
             >
               <SelectTrigger>
@@ -157,6 +160,9 @@ export function BasicInfoForm({ data, onDataChange, onNext, onCancel }: BasicInf
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-sm text-muted-foreground">
+              Bu alan sonradan değiştirilebilir
+            </p>
           </div>
 
           {/* Actions */}

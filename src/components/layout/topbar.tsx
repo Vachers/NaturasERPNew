@@ -90,7 +90,6 @@ export function Topbar({ className }: TopbarProps) {
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="relative h-9 w-9 rounded-lg hover:bg-gray-100 p-0">
                 <Avatar className="h-8 w-8">
-                  <AvatarImage src="/avatars/01.png" alt="Kullanıcı" />
                   <AvatarFallback className="bg-blue-100 text-blue-700 font-semibold text-sm">AD</AvatarFallback>
                 </Avatar>
               </Button>
