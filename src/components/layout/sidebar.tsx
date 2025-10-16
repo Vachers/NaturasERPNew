@@ -60,7 +60,7 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Analytics",
-    href: "/analytics",
+    href: "/dashboard/analytics",
     icon: BarChart3,
     badge: "Yeni",
     badgeVariant: "default"
@@ -72,27 +72,27 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Cari İşlemler",
-    href: "/current-accounts",
+    href: "/dashboard/current-accounts",
     icon: CreditCard,
     children: [
-      { 
-        title: "Cari Kartlar", 
-        href: "/current-accounts/cards",
+      {
+        title: "Cari Kartlar",
+        href: "/dashboard/current-accounts/cards",
         icon: Circle
       },
-      { 
-        title: "Hareketler", 
-        href: "/current-accounts/movements",
-        icon: Circle 
-      },
-      { 
-        title: "Raporlar", 
-        href: "/current-accounts/reports",
+      {
+        title: "Hareketler",
+        href: "/dashboard/current-accounts/movements",
         icon: Circle
       },
-      { 
-        title: "Yeni Cari", 
-        href: "/current-accounts/cards/new",
+      {
+        title: "Raporlar",
+        href: "/dashboard/current-accounts/reports",
+        icon: Circle
+      },
+      {
+        title: "Yeni Cari",
+        href: "/dashboard/current-accounts/cards/new",
         icon: Plus
       },
     ],

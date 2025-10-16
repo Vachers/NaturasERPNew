@@ -1,5 +1,20 @@
 // API utilities for current accounts
+// Updated to use comprehensive interfaces
 
+import {
+  CurrentAccount,
+  CurrentAccountMovement,
+  CurrentAccountFilters,
+  MovementFilters,
+  ApiResponse,
+  CurrentAccountType,
+  MovementType,
+  PaymentMethod,
+  DocumentType,
+  RiskLevel
+} from '@/types/current-accounts';
+
+// Legacy interfaces for backward compatibility (deprecated)
 export interface Movement {
   id: string
   date: string
@@ -37,19 +52,7 @@ export interface AccountBalance {
   status: string
 }
 
-export interface MovementFilters {
-  accountId?: string
-  type?: string
-  startDate?: string
-  endDate?: string
-  isPaid?: boolean
-  search?: string
-  page?: number
-  limit?: number
-  sortBy?: string
-  sortOrder?: 'asc' | 'desc'
-}
-
+// Legacy filters (deprecated - use CurrentAccountFilters and MovementFilters from types)
 export interface ReportFilters {
   type?: string
   accountType?: string
@@ -60,22 +63,8 @@ export interface ReportFilters {
   accountId?: string
 }
 
-export interface ApiResponse<T> {
-  success: boolean
-  data?: T
-  error?: string
-  pagination?: {
-    page: number
-    limit: number
-    total: number
-    totalPages: number
-  }
-  statistics?: any
-  summary?: any
-}
-
-// Movement APIs
-export async function fetchMovements(filters: MovementFilters = {}): Promise<ApiResponse<Movement[]>> {
+// Enhanced Movement APIs using new interfaces
+export async function fetchCurrentAccountMovements(filters: MovementFilters = {}): Promise<ApiResponse<CurrentAccountMovement[]>> {
   try {
     const params = new URLSearchParams()
     Object.entries(filters).forEach(([key, value]) => {
@@ -92,7 +81,7 @@ export async function fetchMovements(filters: MovementFilters = {}): Promise<Api
   }
 }
 
-export async function createMovement(data: Partial<Movement>): Promise<ApiResponse<Movement>> {
+export async function createCurrentAccountMovement(data: Partial<CurrentAccountMovement>): Promise<ApiResponse<CurrentAccountMovement>> {
   try {
     const response = await fetch('/api/current-accounts/movements', {
       method: 'POST',
@@ -106,7 +95,7 @@ export async function createMovement(data: Partial<Movement>): Promise<ApiRespon
   }
 }
 
-export async function updateMovement(id: string, data: Partial<Movement>): Promise<ApiResponse<Movement>> {
+export async function updateCurrentAccountMovement(id: string, data: Partial<CurrentAccountMovement>): Promise<ApiResponse<CurrentAccountMovement>> {
   try {
     const response = await fetch('/api/current-accounts/movements', {
       method: 'PUT',
@@ -120,7 +109,7 @@ export async function updateMovement(id: string, data: Partial<Movement>): Promi
   }
 }
 
-export async function deleteMovement(id: string): Promise<ApiResponse<void>> {
+export async function deleteCurrentAccountMovement(id: string): Promise<ApiResponse<void>> {
   try {
     const response = await fetch(`/api/current-accounts/movements?id=${id}`, {
       method: 'DELETE'
@@ -132,8 +121,80 @@ export async function deleteMovement(id: string): Promise<ApiResponse<void>> {
   }
 }
 
+// Enhanced Current Account APIs
+export async function fetchCurrentAccounts(filters: CurrentAccountFilters = {}): Promise<ApiResponse<CurrentAccount[]>> {
+  try {
+    const params = new URLSearchParams()
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        if (Array.isArray(value)) {
+          value.forEach(item => params.append(key, String(item)))
+        } else {
+          params.append(key, String(value))
+        }
+      }
+    })
+    
+    const response = await fetch(`/api/current-accounts?${params}`)
+    return await response.json()
+  } catch (error) {
+    console.error('Error fetching accounts:', error)
+    return { success: false, error: 'Failed to fetch accounts' }
+  }
+}
+
+export async function fetchCurrentAccountById(id: string): Promise<ApiResponse<CurrentAccount>> {
+  try {
+    const response = await fetch(`/api/current-accounts/${id}`)
+    return await response.json()
+  } catch (error) {
+    console.error('Error fetching account:', error)
+    return { success: false, error: 'Failed to fetch account' }
+  }
+}
+
+export async function createCurrentAccount(data: Partial<CurrentAccount>): Promise<ApiResponse<CurrentAccount>> {
+  try {
+    const response = await fetch('/api/current-accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    })
+    return await response.json()
+  } catch (error) {
+    console.error('Error creating account:', error)
+    return { success: false, error: 'Failed to create account' }
+  }
+}
+
+export async function updateCurrentAccount(id: string, data: Partial<CurrentAccount>): Promise<ApiResponse<CurrentAccount>> {
+  try {
+    const response = await fetch(`/api/current-accounts/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    })
+    return await response.json()
+  } catch (error) {
+    console.error('Error updating account:', error)
+    return { success: false, error: 'Failed to update account' }
+  }
+}
+
+export async function deleteCurrentAccount(id: string): Promise<ApiResponse<void>> {
+  try {
+    const response = await fetch(`/api/current-accounts/${id}`, {
+      method: 'DELETE'
+    })
+    return await response.json()
+  } catch (error) {
+    console.error('Error deleting account:', error)
+    return { success: false, error: 'Failed to delete account' }
+  }
+}
+
 // Report APIs
-export async function fetchReport(filters: ReportFilters = {}): Promise<ApiResponse<any>> {
+export async function fetchCurrentAccountReports(filters: ReportFilters = {}): Promise<ApiResponse<any>> {
   try {
     const params = new URLSearchParams()
     Object.entries(filters).forEach(([key, value]) => {
@@ -151,7 +212,7 @@ export async function fetchReport(filters: ReportFilters = {}): Promise<ApiRespo
 }
 
 // Export APIs
-export async function exportToExcel(type: string, filters: any = {}, columns: string[] = [], dateRange: any = {}) {
+export async function exportCurrentAccountsToExcel(type: string, filters: any = {}, columns: string[] = [], dateRange: any = {}) {
   try {
     const response = await fetch('/api/current-accounts/export', {
       method: 'POST',
@@ -171,7 +232,7 @@ export async function exportToExcel(type: string, filters: any = {}, columns: st
     // Extract filename from Content-Disposition header
     const contentDisposition = response.headers.get('Content-Disposition')
     const fileNameMatch = contentDisposition?.match(/filename="(.+)"/)
-    const fileName = fileNameMatch ? fileNameMatch[1] : `export_${Date.now()}.xlsx`
+    const fileName = fileNameMatch ? fileNameMatch[1] : `cari_export_${Date.now()}.xlsx`
     
     a.download = fileName
     document.body.appendChild(a)
@@ -186,33 +247,15 @@ export async function exportToExcel(type: string, filters: any = {}, columns: st
   }
 }
 
-// Current Account APIs
-export async function fetchAccounts(filters: any = {}): Promise<ApiResponse<any[]>> {
-  try {
-    const params = new URLSearchParams()
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) {
-        params.append(key, String(value))
-      }
-    })
-    
-    const response = await fetch(`/api/current-accounts?${params}`)
-    return await response.json()
-  } catch (error) {
-    console.error('Error fetching accounts:', error)
-    return { success: false, error: 'Failed to fetch accounts' }
-  }
-}
-
-export async function fetchAccountById(id: string): Promise<ApiResponse<any>> {
-  try {
-    const response = await fetch(`/api/current-accounts/${id}`)
-    return await response.json()
-  } catch (error) {
-    console.error('Error fetching account:', error)
-    return { success: false, error: 'Failed to fetch account' }
-  }
-}
+// Backward compatibility - Legacy API functions (deprecated)
+export const fetchMovements = fetchCurrentAccountMovements;
+export const createMovement = createCurrentAccountMovement;
+export const updateMovement = updateCurrentAccountMovement;
+export const deleteMovement = deleteCurrentAccountMovement;
+export const fetchAccounts = fetchCurrentAccounts;
+export const fetchAccountById = fetchCurrentAccountById;
+export const fetchReport = fetchCurrentAccountReports;
+export const exportToExcel = exportCurrentAccountsToExcel;
 
 // Helper functions
 export function formatCurrency(amount: number): string {
