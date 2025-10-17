@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { db } from "@/lib/db"
+import { prisma } from "@/lib/prisma"
 import { CariType } from "@prisma/client"
 
 export async function GET(
@@ -7,26 +7,16 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
-    const cari = await db.cari.findUnique({
+    const cari = await prisma.cariler.findUnique({
       where: { id: params.id },
       include: {
-        movements: {
+        cari_movements: {
           orderBy: { date: 'desc' },
           take: 10
         },
-        shipments: {
-          orderBy: { createdAt: 'desc' },
-          take: 5
-        },
-        documents: {
-          orderBy: { createdAt: 'desc' },
-          take: 5
-        },
         _count: {
           select: {
-            movements: true,
-            shipments: true,
-            documents: true
+            cari_movements: true
           }
         }
       }
@@ -40,7 +30,7 @@ export async function GET(
     }
 
     // Calculate balance
-    const allMovements = await db.cariMovement.findMany({
+    const allMovements = await prisma.cari_movements.findMany({
       where: { cariId: cari.id }
     })
     
@@ -81,7 +71,7 @@ export async function PUT(
       "other": "DIGER"
     }
 
-    const cari = await db.cari.update({
+    const cari = await prisma.cariler.update({
       where: { id: params.id },
       data: {
         code: body.code,
@@ -131,14 +121,12 @@ export async function DELETE(
 ) {
   try {
     // Check if cari has related records
-    const cari = await db.cari.findUnique({
+    const cari = await prisma.cariler.findUnique({
       where: { id: params.id },
       include: {
         _count: {
           select: {
-            movements: true,
-            shipments: true,
-            documents: true
+            cari_movements: true
           }
         }
       }
@@ -151,10 +139,7 @@ export async function DELETE(
       )
     }
 
-    const hasRelatedRecords = 
-      cari._count.movements > 0 ||
-      cari._count.shipments > 0 ||
-      cari._count.documents > 0
+    const hasRelatedRecords = cari._count.cari_movements > 0
 
     if (hasRelatedRecords) {
       return NextResponse.json(
@@ -163,7 +148,7 @@ export async function DELETE(
       )
     }
 
-    await db.cari.delete({
+    await prisma.cariler.delete({
       where: { id: params.id }
     })
 
