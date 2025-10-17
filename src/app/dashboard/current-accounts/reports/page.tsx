@@ -274,12 +274,12 @@ export default function ReportsPage() {
       previewContent = `MÜŞTERİ EKSTRESİ\n`;
       previewContent += `Müşteri: ${selectedAccount.name}\n`;
       previewContent += `Kodu: ${selectedAccount.code}\n`;
-      previewContent += `Telefon: ${selectedAccount.contactInfo?.phone || 'Belirtilmemiş'}\n`;
-      previewContent += `E-posta: ${selectedAccount.contactInfo?.email || 'Belirtilmemiş'}\n\n`;
+      previewContent += `Telefon: ${selectedAccount.phone || 'Belirtilmemiş'}\n`;
+      previewContent += `E-posta: ${selectedAccount.email || 'Belirtilmemiş'}\n\n`;
       previewContent += `MALİ BİLGİLER:\n`;
       previewContent += `- Güncel Bakiye: ${formatCurrency(selectedAccount.currentBalance || 0)}\n`;
-      previewContent += `- Risk Seviyesi: ${selectedAccount.riskLevel}\n`;
-      previewContent += `- Kredi Limiti: ${formatCurrency(selectedAccount.financialLimits?.creditLimit || 0)}\n`;
+      previewContent += `- Risk Seviyesi: ${selectedAccount.riskLevel || 'Belirtilmemiş'}\n`;
+      previewContent += `- Kredi Limiti: ${formatCurrency(selectedAccount.creditLimit || 0)}\n`;
     } else if (selectedTemplate === 'summary-report') {
       previewContent = `ÖZET RAPOR\n`;
       previewContent += `Rapor Tarihi: ${new Date().toLocaleDateString('tr-TR')}\n\n`;
@@ -593,10 +593,14 @@ export default function ReportsPage() {
               {selectedTemplate && (
                 <Card className="mt-6">
                   <CardHeader>
-                    <CardTitle>Rapor Parametreleri</CardTitle>
+                    <CardTitle className="flex items-center space-x-2">
+                      <Filter className="h-5 w-5" />
+                      <span>Rapor Parametreleri</span>
+                    </CardTitle>
+                    <CardDescription>Rapor kriterlerini ayarlayın</CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <CardContent className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                       {(selectedTemplate === 'customer-statement' || selectedTemplate === 'summary-report') && (
                         <div className="space-y-2">
                           <Label>Cari Hesap</Label>
@@ -672,7 +676,7 @@ export default function ReportsPage() {
                         </Select>
                       </div>
                     </div>
-                    <div className="flex items-center justify-end space-x-2 mt-4">
+                    <div className="flex items-center justify-end space-x-3 mt-8 pt-4 border-t">
                       <Button variant="outline" size="sm" onClick={handlePreviewReport}><Eye className="mr-2 h-4 w-4" />Önizleme</Button>
                       <Button onClick={handleGenerateReport} disabled={isGenerating} size="sm">
                         {isGenerating ? 'Oluşturuluyor...' : <><Download className="mr-2 h-4 w-4" />Raporu Oluştur</>}

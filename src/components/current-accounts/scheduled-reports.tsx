@@ -140,6 +140,8 @@ export function ScheduledReports({ className }: ScheduledReportsProps) {
   const [scheduledReports, setScheduledReports] = useState<ScheduledReport[]>(MOCK_SCHEDULED_REPORTS);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingReport, setEditingReport] = useState<ScheduledReport | null>(null);
+  const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
+  const [viewingReport, setViewingReport] = useState<ScheduledReport | null>(null);
   
   // Form state
   const [formData, setFormData] = useState({
@@ -290,6 +292,11 @@ export function ScheduledReports({ className }: ScheduledReportsProps) {
     }, 2000);
   };
 
+  const handleViewReport = (report: ScheduledReport) => {
+    setViewingReport(report);
+    setIsViewDialogOpen(true);
+  };
+
   const calculateNextSendDate = (report: ScheduledReport): Date => {
     const now = new Date();
     const [hour, minute] = report.time.split(':').map(Number);
@@ -405,7 +412,7 @@ export function ScheduledReports({ className }: ScheduledReportsProps) {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => alert(`Viewing report: ${report.name}`)}>
+                        <DropdownMenuItem onClick={() => handleViewReport(report)}>
                           <Eye className="h-4 w-4 mr-2" />
                           Görüntüle
                         </DropdownMenuItem>
@@ -579,6 +586,122 @@ export function ScheduledReports({ className }: ScheduledReportsProps) {
             <Button onClick={handleSubmit}>
               {editingReport ? 'Güncelle' : 'Kaydet'}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* View Dialog */}
+      <Dialog open={isViewDialogOpen} onOpenChange={setIsViewDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Rapor Detayları</DialogTitle>
+            <DialogDescription>
+              Zamanlanmış rapor bilgilerini görüntüleyin.
+            </DialogDescription>
+          </DialogHeader>
+          
+          {viewingReport && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-sm font-medium">Rapor Adı</Label>
+                  <p className="text-sm text-muted-foreground mt-1">{viewingReport.name}</p>
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Rapor Türü</Label>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {REPORT_TYPE_LABELS[viewingReport.reportType]}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-sm font-medium">Sıklık</Label>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {viewingReport.frequency === 'daily' && 'Günlük'}
+                    {viewingReport.frequency === 'weekly' && 'Haftalık'}
+                    {viewingReport.frequency === 'monthly' && 'Aylık'}
+                    {viewingReport.frequency === 'weekly' && viewingReport.dayOfWeek &&
+                      ` (${['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'][viewingReport.dayOfWeek - 1]})`}
+                    {viewingReport.frequency === 'monthly' && viewingReport.dayOfMonth &&
+                      ` (Ayın ${viewingReport.dayOfMonth}. günü)`}
+                  </p>
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Gönderim Saati</Label>
+                  <p className="text-sm text-muted-foreground mt-1">{viewingReport.time}</p>
+                </div>
+              </div>
+
+              <div>
+                <Label className="text-sm font-medium">Alıcılar</Label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {viewingReport.recipients.map((recipient, index) => (
+                    <Badge key={index} variant="outline" className="text-xs">
+                      <Mail className="h-3 w-3 mr-1" />
+                      {recipient}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <Label className="text-sm font-medium">Format</Label>
+                  <p className="text-sm text-muted-foreground mt-1">{viewingReport.format.toUpperCase()}</p>
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Durum</Label>
+                  <div className="mt-1">
+                    <Badge variant={viewingReport.isActive ? 'default' : 'outline'}>
+                      {viewingReport.isActive ? 'Aktif' : 'Pasif'}
+                    </Badge>
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Oluşturan</Label>
+                  <p className="text-sm text-muted-foreground mt-1">{viewingReport.createdBy}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-sm font-medium">Son Gönderim</Label>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {viewingReport.lastSent ? formatDate(viewingReport.lastSent) : 'Henüz gönderilmedi'}
+                  </p>
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Sonraki Gönderim</Label>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {formatDate(viewingReport.nextSendDate)}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <Label className="text-sm font-medium">Oluşturma Tarihi</Label>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {formatDate(viewingReport.createdAt)}
+                </p>
+              </div>
+            </div>
+          )}
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsViewDialogOpen(false)}>
+              Kapat
+            </Button>
+            {viewingReport && (
+              <Button onClick={() => {
+                setIsViewDialogOpen(false);
+                handleEdit(viewingReport);
+              }}>
+                <Edit className="h-4 w-4 mr-2" />
+                Düzenle
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

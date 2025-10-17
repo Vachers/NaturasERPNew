@@ -498,7 +498,7 @@ export function ReportCustomizer({
         </Button>
       </DialogTrigger>
       
-      <DialogContent className="max-w-[95vw] w-[95vw] h-[95vh] flex flex-col">
+      <DialogContent className="max-w-[98vw] w-[98vw] h-[95vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Rapor Özelleştirici</DialogTitle>
           <DialogDescription>
@@ -506,9 +506,9 @@ export function ReportCustomizer({
           </DialogDescription>
         </DialogHeader>
         
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 flex-1 overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 flex-1 overflow-hidden">
           {/* Left Column: Report Info & Options */}
-          <div className="lg:col-span-1 flex flex-col space-y-6 overflow-y-auto pr-4">
+          <div className="lg:col-span-1 flex flex-col space-y-6 overflow-y-auto pr-6">
             <Card>
               <CardHeader>
                 <CardTitle>Rapor Bilgileri</CardTitle>
@@ -590,7 +590,7 @@ export function ReportCustomizer({
           </div>
 
           {/* Right Column: Fields & Preview */}
-          <div className="lg:col-span-3 flex flex-col overflow-hidden">
+          <div className="lg:col-span-2 flex flex-col overflow-hidden">
             <Tabs defaultValue="fields" className="h-full flex flex-col">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="fields">Alan Seçimi</TabsTrigger>

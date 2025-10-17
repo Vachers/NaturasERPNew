@@ -40,7 +40,11 @@ export function calculateCurrentBalance(movements: CurrentAccountMovement[]): nu
  */
 export function calculateRunningBalances(movements: CurrentAccountMovement[]): CurrentAccountMovement[] {
   // Sort movements by date first
-  const sortedMovements = [...movements].sort((a, b) => a.date.getTime() - b.date.getTime());
+  const sortedMovements = [...movements].sort((a, b) => {
+    const dateA = typeof a.date === 'string' ? new Date(a.date) : a.date;
+    const dateB = typeof b.date === 'string' ? new Date(b.date) : b.date;
+    return dateA.getTime() - dateB.getTime();
+  });
   
   let runningBalance = 0;
   return sortedMovements.map(movement => {
@@ -158,7 +162,7 @@ export function calculateRiskScore(account: CurrentAccount, movements: CurrentAc
   }> = [];
   
   // Balance ratio factor (40% weight)
-  const creditLimit = account.financialLimits.creditLimit || 0;
+  const creditLimit = account.creditLimit || 0;
   const balanceRatio = creditLimit > 0 ? Math.abs(account.currentBalance) / creditLimit : 0;
   const balanceScore = Math.min(balanceRatio * 40, 40);
   score += balanceScore;
@@ -204,8 +208,8 @@ export function calculateRiskScore(account: CurrentAccount, movements: CurrentAc
   
   // Activity factor (10% weight)
   const lastMovementDate = account.lastMovementDate;
-  const daysSinceLastMovement = lastMovementDate ? 
-    Math.floor((new Date().getTime() - lastMovementDate.getTime()) / (1000 * 60 * 60 * 24)) : 365;
+  const daysSinceLastMovement = lastMovementDate ?
+    Math.floor((new Date().getTime() - (typeof lastMovementDate === 'string' ? new Date(lastMovementDate).getTime() : lastMovementDate.getTime())) / (1000 * 60 * 60 * 24)) : 365;
   const activityScore = daysSinceLastMovement > 90 ? 10 : 0;
   score += activityScore;
   factors.push({
@@ -363,12 +367,12 @@ export function filterCurrentAccounts(
     // Search filter
     if (filters.search) {
       const searchLower = filters.search.toLowerCase();
-      const matchesSearch = 
+      const matchesSearch =
         account.name.toLowerCase().includes(searchLower) ||
         account.code.toLowerCase().includes(searchLower) ||
-        account.taxInfo.taxNumber?.toLowerCase().includes(searchLower) ||
-        account.contactInfo.email?.toLowerCase().includes(searchLower) ||
-        account.contactInfo.phone?.toLowerCase().includes(searchLower);
+        account.taxNumber?.toLowerCase().includes(searchLower) ||
+        account.email?.toLowerCase().includes(searchLower) ||
+        account.phone?.toLowerCase().includes(searchLower);
       
       if (!matchesSearch) return false;
     }
@@ -403,12 +407,18 @@ export function filterCurrentAccounts(
     }
     
     // Date range filters
-    if (filters.createdDateFrom && account.createdAt < filters.createdDateFrom) {
-      return false;
+    if (filters.createdDateFrom) {
+      const createdAt = typeof account.createdAt === 'string' ? new Date(account.createdAt) : account.createdAt;
+      if (createdAt < filters.createdDateFrom) {
+        return false;
+      }
     }
     
-    if (filters.createdDateTo && account.createdAt > filters.createdDateTo) {
-      return false;
+    if (filters.createdDateTo) {
+      const createdAt = typeof account.createdAt === 'string' ? new Date(account.createdAt) : account.createdAt;
+      if (createdAt > filters.createdDateTo) {
+        return false;
+      }
     }
     
     // Overdue payments filter
@@ -706,11 +716,11 @@ export function searchAccounts(
     const searchableFields = [
       account.name,
       account.code,
-      account.contactInfo.email,
-      account.contactInfo.phone,
-      account.taxInfo.taxNumber,
-      account.billingAddress?.city,
-      account.contactInfo.contactPerson
+      account.email,
+      account.phone,
+      account.taxNumber,
+      account.billingCity,
+      account.contactPerson
     ].filter(Boolean).join(' ').toLowerCase();
     
     return searchWords.every(word => searchableFields.includes(word));
@@ -734,9 +744,9 @@ export function accountsToCSV(accounts: CurrentAccount[]): string {
     account.code,
     account.name,
     formatAccountType(account.type),
-    account.taxInfo.taxNumber || '',
-    account.contactInfo.phone || '',
-    account.contactInfo.email || '',
+    account.taxNumber || '',
+    account.phone || '',
+    account.email || '',
     formatCurrency(account.currentBalance, false),
     account.riskLevel,
     account.isActive ? 'Aktif' : 'Pasif',
@@ -798,7 +808,7 @@ export function canExtendCredit(account: CurrentAccount): { can: boolean; reason
     return { can: false, reason: 'Vadesi geçmiş ödemeler var' };
   }
   
-  const creditLimit = account.financialLimits.creditLimit || 0;
+  const creditLimit = account.creditLimit || 0;
   if (Math.abs(account.currentBalance) >= creditLimit * 0.9) {
     return { can: false, reason: 'Kredi limiti %90 dolmuş' };
   }

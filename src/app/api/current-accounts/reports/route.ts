@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     }
     
     if (status && status !== 'all') {
-      baseWhere.active = status === 'active'
+      baseWhere.isActive = status === 'active'
     }
     
     if (search) {
@@ -74,13 +74,13 @@ export async function GET(request: NextRequest) {
 }
 
 async function getBalanceReport(baseWhere: any, startDate?: string | null, endDate?: string | null) {
-  // Get all current accounts with their balances
-  const accounts = await prisma.cari.findMany({
+  // Get all current accounts with their movements count
+  const accounts = await prisma.cariler.findMany({
     where: baseWhere,
     include: {
       _count: {
         select: {
-          hareketler: true
+          cari_movements: true
         }
       }
     }
@@ -96,7 +96,7 @@ async function getBalanceReport(baseWhere: any, startDate?: string | null, endDa
     }
     
     const [debitTotal, creditTotal, lastMovement] = await Promise.all([
-      prisma.cariHareket.aggregate({
+      prisma.cari_movements.aggregate({
         where: {
           cariId: account.id,
           type: 'BORC',
@@ -104,7 +104,7 @@ async function getBalanceReport(baseWhere: any, startDate?: string | null, endDa
         },
         _sum: { amount: true }
       }),
-      prisma.cariHareket.aggregate({
+      prisma.cari_movements.aggregate({
         where: {
           cariId: account.id,
           type: 'ALACAK',
@@ -112,7 +112,7 @@ async function getBalanceReport(baseWhere: any, startDate?: string | null, endDa
         },
         _sum: { amount: true }
       }),
-      prisma.cariHareket.findFirst({
+      prisma.cari_movements.findFirst({
         where: { cariId: account.id },
         orderBy: { date: 'desc' },
         select: { date: true }
@@ -127,9 +127,9 @@ async function getBalanceReport(baseWhere: any, startDate?: string | null, endDa
       debitTotal: debitTotal._sum.amount || 0,
       creditTotal: creditTotal._sum.amount || 0,
       balance: (creditTotal._sum.amount || 0) - (debitTotal._sum.amount || 0),
-      movementCount: account._count.hareketler,
+      movementCount: account._count.cari_movements,
       lastActivity: lastMovement?.date || null,
-      status: account.active ? 'active' : 'inactive'
+      status: account.isActive ? 'active' : 'inactive'
     }
   }))
   
@@ -149,8 +149,6 @@ async function getBalanceReport(baseWhere: any, startDate?: string | null, endDa
     activeAccounts: 0
   })
   
-  summary.avgBalance = summary.totalAccounts > 0 ? summary.netBalance / summary.totalAccounts : 0
-  
   return NextResponse.json({
     success: true,
     reportType: 'balance',
@@ -165,15 +163,13 @@ async function getAgingReport(baseWhere: any) {
   const days60 = new Date(today.getTime() - 60 * 24 * 60 * 60 * 1000)
   const days90 = new Date(today.getTime() - 90 * 24 * 60 * 60 * 1000)
   
-  // Get accounts with unpaid invoices
-  const accounts = await prisma.cari.findMany({
+  // Get accounts with movements (simplified aging calculation)
+  const accounts = await prisma.cariler.findMany({
     where: baseWhere,
     include: {
-      hareketler: {
+      cari_movements: {
         where: {
-          documentType: 'invoice',
-          isPaid: false,
-          type: 'BORC'
+          type: 'BORC' // Focusing on debit movements for aging
         }
       }
     }
@@ -193,17 +189,17 @@ async function getAgingReport(baseWhere: any) {
       total: 0
     }
     
-    account.hareketler.forEach(movement => {
-      const dueDate = movement.dueDate || movement.date
+    account.cari_movements.forEach(movement => {
+      const moveDate = movement.date
       const amount = movement.amount
       
-      if (dueDate >= today) {
+      if (moveDate >= today) {
         aging.current += amount
-      } else if (dueDate >= days30) {
+      } else if (moveDate >= days30) {
         aging.days30 += amount
-      } else if (dueDate >= days60) {
+      } else if (moveDate >= days60) {
         aging.days60 += amount
-      } else if (dueDate >= days90) {
+      } else if (moveDate >= days90) {
         aging.days90 += amount
       } else {
         aging.over90 += amount
@@ -250,14 +246,14 @@ async function getAgingReport(baseWhere: any) {
 
 async function getStatementReport(accountId: string, startDate?: string | null, endDate?: string | null) {
   // Get account details
-  const account = await prisma.cari.findUnique({
+  const account = await prisma.cariler.findUnique({
     where: { id: accountId },
     select: {
       id: true,
       name: true,
       code: true,
       type: true,
-      balance: true
+      currentDebt: true
     }
   })
   
@@ -277,7 +273,7 @@ async function getStatementReport(accountId: string, startDate?: string | null, 
   }
   
   // Get movements
-  const movements = await prisma.cariHareket.findMany({
+  const movements = await prisma.cari_movements.findMany({
     where: {
       cariId: accountId,
       ...dateFilter
@@ -341,63 +337,46 @@ async function getSummaryReport(baseWhere: any, startDate?: string | null, endDa
     supplierCount,
     totalMovements,
     debitMovements,
-    creditMovements,
-    unpaidInvoices,
-    overdueInvoices
+    creditMovements
   ] = await Promise.all([
-    prisma.cari.count({ where: baseWhere }),
-    prisma.cari.count({ where: { ...baseWhere, active: true } }),
-    prisma.cari.count({ where: { ...baseWhere, type: 'customer' } }),
-    prisma.cari.count({ where: { ...baseWhere, type: 'supplier' } }),
-    prisma.cariHareket.count({ where: dateFilter }),
-    prisma.cariHareket.aggregate({
+    prisma.cariler.count({ where: baseWhere }),
+    prisma.cariler.count({ where: { ...baseWhere, isActive: true } }),
+    prisma.cariler.count({ where: { ...baseWhere, type: 'MUSTERI' } }),
+    prisma.cariler.count({ where: { ...baseWhere, type: 'TEDARIKCI' } }),
+    prisma.cari_movements.count({ where: dateFilter }),
+    prisma.cari_movements.aggregate({
       where: { type: 'BORC', ...dateFilter },
       _sum: { amount: true },
       _count: { id: true }
     }),
-    prisma.cariHareket.aggregate({
+    prisma.cari_movements.aggregate({
       where: { type: 'ALACAK', ...dateFilter },
       _sum: { amount: true },
       _count: { id: true }
-    }),
-    prisma.cariHareket.count({
-      where: {
-        documentType: 'invoice',
-        isPaid: false,
-        ...dateFilter
-      }
-    }),
-    prisma.cariHareket.count({
-      where: {
-        documentType: 'invoice',
-        isPaid: false,
-        dueDate: { lt: new Date() },
-        ...dateFilter
-      }
     })
   ])
   
-  // Get top accounts by balance
-  const topAccounts = await prisma.cari.findMany({
+  // Get top accounts by current debt
+  const topAccounts = await prisma.cariler.findMany({
     where: baseWhere,
-    orderBy: { balance: 'desc' },
+    orderBy: { currentDebt: 'desc' },
     take: 10,
     select: {
       id: true,
       name: true,
       code: true,
-      balance: true,
+      currentDebt: true,
       type: true
     }
   })
   
   // Get recent movements
-  const recentMovements = await prisma.cariHareket.findMany({
+  const recentMovements = await prisma.cari_movements.findMany({
     where: dateFilter,
     orderBy: { date: 'desc' },
     take: 10,
     include: {
-      cari: {
+      cariler: {
         select: {
           name: true,
           code: true
@@ -424,10 +403,6 @@ async function getSummaryReport(baseWhere: any, startDate?: string | null, endDa
         debitAmount: debitMovements._sum.amount || 0,
         creditAmount: creditMovements._sum.amount || 0,
         netAmount: (creditMovements._sum.amount || 0) - (debitMovements._sum.amount || 0)
-      },
-      invoices: {
-        unpaid: unpaidInvoices,
-        overdue: overdueInvoices
       }
     },
     topAccounts,
@@ -444,10 +419,10 @@ async function getDetailedReport(baseWhere: any, startDate?: string | null, endD
   }
   
   // Get all accounts with their movements
-  const accounts = await prisma.cari.findMany({
+  const accounts = await prisma.cariler.findMany({
     where: baseWhere,
     include: {
-      hareketler: {
+      cari_movements: {
         where: dateFilter,
         orderBy: { date: 'desc' }
       }
@@ -456,7 +431,7 @@ async function getDetailedReport(baseWhere: any, startDate?: string | null, endD
   
   // Transform data
   const detailedData = accounts.map(account => {
-    const movements = account.hareketler
+    const movements = account.cari_movements
     const debitTotal = movements
       .filter(m => m.type === 'BORC')
       .reduce((sum, m) => sum + m.amount, 0)
@@ -483,9 +458,7 @@ async function getDetailedReport(baseWhere: any, startDate?: string | null, endD
         type: m.type,
         amount: m.amount,
         description: m.description,
-        reference: m.reference,
-        documentNumber: m.documentNumber,
-        isPaid: m.isPaid
+        reference: m.reference
       }))
     }
   })
@@ -569,7 +542,7 @@ async function getComparisonReport(baseWhere: any, startDate?: string | null, en
 
 async function getPeriodStats(baseWhere: any, startDate: Date, endDate: Date) {
   const [movements, newAccounts] = await Promise.all([
-    prisma.cariHareket.aggregate({
+    prisma.cari_movements.aggregate({
       where: {
         date: {
           gte: startDate,
@@ -579,7 +552,7 @@ async function getPeriodStats(baseWhere: any, startDate: Date, endDate: Date) {
       _count: { id: true },
       _sum: { amount: true }
     }),
-    prisma.cari.count({
+    prisma.cariler.count({
       where: {
         ...baseWhere,
         createdAt: {
@@ -591,7 +564,7 @@ async function getPeriodStats(baseWhere: any, startDate: Date, endDate: Date) {
   ])
   
   const [debitStats, creditStats] = await Promise.all([
-    prisma.cariHareket.aggregate({
+    prisma.cari_movements.aggregate({
       where: {
         type: 'BORC',
         date: {
@@ -601,7 +574,7 @@ async function getPeriodStats(baseWhere: any, startDate: Date, endDate: Date) {
       },
       _sum: { amount: true }
     }),
-    prisma.cariHareket.aggregate({
+    prisma.cari_movements.aggregate({
       where: {
         type: 'ALACAK',
         date: {
@@ -629,14 +602,11 @@ async function getCashFlowReport(startDate?: string | null, endDate?: string | n
     if (endDate) dateFilter.date.lte = new Date(endDate)
   }
   
-  // Get all cash movements
-  const movements = await prisma.cariHareket.findMany({
-    where: {
-      ...dateFilter,
-      paymentMethod: { in: ['cash', 'bank_transfer', 'credit_card', 'check'] }
-    },
+  // Get all cash movements (simplified - all movements for now)
+  const movements = await prisma.cari_movements.findMany({
+    where: dateFilter,
     include: {
-      cari: {
+      cariler: {
         select: {
           name: true,
           code: true,
@@ -669,8 +639,7 @@ async function getCashFlowReport(startDate?: string | null, endDate?: string | n
       type: movement.type,
       amount: movement.amount,
       description: movement.description,
-      accountName: movement.cari.name,
-      paymentMethod: movement.paymentMethod
+      accountName: movement.cariler.name
     })
   })
   
@@ -699,14 +668,127 @@ async function getCashFlowReport(startDate?: string | null, endDate?: string | n
     totalOutflow: 0
   })
   
-  summary.netFlow = summary.totalInflow - summary.totalOutflow
-  summary.averageDailyInflow = flowData.length > 0 ? summary.totalInflow / flowData.length : 0
-  summary.averageDailyOutflow = flowData.length > 0 ? summary.totalOutflow / flowData.length : 0
-  
   return NextResponse.json({
     success: true,
     reportType: 'cashflow',
     data: flowWithBalance,
-    summary
+    summary: {
+      ...summary,
+      netFlow: summary.totalInflow - summary.totalOutflow,
+      averageDailyInflow: flowData.length > 0 ? summary.totalInflow / flowData.length : 0,
+      averageDailyOutflow: flowData.length > 0 ? summary.totalOutflow / flowData.length : 0
+    }
   })
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json()
+    const { template, filters, dateRange } = body
+
+    // Map template names to report types
+    const templateMapping: Record<string, string> = {
+      'balance-sheet': 'balance',
+      'aging-analysis': 'aging', 
+      'customer-statement': 'statement',
+      'summary-report': 'summary'
+    }
+
+    const reportType = templateMapping[template] || template
+
+    // Build query parameters
+    const searchParams = new URLSearchParams()
+    searchParams.set('type', reportType)
+    
+    if (dateRange?.from) {
+      searchParams.set('startDate', dateRange.from.toISOString ? dateRange.from.toISOString() : dateRange.from)
+    }
+    if (dateRange?.to) {
+      searchParams.set('endDate', dateRange.to.toISOString ? dateRange.to.toISOString() : dateRange.to)
+    }
+    if (filters?.accountType && filters.accountType !== 'ALL') {
+      searchParams.set('accountType', filters.accountType.toLowerCase())
+    }
+    if (filters?.status && filters.status !== 'ALL') {
+      searchParams.set('status', filters.status.toLowerCase())
+    }
+    if (filters?.accountId) {
+      searchParams.set('accountId', filters.accountId)
+    }
+
+    // Create a new request with the search params
+    const getRequest = new NextRequest(
+      `${request.url}?${searchParams.toString()}`,
+      { method: 'GET' }
+    )
+
+    // Call the GET handler
+    const response = await GET(getRequest)
+    const data = await response.json()
+
+    if (!data.success) {
+      return response
+    }
+
+    // Generate CSV content based on report type
+    let csvContent = ''
+    let filename = `${template}-${Date.now()}.csv`
+
+    switch (reportType) {
+      case 'balance':
+        const headers = ['Cari Kodu', 'Cari Adı', 'Hesap Türü', 'Borç Tutarı', 'Alacak Tutarı', 'Bakiye', 'Son Aktivite']
+        const rows = data.data.map((acc: any) => [
+          acc.accountCode,
+          acc.accountName,
+          acc.accountType,
+          acc.debitTotal.toFixed(2),
+          acc.creditTotal.toFixed(2),
+          acc.balance.toFixed(2),
+          acc.lastActivity ? new Date(acc.lastActivity).toLocaleDateString('tr-TR') : 'Yok'
+        ])
+        csvContent = [headers.join(','), ...rows.map((row: any[]) => row.join(','))].join('\n')
+        break
+
+      case 'aging':
+        csvContent = 'Cari Kodu,Cari Adı,Vadesi Gelmemiş,0-30 Gün,31-60 Gün,61-90 Gün,90+ Gün,Toplam\n'
+        data.data.forEach((acc: any) => {
+          csvContent += `${acc.accountCode},${acc.accountName},${acc.current},${acc.days30},${acc.days60},${acc.days90},${acc.over90},${acc.total}\n`
+        })
+        break
+
+      case 'statement':
+        csvContent = 'Tarih,Tip,Tutar,Açıklama,Referans,Bakiye\n'
+        data.movements.forEach((movement: any) => {
+          csvContent += `${new Date(movement.date).toLocaleDateString('tr-TR')},${movement.type},${movement.amount},${movement.description || ''},${movement.reference || ''},${movement.runningBalance}\n`
+        })
+        break
+
+      case 'summary':
+        csvContent = 'İstatistik,Değer\n'
+        csvContent += `Toplam Hesap,${data.statistics.accounts.total}\n`
+        csvContent += `Aktif Hesap,${data.statistics.accounts.active}\n`
+        csvContent += `Müşteri Sayısı,${data.statistics.accounts.customers}\n`
+        csvContent += `Tedarikçi Sayısı,${data.statistics.accounts.suppliers}\n`
+        csvContent += `Toplam Hareket,${data.statistics.movements.total}\n`
+        csvContent += `Toplam Borç,${data.statistics.movements.debitAmount}\n`
+        csvContent += `Toplam Alacak,${data.statistics.movements.creditAmount}\n`
+        break
+
+      default:
+        csvContent = 'Rapor türü,Tarih\n' + reportType + ',' + new Date().toLocaleDateString('tr-TR')
+    }
+
+    // Return CSV as downloadable response
+    const response2 = new NextResponse(csvContent)
+    response2.headers.set('Content-Type', 'text/csv; charset=utf-8')
+    response2.headers.set('Content-Disposition', `attachment; filename="${filename}"`)
+    return response2
+
+  } catch (error) {
+    console.error('Error generating report via POST:', error)
+    return NextResponse.json(
+      { success: false, error: 'Failed to generate report' },
+      { status: 500 }
+    )
+  }
 }

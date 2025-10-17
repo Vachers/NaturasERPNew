@@ -289,15 +289,61 @@ export function generateMockCurrentAccounts(count: number = 50): CurrentAccount[
       category,
       status: Math.random() > 0.1 ? AccountStatus.ACTIVE : getRandomElement([AccountStatus.INACTIVE, AccountStatus.SUSPENDED]),
       
-      contactInfo: {
-        ...contactInfo,
-        email: generateEmail(companyName)
-      },
-      billingAddress: generateAddressInfo(),
-      shippingAddress: Math.random() > 0.3 ? generateAddressInfo() : undefined,
+      // Flatten contact info
+      phone: contactInfo.phone,
+      mobile: contactInfo.mobile,
+      fax: contactInfo.fax,
+      email: generateEmail(companyName),
+      website: contactInfo.website,
+      contactPerson: contactInfo.contactPerson,
+      contactTitle: contactInfo.contactTitle,
+      contactPhone: contactInfo.contactPhone,
+      contactEmail: contactInfo.contactEmail,
+      // Flatten billing address
+      ...(() => {
+        const billingAddr = generateAddressInfo();
+        return {
+          billingStreet: billingAddr.street,
+          billingDistrict: billingAddr.district,
+          billingCity: billingAddr.city,
+          billingPostalCode: billingAddr.postalCode,
+          billingCountry: billingAddr.country,
+          billingFullAddress: billingAddr.fullAddress,
+        };
+      })(),
       
-      taxInfo,
-      financialLimits,
+      // Flatten shipping address
+      ...(() => {
+        if (Math.random() > 0.3) {
+          const shippingAddr = generateAddressInfo();
+          return {
+            shippingStreet: shippingAddr.street,
+            shippingDistrict: shippingAddr.district,
+            shippingCity: shippingAddr.city,
+            shippingPostalCode: shippingAddr.postalCode,
+            shippingCountry: shippingAddr.country,
+            shippingFullAddress: shippingAddr.fullAddress,
+          };
+        }
+        return {};
+      })(),
+      
+      // Flatten tax info
+      taxNumber: taxInfo.taxNumber,
+      taxOffice: taxInfo.taxOffice,
+      identityNumber: taxInfo.identityNumber,
+      mersisNumber: taxInfo.mersisNumber,
+      tradeRegisterNumber: taxInfo.tradeRegisterNumber,
+      isVatExempt: taxInfo.isVatExempt,
+      vatRate: taxInfo.vatRate,
+      
+      // Flatten financial limits
+      creditLimit: financialLimits.creditLimit,
+      riskLimit: financialLimits.riskLimit,
+      paymentTermDays: financialLimits.paymentTermDays,
+      discountRate: financialLimits.discountRate,
+      earlyPaymentDiscount: financialLimits.earlyPaymentDiscount,
+      latePaymentInterest: financialLimits.latePaymentInterest,
       
       currentBalance,
       riskLevel: calculateRiskLevel(currentBalance, financialLimits.creditLimit || 0),
@@ -357,7 +403,7 @@ export function generateMockMovements(accounts: CurrentAccount[], movementsPerAc
       
       // Calculate due date for credit movements
       const dueDate = type === MovementType.CREDIT && Math.random() > 0.3 ? 
-        new Date(movementDate.getTime() + (account.financialLimits.paymentTermDays || 30) * 24 * 60 * 60 * 1000) :
+        new Date(movementDate.getTime() + (account.paymentTermDays || 30) * 24 * 60 * 60 * 1000) :
         undefined;
       
       // Determine if payment is made (for overdue analysis)
@@ -436,7 +482,7 @@ export function generateMockMovements(accounts: CurrentAccount[], movementsPerAc
       .reduce((sum, m) => sum + (m.remainingAmount || 0), 0);
     
     // Recalculate risk level based on final balance
-    account.riskLevel = calculateRiskLevel(account.currentBalance, account.financialLimits.creditLimit || 0);
+    account.riskLevel = calculateRiskLevel(account.currentBalance, account.creditLimit || 0);
   }
   
   return movements;
@@ -676,14 +722,46 @@ export function generateVirtualScrollingTestData(itemCount: number = 100000) {
       category,
       status: AccountStatus.ACTIVE,
       
-      contactInfo: {
-        ...contactInfo,
-        email: `test${i + 1}@virtual.test.tr`
-      },
-      billingAddress: generateAddressInfo(),
+      // Flatten contact info
+      phone: contactInfo.phone,
+      mobile: contactInfo.mobile,
+      fax: contactInfo.fax,
+      email: `test${i + 1}@virtual.test.tr`,
+      website: contactInfo.website,
+      contactPerson: contactInfo.contactPerson,
+      contactTitle: contactInfo.contactTitle,
+      contactPhone: contactInfo.contactPhone,
+      contactEmail: contactInfo.contactEmail,
       
-      taxInfo,
-      financialLimits,
+      // Flatten billing address
+      ...(() => {
+        const billingAddr = generateAddressInfo();
+        return {
+          billingStreet: billingAddr.street,
+          billingDistrict: billingAddr.district,
+          billingCity: billingAddr.city,
+          billingPostalCode: billingAddr.postalCode,
+          billingCountry: billingAddr.country,
+          billingFullAddress: billingAddr.fullAddress,
+        };
+      })(),
+      
+      // Flatten tax info
+      taxNumber: taxInfo.taxNumber,
+      taxOffice: taxInfo.taxOffice,
+      identityNumber: taxInfo.identityNumber,
+      mersisNumber: taxInfo.mersisNumber,
+      tradeRegisterNumber: taxInfo.tradeRegisterNumber,
+      isVatExempt: taxInfo.isVatExempt,
+      vatRate: taxInfo.vatRate,
+      
+      // Flatten financial limits
+      creditLimit: financialLimits.creditLimit,
+      riskLimit: financialLimits.riskLimit,
+      paymentTermDays: financialLimits.paymentTermDays,
+      discountRate: financialLimits.discountRate,
+      earlyPaymentDiscount: financialLimits.earlyPaymentDiscount,
+      latePaymentInterest: financialLimits.latePaymentInterest,
       
       currentBalance,
       riskLevel: calculateRiskLevel(currentBalance, financialLimits.creditLimit || 0),

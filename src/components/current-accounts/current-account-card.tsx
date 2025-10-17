@@ -197,49 +197,49 @@ export function CurrentAccountCard({
             <div className="space-y-2">
               <h4 className="text-sm font-medium text-muted-foreground">İletişim</h4>
               <div className="space-y-1">
-                {account.contactInfo.phone && (
+                {account.phone && (
                   <div className="flex items-center text-sm">
                     <Phone className="h-3 w-3 mr-2 text-muted-foreground" />
-                    <span>{account.contactInfo.phone}</span>
+                    <span>{account.phone}</span>
                   </div>
                 )}
-                {account.contactInfo.email && (
+                {account.email && (
                   <div className="flex items-center text-sm">
                     <Mail className="h-3 w-3 mr-2 text-muted-foreground" />
-                    <span className="truncate">{account.contactInfo.email}</span>
+                    <span className="truncate">{account.email}</span>
                   </div>
                 )}
-                {account.billingAddress?.city && (
+                {account.billingCity && (
                   <div className="flex items-center text-sm">
                     <MapPin className="h-3 w-3 mr-2 text-muted-foreground" />
-                    <span>{account.billingAddress.city}</span>
+                    <span>{account.billingCity}</span>
                   </div>
                 )}
               </div>
             </div>
 
             {/* Financial Information */}
-            {account.financialLimits.creditLimit && (
+            {account.creditLimit && (
               <div className="space-y-2">
                 <h4 className="text-sm font-medium text-muted-foreground">Mali Bilgiler</h4>
                 <div className="space-y-1">
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Kredi Limiti</span>
                     <span className="font-medium">
-                      {formatCurrency(account.financialLimits.creditLimit)}
+                      {formatCurrency(account.creditLimit)}
                     </span>
                   </div>
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Kullanım Oranı</span>
                     <span className="font-medium">
-                      {Math.round((Math.abs(account.currentBalance) / account.financialLimits.creditLimit) * 100)}%
+                      {Math.round((Math.abs(account.currentBalance) / account.creditLimit) * 100)}%
                     </span>
                   </div>
-                  {account.financialLimits.paymentTermDays && (
+                  {account.paymentTermDays && (
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Ödeme Vadesi</span>
                       <span className="font-medium">
-                        {account.financialLimits.paymentTermDays} gün
+                        {account.paymentTermDays} gün
                       </span>
                     </div>
                   )}
@@ -251,10 +251,10 @@ export function CurrentAccountCard({
             <div className="space-y-2">
               <h4 className="text-sm font-medium text-muted-foreground">Ek Bilgiler</h4>
               <div className="space-y-1">
-                {account.taxInfo.taxNumber && (
+                {account.taxNumber && (
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Vergi No</span>
-                    <span className="font-medium">{account.taxInfo.taxNumber}</span>
+                    <span className="font-medium">{account.taxNumber}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-sm">
@@ -271,15 +271,22 @@ export function CurrentAccountCard({
             </div>
 
             {/* Tags */}
-            {account.tags && account.tags.length > 0 && (
+            {account.tags && (typeof account.tags === 'string' ? account.tags.split(',').length > 0 : account.tags.length > 0) && (
               <div className="space-y-2">
                 <h4 className="text-sm font-medium text-muted-foreground">Etiketler</h4>
                 <div className="flex flex-wrap gap-1">
-                  {account.tags.map((tag, index) => (
-                    <Badge key={index} variant="outline" className="text-xs">
-                      {tag}
-                    </Badge>
-                  ))}
+                  {typeof account.tags === 'string'
+                    ? account.tags.split(',').map((tag, index) => (
+                        <Badge key={index} variant="outline" className="text-xs">
+                          {tag.trim()}
+                        </Badge>
+                      ))
+                    : account.tags.map((tag, index) => (
+                        <Badge key={index} variant="outline" className="text-xs">
+                          {tag}
+                        </Badge>
+                      ))
+                  }
                 </div>
               </div>
             )}

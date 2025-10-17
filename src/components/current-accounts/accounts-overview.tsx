@@ -41,8 +41,8 @@ export function AccountsOverview({ accounts }: AccountsOverviewProps) {
       filtered = filtered.filter(account =>
         account.name.toLowerCase().includes(searchLower) ||
         account.code.toLowerCase().includes(searchLower) ||
-        account.contactInfo.email?.toLowerCase().includes(searchLower) ||
-        account.taxInfo.taxNumber?.includes(searchTerm)
+        account.email?.toLowerCase().includes(searchLower) ||
+        account.taxNumber?.includes(searchTerm)
       );
     }
 
@@ -176,16 +176,16 @@ export function AccountsOverview({ accounts }: AccountsOverviewProps) {
                     </div>
                     
                     <div className="flex items-center space-x-4 text-xs text-muted-foreground">
-                      {account.contactInfo.phone && (
+                      {account.phone && (
                         <div className="flex items-center space-x-1">
                           <Phone className="h-3 w-3" />
-                          <span>{account.contactInfo.phone}</span>
+                          <span>{account.phone}</span>
                         </div>
                       )}
-                      {account.contactInfo.email && (
+                      {account.email && (
                         <div className="flex items-center space-x-1">
                           <Mail className="h-3 w-3" />
-                          <span>{account.contactInfo.email}</span>
+                          <span>{account.email}</span>
                         </div>
                       )}
                     </div>

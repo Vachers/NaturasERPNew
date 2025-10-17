@@ -35,11 +35,10 @@ import {
   CurrentAccountMovement,
   CurrentAccount
 } from '@/types/current-accounts';
-import { CalendarIcon, Loader2, Plus, X, TrendingUp, TrendingDown, Save } from 'lucide-react';
+import { CalendarIcon, Loader2, Plus, X, TrendingUp, TrendingDown, Check } from 'lucide-react';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
-import { mockCurrentAccounts } from '@/lib/mock-current-accounts-data';
 
 interface NewMovementModalGenericProps {
   isOpen: boolean;
@@ -83,7 +82,25 @@ export default function NewMovementModalGeneric({
 
   useEffect(() => {
     if (isOpen) {
-      setAccounts(mockCurrentAccounts);
+      // Fetch real accounts from API
+      const loadAccounts = async () => {
+        try {
+          const response = await fetch('/api/current-accounts');
+          if (response.ok) {
+            const data = await response.json();
+            setAccounts(data.accounts || []);
+          } else {
+            console.error('Failed to fetch accounts');
+            setAccounts([]);
+          }
+        } catch (error) {
+          console.error('Error loading accounts:', error);
+          setAccounts([]);
+        }
+      };
+
+      loadAccounts();
+
       if (isEditMode && initialData) {
         setFormData({
           currentAccountId: initialData.currentAccountId,
@@ -478,7 +495,7 @@ export default function NewMovementModalGeneric({
             {isLoading ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
             ) : (
-              isEditMode ? <Save className="h-4 w-4 mr-2" /> : <Plus className="h-4 w-4 mr-2" />
+              isEditMode ? <Check className="h-4 w-4 mr-2" /> : <Plus className="h-4 w-4 mr-2" />
             )}
             {isLoading ? (isEditMode ? 'Kaydediliyor...' : 'Ekleniyor...') : (isEditMode ? 'Değişiklikleri Kaydet' : 'Hareket Ekle')}
           </Button>
