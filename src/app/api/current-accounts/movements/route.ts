@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
     
     // Execute queries
     const [movements, total] = await Promise.all([
-      prisma.cariMovement.findMany({
+      prisma.cari_movements.findMany({
         where,
         orderBy: {
           [sortBy]: sortOrder
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
         skip: (page - 1) * limit,
         take: limit
       }),
-      prisma.cariMovement.count({ where })
+      prisma.cari_movements.count({ where })
     ])
     
     // Calculate running balance for each movement
@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
     })
     
     // Calculate summary statistics
-    const stats = await prisma.cariMovement.aggregate({
+    const stats = await prisma.cari_movements.aggregate({
       where,
       _sum: {
         amount: true
@@ -90,13 +90,13 @@ export async function GET(request: NextRequest) {
       }
     })
     
-    const debitStats = await prisma.cariMovement.aggregate({
+    const debitStats = await prisma.cari_movements.aggregate({
       where: { ...where, type: 'BORC' },
       _sum: { amount: true },
       _count: { id: true }
     })
     
-    const creditStats = await prisma.cariMovement.aggregate({
+    const creditStats = await prisma.cari_movements.aggregate({
       where: { ...where, type: 'ALACAK' },
       _sum: { amount: true },
       _count: { id: true }
@@ -182,8 +182,8 @@ export async function POST(request: NextRequest) {
       )
     }
     
-    // Create movement with limited fields available in cariMovement
-    const movement = await prisma.cariMovement.create({
+    // Create movement with limited fields available in cari_movements
+    const movement = await prisma.cari_movements.create({
       data: {
         id: `mov_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         cariId: body.cariId,
@@ -234,7 +234,7 @@ export async function PUT(request: NextRequest) {
     }
     
     // Get existing movement to calculate balance difference
-    const existingMovement = await prisma.cariMovement.findUnique({
+    const existingMovement = await prisma.cari_movements.findUnique({
       where: { id: body.id }
     })
     
@@ -246,7 +246,7 @@ export async function PUT(request: NextRequest) {
     }
     
     // Update movement with available fields only
-    const updatedMovement = await prisma.cariMovement.update({
+    const updatedMovement = await prisma.cari_movements.update({
       where: { id: body.id },
       data: {
         type: body.type || existingMovement.type,
@@ -307,7 +307,7 @@ export async function DELETE(request: NextRequest) {
     }
     
     // Get movement to update balance
-    const movement = await prisma.cariMovement.findUnique({
+    const movement = await prisma.cari_movements.findUnique({
       where: { id }
     })
     
@@ -319,7 +319,7 @@ export async function DELETE(request: NextRequest) {
     }
     
     // Delete movement
-    await prisma.cariMovement.delete({
+    await prisma.cari_movements.delete({
       where: { id }
     })
     
