@@ -129,9 +129,14 @@ export function FinancialInfoForm({ data, onDataChange, onNext, onPrevious, onCa
       score -= 5; // Good balance reduces risk
     }
 
-    setCalculatedRiskScore(Math.min(100, Math.max(0, score)));
-    onDataChange({ riskScore: Math.min(100, Math.max(0, score)) });
-  }, [data.creditLimit, data.paymentTermDays, data.category, data.currentBalance, onDataChange]);
+    const newScore = Math.min(100, Math.max(0, score));
+    setCalculatedRiskScore(newScore);
+    
+    // Only update if score actually changed
+    if (data.riskScore !== newScore) {
+      onDataChange({ riskScore: newScore });
+    }
+  }, [data.creditLimit, data.paymentTermDays, data.category, data.currentBalance, data.riskScore]);
 
   // Auto-assign risk level based on score
   useEffect(() => {
@@ -144,7 +149,7 @@ export function FinancialInfoForm({ data, onDataChange, onNext, onPrevious, onCa
     if (data.riskLevel !== autoRiskLevel) {
       onDataChange({ riskLevel: autoRiskLevel });
     }
-  }, [calculatedRiskScore, data.riskLevel, onDataChange]);
+  }, [calculatedRiskScore, data.riskLevel]);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('tr-TR', {
