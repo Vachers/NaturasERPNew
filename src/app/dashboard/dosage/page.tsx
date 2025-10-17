@@ -114,6 +114,7 @@ const mockDosageItems: DosageItem[] = [
 
 export default function DosagePage() {
   const { toast } = useToast();
+  // Force rebuild - deployment fix
   const [dosageItems, setDosageItems] = useState<DosageItem[]>(mockDosageItems);
   const [selectedAutomation, setSelectedAutomation] = useState<string>('');
   const [isAddingNew, setIsAddingNew] = useState(false);
