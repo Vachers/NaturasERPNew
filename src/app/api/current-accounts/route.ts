@@ -198,6 +198,7 @@ export async function POST(req: NextRequest) {
 
     // Create account in database (using cariler model)
     const cariData = {
+      id: `cari_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       code: accountData.code,
       name: accountData.name,
       type: accountData.type as any, // Map to CariType enum
