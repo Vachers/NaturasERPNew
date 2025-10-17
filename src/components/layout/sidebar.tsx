@@ -221,7 +221,7 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Dozajlama",
-    href: "/dosage",
+    href: "/dashboard/dosage",
     icon: Scale,
   },
   {
