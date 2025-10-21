@@ -86,12 +86,13 @@ export enum RelationshipType {
 
 interface RelationshipGraphProps {
   accounts: CurrentAccount[];
-  relationships: AccountRelationship[];
+  relationships?: AccountRelationship[];
   focusAccountId?: string;
   height?: number;
   className?: string;
   onNodeClick?: (accountId: string) => void;
   onRelationshipClick?: (relationship: AccountRelationship) => void;
+  onCountChange?: (count: number) => void;
 }
 
 interface NetworkNode extends Node {
@@ -194,13 +195,30 @@ function getNodeShape(accountType: CurrentAccountType): string {
 
 export function RelationshipGraph({
   accounts,
-  relationships = MOCK_RELATIONSHIPS,
   focusAccountId,
   height = 500,
   className,
   onNodeClick,
   onRelationshipClick,
+  onCountChange,
 }: RelationshipGraphProps) {
+  
+  // Use real API hook for relationships
+  const {
+    relationships,
+    loading: relationshipsLoading,
+    error: relationshipsError,
+    addRelationship,
+    removeRelationship,
+    getAccountRelationships
+  } = useRelationships(focusAccountId);
+
+  // Notify parent about relationships count changes
+  React.useEffect(() => {
+    if (onCountChange) {
+      onCountChange(relationships.length);
+    }
+  }, [relationships.length, onCountChange]);
   const networkRef = useRef<HTMLDivElement>(null);
   const networkInstance = useRef<VisNetwork | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -766,30 +784,97 @@ export function RelationshipGraph({
   );
 }
 
-// Hook for managing relationships
+// Hook for managing relationships with real API calls
 export function useRelationships(accountId?: string) {
-  const [relationships, setRelationships] = useState<AccountRelationship[]>(MOCK_RELATIONSHIPS);
+  const [relationships, setRelationships] = useState<AccountRelationship[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  
+  // Fetch all relationships or relationships for specific account
+  useEffect(() => {
+    const fetchRelationships = async () => {
+      setLoading(true);
+      setError(null);
+      
+      try {
+        let url = '/api/current-accounts/relationships';
+        if (accountId) {
+          url = `/api/current-accounts/${accountId}/relationships`;
+        }
+        
+        const response = await fetch(url);
+        
+        if (!response.ok) {
+          throw new Error(`Failed to fetch relationships: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        
+        // Transform API data to match our interface
+        const transformedRelationships: AccountRelationship[] = data.map((item: any) => ({
+          id: item.id,
+          fromAccountId: item.fromAccountId,
+          toAccountId: item.toAccountId,
+          type: item.type as RelationshipType,
+          description: item.description,
+          strength: item.strength,
+          isActive: item.isActive,
+          createdAt: new Date(item.createdAt),
+          updatedAt: new Date(item.updatedAt),
+        }));
+        
+        setRelationships(transformedRelationships);
+      } catch (err) {
+        console.error('Failed to fetch relationships:', err);
+        setError(err instanceof Error ? err.message : 'Bilinmeyen hata');
+        setRelationships([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchRelationships();
+  }, [accountId]);
   
   const addRelationship = useCallback(async (relationship: Omit<AccountRelationship, 'id' | 'createdAt' | 'updatedAt'>) => {
     setLoading(true);
     try {
-      const newRelationship: AccountRelationship = {
-        ...relationship,
-        id: `rel-${Date.now()}`,
-        createdAt: new Date(),
-        updatedAt: new Date(),
+      const targetAccountId = accountId || relationship.fromAccountId;
+      const response = await fetch(`/api/current-accounts/${targetAccountId}/relationships`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(relationship),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to add relationship: ${response.status}`);
+      }
+
+      const newRelationship = await response.json();
+      const transformedRelationship: AccountRelationship = {
+        id: newRelationship.id,
+        fromAccountId: newRelationship.fromAccountId,
+        toAccountId: newRelationship.toAccountId,
+        type: newRelationship.type as RelationshipType,
+        description: newRelationship.description,
+        strength: newRelationship.strength,
+        isActive: newRelationship.isActive,
+        createdAt: new Date(newRelationship.createdAt),
+        updatedAt: new Date(newRelationship.updatedAt),
       };
       
-      setRelationships(prev => [...prev, newRelationship]);
+      setRelationships(prev => [...prev, transformedRelationship]);
       
       toast({
         title: 'Başarılı',
         description: 'İlişki eklendi.',
       });
       
-      return newRelationship;
+      return transformedRelationship;
     } catch (error) {
+      console.error('Failed to add relationship:', error);
       toast({
         title: 'Hata',
         description: 'İlişki eklenirken bir hata oluştu.',
@@ -799,11 +884,28 @@ export function useRelationships(accountId?: string) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [accountId]);
   
   const removeRelationship = useCallback(async (relationshipId: string) => {
     setLoading(true);
     try {
+      const targetAccountId = accountId || relationships.find(r => r.id === relationshipId)?.fromAccountId;
+      if (!targetAccountId) {
+        throw new Error('Account ID not found');
+      }
+
+      const response = await fetch(`/api/current-accounts/${targetAccountId}/relationships`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ id: relationshipId }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to remove relationship: ${response.status}`);
+      }
+      
       setRelationships(prev => prev.filter(rel => rel.id !== relationshipId));
       
       toast({
@@ -811,6 +913,7 @@ export function useRelationships(accountId?: string) {
         description: 'İlişki kaldırıldı.',
       });
     } catch (error) {
+      console.error('Failed to remove relationship:', error);
       toast({
         title: 'Hata',
         description: 'İlişki kaldırılırken bir hata oluştu.',
@@ -820,10 +923,10 @@ export function useRelationships(accountId?: string) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [accountId, relationships]);
   
   const getAccountRelationships = useCallback((accountId: string) => {
-    return relationships.filter(rel => 
+    return relationships.filter(rel =>
       rel.fromAccountId === accountId || rel.toAccountId === accountId
     );
   }, [relationships]);
@@ -831,6 +934,7 @@ export function useRelationships(accountId?: string) {
   return {
     relationships,
     loading,
+    error,
     addRelationship,
     removeRelationship,
     getAccountRelationships,

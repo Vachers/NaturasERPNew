@@ -23,68 +23,29 @@ export default function CurrentAccountCardsPage() {
       try {
         setLoading(true);
         
-        // Try API first
+        console.log('🔄 Loading current accounts from API...');
         const response = await fetchCurrentAccounts({});
+        
         if (response.success && response.data) {
+          console.log(`✅ Successfully loaded ${response.data.length} accounts`);
           setAccounts(response.data);
         } else {
-          console.warn('API failed, using demo data');
-          // Fallback to demo data if API fails
-          const demoAccount: CurrentAccount = {
-            id: `demo_${Date.now()}`,
-            code: 'DEMO001',
-            name: 'Demo Cari Hesap',
-            type: CurrentAccountType.CUSTOMER,
-            status: 'ACTIVE' as any,
-            category: 'REGULAR' as any,
-            riskLevel: RiskLevel.LOW,
-            riskScore: 25,
-            isActive: true,
-            currentBalance: 1500.75,
-            creditLimit: 50000,
-            paymentTermDays: 30,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-            phone: '+90 212 555 0123',
-            email: 'demo@example.com',
-            taxNumber: '1234567890',
-            taxOffice: 'Demo Vergi Dairesi',
-            city: 'İstanbul',
-            country: 'Türkiye',
-            tags: ['demo'],
-            notes: 'Bu bir demo hesaptır.'
-          } as CurrentAccount;
-          setAccounts([demoAccount]);
+          console.error('❌ API request failed:', response.error);
+          toast({
+            title: "Veri Yükleme Hatası",
+            description: response.error || "Cari hesaplar yüklenirken bir hata oluştu. Lütfen daha sonra tekrar deneyin.",
+            variant: "destructive",
+          });
+          setAccounts([]);
         }
       } catch (error) {
-        console.error('Error loading current accounts:', error);
-        
-        // Even if there's an error, show demo data
-        const demoAccount: CurrentAccount = {
-          id: `demo_${Date.now()}`,
-          code: 'DEMO001', 
-          name: 'Demo Cari Hesap',
-          type: CurrentAccountType.CUSTOMER,
-          status: 'ACTIVE' as any,
-          category: 'REGULAR' as any,
-          riskLevel: RiskLevel.LOW,
-          riskScore: 25,
-          isActive: true,
-          currentBalance: 1500.75,
-          creditLimit: 50000,
-          paymentTermDays: 30,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-          phone: '+90 212 555 0123',
-          email: 'demo@example.com',
-          taxNumber: '1234567890',
-          taxOffice: 'Demo Vergi Dairesi',
-          city: 'İstanbul',
-          country: 'Türkiye',
-          tags: ['demo'],
-          notes: 'Bu bir demo hesaptır.'
-        } as CurrentAccount;
-        setAccounts([demoAccount]);
+        console.error('❌ Error loading current accounts:', error);
+        toast({
+          title: "Bağlantı Hatası",
+          description: "Sunucuya bağlanırken bir hata oluştu. İnternet bağlantınızı kontrol edin ve sayfayı yenileyin.",
+          variant: "destructive",
+        });
+        setAccounts([]);
       } finally {
         setLoading(false);
       }

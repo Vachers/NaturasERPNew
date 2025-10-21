@@ -77,7 +77,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
-import { toast } from '@/hooks/use-toast';
+import { useToast } from '@/hooks/use-toast';
 import { CurrentAccount } from '@/types/current-accounts';
 import { formatDate } from '@/lib/current-accounts-utils';
 
@@ -158,10 +158,11 @@ export enum CommunicationPriority {
 
 interface CommunicationLogProps {
   account: CurrentAccount;
-  logs: CommunicationLog[];
-  onAddLog: (log: Omit<CommunicationLog, 'id' | 'createdAt' | 'updatedAt'>) => void;
-  onUpdateLog: (logId: string, updates: Partial<CommunicationLog>) => void;
-  onDeleteLog: (logId: string) => void;
+  logs?: CommunicationLog[];
+  onAddLog?: (log: Omit<CommunicationLog, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onUpdateLog?: (logId: string, updates: Partial<CommunicationLog>) => void;
+  onDeleteLog?: (logId: string) => void;
+  onCountChange?: (count: number) => void;
   className?: string;
 }
 
@@ -286,10 +287,10 @@ const STATUS_COLORS = {
 
 export function CommunicationLog({
   account,
-  logs = MOCK_COMMUNICATION_LOGS,
   onAddLog,
   onUpdateLog,
   onDeleteLog,
+  onCountChange,
   className,
 }: CommunicationLogProps) {
   const [activeTab, setActiveTab] = useState('all');
@@ -299,6 +300,24 @@ export function CommunicationLog({
   const [showFollowUpsOnly, setShowFollowUpsOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'date' | 'priority' | 'type'>('date');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const { toast } = useToast();
+  
+  // Use real API hook
+  const {
+    logs,
+    loading,
+    error,
+    addLog,
+    updateLog,
+    deleteLog
+  } = useCommunicationLogs(account.id);
+
+  // Notify parent about logs count changes
+  React.useEffect(() => {
+    if (onCountChange) {
+      onCountChange(logs.length);
+    }
+  }, [logs.length, onCountChange]);
   
   // Add/Edit form state
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -412,9 +431,9 @@ export function CommunicationLog({
       direction: CommunicationDirection.OUTGOING,
       subject: '',
       content: '',
-      participantName: account.contactInfo.contactPerson || '',
-      participantEmail: account.contactInfo.contactEmail || account.contactInfo.email || '',
-      participantPhone: account.contactInfo.contactPhone || account.contactInfo.phone || '',
+      participantName: account.contactPerson || '',
+      participantEmail: account.contactEmail || account.email || '',
+      participantPhone: account.contactPhone || account.phone || '',
       duration: 0,
       scheduledAt: undefined,
       status: CommunicationStatus.COMPLETED,
@@ -432,7 +451,7 @@ export function CommunicationLog({
     setEditingLog(null);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!formData.content.trim()) {
       toast({
         title: 'Hata',
@@ -470,22 +489,38 @@ export function CommunicationLog({
       createdByName: 'Current User',
     };
 
-    if (editingLog) {
-      onUpdateLog(editingLog.id, logData);
-      toast({
-        title: 'Başarılı',
-        description: 'İletişim logu güncellendi.',
-      });
+    try {
+      if (editingLog) {
+        await updateLog(editingLog.id, logData);
+        // Call callback if provided
+        if (onUpdateLog) {
+          onUpdateLog(editingLog.id, logData);
+        }
+        toast({
+          title: 'Başarılı',
+          description: 'İletişim logu güncellendi.',
+        });
     } else {
-      onAddLog(logData);
+      await addLog(logData);
+      // Call callback if provided
+      if (onAddLog) {
+        onAddLog(logData);
+      }
       toast({
         title: 'Başarılı',
         description: 'İletişim logu eklendi.',
       });
     }
 
-    setIsAddDialogOpen(false);
-    resetForm();
+      setIsAddDialogOpen(false);
+      resetForm();
+    } catch (error) {
+      toast({
+        title: 'Hata',
+        description: 'İşlem sırasında bir hata oluştu.',
+        variant: 'destructive',
+      });
+    }
   };
 
   const handleEdit = (log: CommunicationLog) => {
@@ -515,12 +550,47 @@ export function CommunicationLog({
     setIsAddDialogOpen(true);
   };
 
-  const handleCompleteFollowUp = (logId: string) => {
-    onUpdateLog(logId, { followUpCompleted: true });
-    toast({
-      title: 'Başarılı',
-      description: 'Takip tamamlandı olarak işaretlendi.',
-    });
+  const handleDelete = async (log: CommunicationLog) => {
+    if (window.confirm(`${log.subject || COMMUNICATION_TYPE_LABELS[log.type]} kaydını silmek istediğinize emin misiniz?`)) {
+      try {
+        await deleteLog(log.id);
+        // Call callback if provided
+        if (onDeleteLog) {
+          onDeleteLog(log.id);
+        }
+        
+        toast({
+          title: 'Başarılı',
+          description: 'İletişim kaydı başarıyla silindi.',
+        });
+      } catch (error) {
+        toast({
+          title: 'Hata',
+          description: 'İletişim kaydı silinirken bir hata oluştu.',
+          variant: 'destructive',
+        });
+      }
+    }
+  };
+
+  const handleCompleteFollowUp = async (logId: string) => {
+    try {
+      await updateLog(logId, { followUpCompleted: true });
+      // Call callback if provided
+      if (onUpdateLog) {
+        onUpdateLog(logId, { followUpCompleted: true });
+      }
+      toast({
+        title: 'Başarılı',
+        description: 'Takip tamamlandı olarak işaretlendi.',
+      });
+    } catch (error) {
+      toast({
+        title: 'Hata',
+        description: 'Takip tamamlanırken bir hata oluştu.',
+        variant: 'destructive',
+      });
+    }
   };
 
   const LogCard = ({ log }: { log: CommunicationLog }) => {
@@ -583,8 +653,8 @@ export function CommunicationLog({
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem 
-                  onClick={() => onDeleteLog(log.id)}
+                <DropdownMenuItem
+                  onClick={() => handleDelete(log)}
                   className="text-red-600"
                 >
                   <Trash2 className="h-4 w-4 mr-2" />
@@ -664,14 +734,10 @@ export function CommunicationLog({
               </CardDescription>
             </div>
             
-            <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-              <DialogTrigger asChild>
-                <Button onClick={resetForm}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Yeni Kayıt
-                </Button>
-              </DialogTrigger>
-            </Dialog>
+            <Button onClick={() => { resetForm(); setIsAddDialogOpen(true); }}>
+              <Plus className="h-4 w-4 mr-2" />
+              Yeni Kayıt
+            </Button>
           </div>
           
           {/* Stats */}
@@ -1039,46 +1105,210 @@ export function CommunicationLog({
   );
 }
 
-// Hook for using communication logs
+// Hook for using communication logs with real API calls
 export function useCommunicationLogs(accountId: string) {
   const [logs, setLogs] = useState<CommunicationLog[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Simulate fetching logs
+  // Fetch communications from API
   useEffect(() => {
-    setLoading(true);
-    // In real app, fetch from API
-    setTimeout(() => {
-      setLogs(MOCK_COMMUNICATION_LOGS.filter(log => log.accountId === accountId));
-      setLoading(false);
-    }, 500);
+    const fetchLogs = async () => {
+      if (!accountId) return;
+      
+      setLoading(true);
+      setError(null);
+      
+      try {
+        const response = await fetch(`/api/current-accounts/${accountId}/communications`);
+        
+        if (!response.ok) {
+          throw new Error(`Failed to fetch communications: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        
+        // Transform API data to match our interface
+        const transformedLogs: CommunicationLog[] = data.map((item: any) => ({
+          id: item.id,
+          accountId: item.accountId,
+          type: item.type as CommunicationType,
+          direction: item.direction as CommunicationDirection,
+          subject: item.subject,
+          content: item.content,
+          participantName: item.participantName,
+          participantEmail: item.participantEmail,
+          participantPhone: item.participantPhone,
+          duration: item.duration,
+          scheduledAt: item.scheduledAt ? new Date(item.scheduledAt) : undefined,
+          completedAt: item.completedAt ? new Date(item.completedAt) : undefined,
+          status: item.status as CommunicationStatus,
+          priority: item.priority as CommunicationPriority,
+          tags: item.tags,
+          followUpRequired: item.followUpRequired,
+          followUpDate: item.followUpDate ? new Date(item.followUpDate) : undefined,
+          followUpCompleted: item.followUpCompleted,
+          reminderSet: item.reminderSet,
+          reminderDate: item.reminderDate ? new Date(item.reminderDate) : undefined,
+          location: item.location,
+          meetingLink: item.meetingLink,
+          outcome: item.outcome,
+          nextAction: item.nextAction,
+          createdBy: item.createdBy,
+          createdByName: item.createdByName,
+          createdAt: new Date(item.createdAt),
+          updatedAt: new Date(item.updatedAt),
+        }));
+        
+        setLogs(transformedLogs);
+      } catch (err) {
+        console.error('Failed to fetch communications:', err);
+        setError(err instanceof Error ? err.message : 'Bilinmeyen hata');
+        // Fallback to empty array on error
+        setLogs([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchLogs();
   }, [accountId]);
 
-  const addLog = (log: Omit<CommunicationLog, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const newLog: CommunicationLog = {
-      ...log,
-      id: `comm-${Date.now()}`,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    setLogs(prev => [newLog, ...prev]);
+  const addLog = async (log: Omit<CommunicationLog, 'id' | 'createdAt' | 'updatedAt'>) => {
+    try {
+      const response = await fetch(`/api/current-accounts/${accountId}/communications`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(log),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to add communication: ${response.status}`);
+      }
+
+      const newLog = await response.json();
+      const transformedLog: CommunicationLog = {
+        id: newLog.id,
+        accountId: newLog.accountId,
+        type: newLog.type as CommunicationType,
+        direction: newLog.direction as CommunicationDirection,
+        subject: newLog.subject,
+        content: newLog.content,
+        participantName: newLog.participantName,
+        participantEmail: newLog.participantEmail,
+        participantPhone: newLog.participantPhone,
+        duration: newLog.duration,
+        scheduledAt: newLog.scheduledAt ? new Date(newLog.scheduledAt) : undefined,
+        completedAt: newLog.completedAt ? new Date(newLog.completedAt) : undefined,
+        status: newLog.status as CommunicationStatus,
+        priority: newLog.priority as CommunicationPriority,
+        tags: newLog.tags,
+        followUpRequired: newLog.followUpRequired,
+        followUpDate: newLog.followUpDate ? new Date(newLog.followUpDate) : undefined,
+        followUpCompleted: newLog.followUpCompleted,
+        reminderSet: newLog.reminderSet,
+        reminderDate: newLog.reminderDate ? new Date(newLog.reminderDate) : undefined,
+        location: newLog.location,
+        meetingLink: newLog.meetingLink,
+        outcome: newLog.outcome,
+        nextAction: newLog.nextAction,
+        createdBy: newLog.createdBy,
+        createdByName: newLog.createdByName,
+        createdAt: new Date(newLog.createdAt),
+        updatedAt: new Date(newLog.updatedAt),
+      };
+
+      setLogs(prev => [transformedLog, ...prev]);
+      return transformedLog;
+    } catch (err) {
+      console.error('Failed to add communication:', err);
+      throw err;
+    }
   };
 
-  const updateLog = (logId: string, updates: Partial<CommunicationLog>) => {
-    setLogs(prev =>
-      prev.map(log =>
-        log.id === logId ? { ...log, ...updates, updatedAt: new Date() } : log
-      )
-    );
+  const updateLog = async (logId: string, updates: Partial<CommunicationLog>) => {
+    try {
+      const response = await fetch(`/api/current-accounts/${accountId}/communications`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ id: logId, ...updates }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to update communication: ${response.status}`);
+      }
+
+      const updatedLog = await response.json();
+      const transformedLog: CommunicationLog = {
+        id: updatedLog.id,
+        accountId: updatedLog.accountId,
+        type: updatedLog.type as CommunicationType,
+        direction: updatedLog.direction as CommunicationDirection,
+        subject: updatedLog.subject,
+        content: updatedLog.content,
+        participantName: updatedLog.participantName,
+        participantEmail: updatedLog.participantEmail,
+        participantPhone: updatedLog.participantPhone,
+        duration: updatedLog.duration,
+        scheduledAt: updatedLog.scheduledAt ? new Date(updatedLog.scheduledAt) : undefined,
+        completedAt: updatedLog.completedAt ? new Date(updatedLog.completedAt) : undefined,
+        status: updatedLog.status as CommunicationStatus,
+        priority: updatedLog.priority as CommunicationPriority,
+        tags: updatedLog.tags,
+        followUpRequired: updatedLog.followUpRequired,
+        followUpDate: updatedLog.followUpDate ? new Date(updatedLog.followUpDate) : undefined,
+        followUpCompleted: updatedLog.followUpCompleted,
+        reminderSet: updatedLog.reminderSet,
+        reminderDate: updatedLog.reminderDate ? new Date(updatedLog.reminderDate) : undefined,
+        location: updatedLog.location,
+        meetingLink: updatedLog.meetingLink,
+        outcome: updatedLog.outcome,
+        nextAction: updatedLog.nextAction,
+        createdBy: updatedLog.createdBy,
+        createdByName: updatedLog.createdByName,
+        createdAt: new Date(updatedLog.createdAt),
+        updatedAt: new Date(updatedLog.updatedAt),
+      };
+
+      setLogs(prev =>
+        prev.map(log => log.id === logId ? transformedLog : log)
+      );
+      return transformedLog;
+    } catch (err) {
+      console.error('Failed to update communication:', err);
+      throw err;
+    }
   };
 
-  const deleteLog = (logId: string) => {
-    setLogs(prev => prev.filter(log => log.id !== logId));
+  const deleteLog = async (logId: string) => {
+    try {
+      const response = await fetch(`/api/current-accounts/${accountId}/communications`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ id: logId }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to delete communication: ${response.status}`);
+      }
+
+      setLogs(prev => prev.filter(log => log.id !== logId));
+    } catch (err) {
+      console.error('Failed to delete communication:', err);
+      throw err;
+    }
   };
 
   return {
     logs,
     loading,
+    error,
     addLog,
     updateLog,
     deleteLog,

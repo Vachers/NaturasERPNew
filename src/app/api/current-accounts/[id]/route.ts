@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { CariType } from "@prisma/client"
+import { transformDbAccountToFrontend, transformDbMovementsToFrontend } from "@/lib/current-accounts-transformer"
 
 export async function GET(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const { id } = await params
+    console.log(`📖 Fetching account with ID: ${id}`)
+    
     const cari = await prisma.cariler.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         cari_movements: {
           orderBy: { date: 'desc' },
@@ -16,40 +20,57 @@ export async function GET(
         },
         _count: {
           select: {
-            cari_movements: true
+            cari_movements: true,
+            shipments: true,
+            documents: true
           }
         }
       }
     })
 
     if (!cari) {
+      console.log(`❌ Account not found: ${id}`)
       return NextResponse.json(
-        { error: "Cari not found" },
+        {
+          success: false,
+          error: "Current account not found"
+        },
         { status: 404 }
       )
     }
 
-    // Calculate balance
-    const allMovements = await prisma.cari_movements.findMany({
-      where: { cariId: cari.id }
-    })
-    
-    const balance = allMovements.reduce((acc, movement) => {
-      if (movement.type === "BORC") {
-        return acc - movement.amount
-      } else {
-        return acc + movement.amount
-      }
-    }, 0)
+    console.log(`✅ Found account: ${cari.name} (${cari.code})`)
 
-    return NextResponse.json({
-      ...cari,
-      balance
-    })
+    // Transform the account data using the transformer
+    const transformedAccount = transformDbAccountToFrontend(cari)
+    
+    // Transform recent movements if they exist
+    const transformedMovements = cari.cari_movements.length > 0
+      ? transformDbMovementsToFrontend(cari.cari_movements)
+      : []
+
+    const response = {
+      success: true,
+      data: {
+        ...transformedAccount,
+        recentMovements: transformedMovements,
+        movementCount: cari._count?.cari_movements || 0,
+        shipmentCount: cari._count?.shipments || 0,
+        documentCount: cari._count?.documents || 0
+      }
+    }
+
+    console.log(`📊 Returning transformed account data for: ${cari.name}`)
+    
+    return NextResponse.json(response)
   } catch (error) {
-    console.error("Error fetching cari:", error)
+    console.error("❌ Error fetching current account:", error)
     return NextResponse.json(
-      { error: "Failed to fetch cari" },
+      {
+        success: false,
+        error: "Failed to fetch current account",
+        details: error instanceof Error ? error.message : 'Unknown error'
+      },
       { status: 500 }
     )
   }
@@ -60,56 +81,108 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const { id } = await params
     const body = await req.json()
+    
+    console.log(`🔄 Updating account with ID: ${id}`)
+    console.log(`📝 Update data:`, body)
     
     // Type mapping from frontend to database
     const typeMap: Record<string, CariType> = {
-      "customer": "MUSTERI",
-      "supplier": "TEDARIKCI",
-      "employee": "PERSONEL",
-      "both": "MUSTERI",
-      "other": "DIGER"
+      "CUSTOMER": "MUSTERI",
+      "SUPPLIER": "TEDARIKCI",
+      "EMPLOYEE": "PERSONEL",
+      "BOTH": "MUSTERI",
+      "OTHER": "DIGER"
     }
 
     const cari = await prisma.cariler.update({
-      where: { id: params.id },
+      where: { id },
       data: {
         code: body.code,
         name: body.name,
         type: body.type ? typeMap[body.type] || "DIGER" : undefined,
         taxNumber: body.taxNumber,
         taxOffice: body.taxOffice,
-        address: body.address,
+        identityNumber: body.identityNumber,
+        mersisNumber: body.mersisNumber,
+        tradeRegisterNumber: body.tradeRegisterNumber,
+        isVatExempt: body.isVatExempt,
+        vatRate: body.vatRate,
+        billingStreet: body.billingStreet,
+        billingDistrict: body.billingDistrict,
+        billingCity: body.billingCity,
+        billingPostalCode: body.billingPostalCode,
+        billingCountry: body.billingCountry,
+        billingFullAddress: body.billingFullAddress,
+        shippingStreet: body.shippingStreet,
+        shippingDistrict: body.shippingDistrict,
+        shippingCity: body.shippingCity,
+        shippingPostalCode: body.shippingPostalCode,
+        shippingCountry: body.shippingCountry,
+        shippingFullAddress: body.shippingFullAddress,
         phone: body.phone,
+        mobile: body.mobile,
+        fax: body.fax,
         email: body.email,
         website: body.website,
         contactPerson: body.contactPerson,
+        contactTitle: body.contactTitle,
+        contactPhone: body.contactPhone,
+        contactEmail: body.contactEmail,
         creditLimit: body.creditLimit,
+        riskLimit: body.riskLimit,
+        paymentTermDays: body.paymentTermDays,
+        discountRate: body.discountRate,
+        earlyPaymentDiscount: body.earlyPaymentDiscount,
+        latePaymentInterest: body.latePaymentInterest,
         notes: body.notes,
-        isActive: body.isActive
+        isActive: body.isActive,
+        updatedAt: new Date()
       }
     })
 
-    return NextResponse.json(cari)
+    console.log(`✅ Account updated successfully: ${cari.name} (${cari.code})`)
+
+    // Transform the response using the transformer
+    const transformedAccount = transformDbAccountToFrontend(cari)
+
+    const response = {
+      success: true,
+      data: transformedAccount,
+      message: "Account updated successfully"
+    }
+
+    return NextResponse.json(response)
   } catch (error: any) {
-    console.error("Error updating cari:", error)
+    console.error("❌ Error updating cari:", error)
     
     if (error.code === 'P2025') {
       return NextResponse.json(
-        { error: "Cari not found" },
+        {
+          success: false,
+          error: "Current account not found"
+        },
         { status: 404 }
       )
     }
     
     if (error.code === 'P2002') {
       return NextResponse.json(
-        { error: "Cari code already exists" },
+        {
+          success: false,
+          error: "Account code already exists"
+        },
         { status: 400 }
       )
     }
     
     return NextResponse.json(
-      { error: "Failed to update cari" },
+      {
+        success: false,
+        error: "Failed to update current account",
+        details: error.message
+      },
       { status: 500 }
     )
   }
@@ -120,9 +193,10 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const { id } = await params
     // Check if cari has related records
     const cari = await prisma.cariler.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         _count: {
           select: {
@@ -149,7 +223,7 @@ export async function DELETE(
     }
 
     await prisma.cariler.delete({
-      where: { id: params.id }
+      where: { id }
     })
 
     return NextResponse.json({ success: true })

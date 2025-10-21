@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -39,9 +39,9 @@ import {
   TrendingDown,
   Clock,
   CheckCircle,
-  AlertCircle
+  AlertCircle,
+  Loader2
 } from 'lucide-react';
-import { mockCurrentAccountMovements } from '@/lib/mock-current-accounts-data';
 import { CurrentAccountMovement, MovementType, DocumentType, PaymentMethod } from '@/types/current-accounts';
 
 interface AccountMovementsTabProps {
@@ -53,12 +53,51 @@ export default function AccountMovementsTab({ accountId }: AccountMovementsTabPr
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [documentTypeFilter, setDocumentTypeFilter] = useState<string>('ALL');
+  const [accountMovements, setAccountMovements] = useState<CurrentAccountMovement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Filter movements for this specific account
-  const accountMovements = useMemo(() => {
-    return mockCurrentAccountMovements.filter(movement => 
-      movement.currentAccountId === accountId
-    );
+  // Fetch movements from API
+  useEffect(() => {
+    const fetchMovements = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+        
+        console.log(`🔄 Fetching movements for account: ${accountId}`);
+        
+        const response = await fetch(`/api/current-accounts/${accountId}/movements`, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+
+        const data = await response.json();
+        
+        if (!response.ok) {
+          throw new Error(data.error || 'Hareketler alınamadı');
+        }
+
+        if (data.success && data.data) {
+          console.log(`✅ Successfully fetched ${data.data.length} movements`);
+          setAccountMovements(data.data);
+        } else {
+          throw new Error(data.error || 'Geçersiz API yanıtı');
+        }
+      } catch (error) {
+        console.error('❌ Error fetching movements:', error);
+        const errorMessage = error instanceof Error ? error.message : 'Bilinmeyen hata';
+        setError(errorMessage);
+        setAccountMovements([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (accountId) {
+      fetchMovements();
+    }
   }, [accountId]);
 
   // Apply filters
@@ -298,97 +337,119 @@ export default function AccountMovementsTab({ accountId }: AccountMovementsTabPr
       </CardHeader>
 
       <CardContent>
-        <div className="rounded-md border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Tarih</TableHead>
-                <TableHead>Belge</TableHead>
-                <TableHead>Açıklama</TableHead>
-                <TableHead>Tür</TableHead>
-                <TableHead className="text-right">Tutar</TableHead>
-                <TableHead>Vade</TableHead>
-                <TableHead>Durum</TableHead>
-                <TableHead className="w-12"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredMovements.length === 0 ? (
+        {loading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin mr-2" />
+            <span>Hareketler yükleniyor...</span>
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center py-8 space-y-4">
+            <AlertCircle className="h-8 w-8 text-red-600" />
+            <div className="text-center">
+              <p className="text-red-600 font-medium">Hata Oluştu</p>
+              <p className="text-muted-foreground text-sm">{error}</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => window.location.reload()}
+            >
+              Tekrar Dene
+            </Button>
+          </div>
+        ) : (
+          <div className="rounded-md border">
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={8} className="h-24 text-center">
-                    <div className="flex flex-col items-center gap-2">
-                      <Calendar className="h-8 w-8 text-muted-foreground" />
-                      <p className="text-muted-foreground">Bu hesap için hareket bulunamadı</p>
-                    </div>
-                  </TableCell>
+                  <TableHead>Tarih</TableHead>
+                  <TableHead>Belge</TableHead>
+                  <TableHead>Açıklama</TableHead>
+                  <TableHead>Tür</TableHead>
+                  <TableHead className="text-right">Tutar</TableHead>
+                  <TableHead>Vade</TableHead>
+                  <TableHead>Durum</TableHead>
+                  <TableHead className="w-12"></TableHead>
                 </TableRow>
-              ) : (
-                filteredMovements.map((movement) => (
-                  <TableRow key={movement.id}>
-                    <TableCell className="font-medium">
-                      {formatDate(movement.date)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="space-y-1">
-                        <div className="font-medium text-sm">
-                          {movement.documentNumber || 'Belge No Yok'}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {getDocumentTypeLabel(movement.documentType)}
-                        </div>
+              </TableHeader>
+              <TableBody>
+                {filteredMovements.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} className="h-24 text-center">
+                      <div className="flex flex-col items-center gap-2">
+                        <Calendar className="h-8 w-8 text-muted-foreground" />
+                        <p className="text-muted-foreground">Bu hesap için hareket bulunamadı</p>
                       </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="max-w-48 truncate" title={movement.description}>
-                        {movement.description}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        {getMovementTypeIcon(movement.type)}
-                        {getMovementTypeBadge(movement.type)}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right font-medium">
-                      <span className={movement.type === MovementType.CREDIT ? 'text-green-600' : 'text-red-600'}>
-                        {formatCurrency(movement.amount)}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      {movement.dueDate ? formatDate(movement.dueDate) : '-'}
-                    </TableCell>
-                    <TableCell>
-                      {getPaymentStatusBadge(movement)}
-                    </TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" className="h-8 w-8 p-0">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem>
-                            <Eye className="h-4 w-4 mr-2" />
-                            Görüntüle
-                          </DropdownMenuItem>
-                          <DropdownMenuItem>
-                            <Edit className="h-4 w-4 mr-2" />
-                            Düzenle
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive">
-                            <Trash2 className="h-4 w-4 mr-2" />
-                            Sil
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
+                ) : (
+                  filteredMovements.map((movement) => (
+                    <TableRow key={movement.id}>
+                      <TableCell className="font-medium">
+                        {formatDate(movement.date)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="space-y-1">
+                          <div className="font-medium text-sm">
+                            {movement.documentNumber || 'Belge No Yok'}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {getDocumentTypeLabel(movement.documentType)}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="max-w-48 truncate" title={movement.description}>
+                          {movement.description}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          {getMovementTypeIcon(movement.type)}
+                          {getMovementTypeBadge(movement.type)}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right font-medium">
+                        <span className={movement.type === MovementType.CREDIT ? 'text-green-600' : 'text-red-600'}>
+                          {formatCurrency(movement.amount)}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        {movement.dueDate ? formatDate(movement.dueDate) : '-'}
+                      </TableCell>
+                      <TableCell>
+                        {getPaymentStatusBadge(movement)}
+                      </TableCell>
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" className="h-8 w-8 p-0">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem>
+                              <Eye className="h-4 w-4 mr-2" />
+                              Görüntüle
+                            </DropdownMenuItem>
+                            <DropdownMenuItem>
+                              <Edit className="h-4 w-4 mr-2" />
+                              Düzenle
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="text-destructive">
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Sil
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server"
-import { db } from "@/lib/db"
+import { prisma } from "@/lib/prisma"
+import { transformDbMovementsToFrontend } from "@/lib/current-accounts-transformer"
 
 export async function GET(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const { id } = await params
+    console.log(`🔄 Fetching movements for account: ${id}`)
+    
     const searchParams = req.nextUrl.searchParams
     const page = parseInt(searchParams.get("page") || "1")
     const pageSize = parseInt(searchParams.get("pageSize") || "20")
@@ -14,7 +18,7 @@ export async function GET(
     const endDate = searchParams.get("endDate")
 
     // Build where conditions
-    const where: any = { cariId: params.id }
+    const where: any = { cariId: id }
     
     if (type !== "all") {
       where.type = type.toUpperCase()
@@ -31,19 +35,21 @@ export async function GET(
     }
 
     // Get total count
-    const totalCount = await db.cariMovement.count({ where })
+    const totalCount = await prisma.cari_movements.count({ where })
 
     // Get paginated movements
-    const movements = await db.cariMovement.findMany({
+    const movements = await prisma.cari_movements.findMany({
       where,
       orderBy: { date: 'desc' },
       skip: (page - 1) * pageSize,
       take: pageSize
     })
 
-    // Calculate running balance
-    const allMovements = await db.cariMovement.findMany({
-      where: { cariId: params.id },
+    console.log(`📊 Found ${movements.length} movements for account ${id}`)
+
+    // Calculate running balance for all movements
+    const allMovements = await prisma.cari_movements.findMany({
+      where: { cariId: id },
       orderBy: { date: 'asc' }
     })
 
@@ -60,13 +66,20 @@ export async function GET(
       }
     })
 
-    // Get current page movements with balance
-    const pageMovements = movements.map(m => {
+    // Transform movements to frontend format
+    const transformedMovements = transformDbMovementsToFrontend(movements)
+    
+    // Add running balance to transformed movements
+    const pageMovements = transformedMovements.map(m => {
       const withBalance = movementsWithBalance.find(mb => mb.id === m.id)
-      return withBalance || m
+      return {
+        ...m,
+        runningBalance: withBalance?.balance || 0
+      }
     })
 
-    return NextResponse.json({
+    const response = {
+      success: true,
       data: pageMovements,
       summary: {
         totalDebit: allMovements
@@ -83,11 +96,18 @@ export async function GET(
         totalCount,
         totalPages: Math.ceil(totalCount / pageSize)
       }
-    })
+    }
+
+    console.log(`✅ Successfully returning ${pageMovements.length} movements`)
+    return NextResponse.json(response)
   } catch (error) {
-    console.error("Error fetching cari movements:", error)
+    console.error("❌ Error fetching movements:", error)
     return NextResponse.json(
-      { error: "Failed to fetch movements" },
+      {
+        success: false,
+        error: "Failed to fetch movements",
+        details: error instanceof Error ? error.message : 'Unknown error'
+      },
       { status: 500 }
     )
   }
@@ -98,24 +118,32 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
+    const { id } = await params
     const body = await req.json()
 
+    console.log(`🔄 Creating movement for account: ${id}`)
+    console.log(`📝 Movement data:`, body)
+
     // Verify cari exists
-    const cari = await db.cari.findUnique({
-      where: { id: params.id }
+    const cari = await prisma.cariler.findUnique({
+      where: { id }
     })
 
     if (!cari) {
+      console.log(`❌ Account not found: ${id}`)
       return NextResponse.json(
-        { error: "Cari not found" },
+        {
+          success: false,
+          error: "Account not found"
+        },
         { status: 404 }
       )
     }
 
     // Create movement
-    const movement = await db.cariMovement.create({
+    const movement = await prisma.cari_movements.create({
       data: {
-        cariId: params.id,
+        cariId: id,
         type: body.type.toUpperCase(),
         description: body.description,
         amount: body.amount,
@@ -124,9 +152,11 @@ export async function POST(
       }
     })
 
-    // Update cari current debt
-    const allMovements = await db.cariMovement.findMany({
-      where: { cariId: params.id }
+    console.log(`✅ Movement created: ${movement.id}`)
+
+    // Update cari current balance
+    const allMovements = await prisma.cari_movements.findMany({
+      where: { cariId: id }
     })
 
     const balance = allMovements.reduce((acc, m) => {
@@ -137,16 +167,31 @@ export async function POST(
       }
     }, 0)
 
-    await db.cari.update({
-      where: { id: params.id },
-      data: { currentDebt: Math.abs(balance) }
+    // Update current balance in cariler table
+    await prisma.cariler.update({
+      where: { id },
+      data: { currentBalance: Math.abs(balance) }
     })
 
-    return NextResponse.json(movement, { status: 201 })
+    // Transform the movement to frontend format
+    const transformedMovement = transformDbMovementsToFrontend([movement])[0]
+
+    const response = {
+      success: true,
+      data: transformedMovement,
+      message: "Movement created successfully"
+    }
+
+    console.log(`📊 Updated account balance: ${Math.abs(balance)}`)
+    return NextResponse.json(response, { status: 201 })
   } catch (error) {
-    console.error("Error creating movement:", error)
+    console.error("❌ Error creating movement:", error)
     return NextResponse.json(
-      { error: "Failed to create movement" },
+      {
+        success: false,
+        error: "Failed to create movement",
+        details: error instanceof Error ? error.message : 'Unknown error'
+      },
       { status: 500 }
     )
   }

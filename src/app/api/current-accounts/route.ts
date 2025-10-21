@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
-import { CurrentAccountType, AccountStatus, CurrentAccountCategory, RiskLevel } from "@/types/current-accounts"
+import { transformDbAccountsToFrontend } from "@/lib/current-accounts-transformer"
 
 export async function GET(req: NextRequest) {
   try {
@@ -75,27 +75,12 @@ export async function GET(req: NextRequest) {
       }
     })
     
-    // Map cariler data to expected format
-    const accountsWithBalance = accountList.map(account => ({
-      ...account,
-      // Map cariler fields to expected CurrentAccount interface
-      currentBalance: account.currentDebt || 0,
-      status: account.isActive ? 'ACTIVE' : 'INACTIVE',
-      category: 'REGULAR', // Default category
-      riskLevel: 'LOW', // Default risk level
-      riskScore: 0,
-      // Map Turkish model to English for consistency
-      billingCountry: 'Türkiye',
-      shippingCountry: 'Türkiye',
-      vatRate: 0.20,
-      paymentTermDays: 30,
-      tags: [], // No tags in cariler model
-      movements: account._count?.cari_movements || 0
-    }))
+    // Transform database accounts to frontend format using transformer
+    const transformedAccounts = transformDbAccountsToFrontend(accountList)
 
     return NextResponse.json({
       success: true,
-      data: accountsWithBalance,
+      data: transformedAccounts,
       pagination: {
         page,
         pageSize,

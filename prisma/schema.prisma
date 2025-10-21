@@ -389,38 +389,149 @@ model SystemSetting {
 }
 
 model cari_movements {
-  id          String       @id
-  cariId      String
-  type        MovementType
-  description String
-  amount      Float
-  date        DateTime     @default(now())
-  reference   String?
-  createdAt   DateTime     @default(now())
-  cariler     cariler      @relation(fields: [cariId], references: [id], onDelete: Cascade)
+  id                    String        @id @default(cuid())
+  cariId                String
+  
+  // Movement Information
+  type                  MovementType
+  amount                Float
+  date                  DateTime      @default(now())
+  dueDate               DateTime?
+  description           String
+  
+  // Document Information
+  documentType          String?       // Will map to DocumentType enum in frontend
+  documentNumber        String?
+  documentDate          DateTime?
+  reference             String?
+  
+  // Payment Information
+  paymentMethod         String?       // Will map to PaymentMethod enum in frontend
+  isPaid                Boolean       @default(false)
+  paidDate              DateTime?
+  paidAmount            Float?
+  remainingAmount       Float?
+  
+  // Categorization
+  category              String?
+  subCategory           String?
+  costCenter            String?
+  project               String?
+  
+  // Relationships
+  originalMovementId    String?
+  relatedInvoiceId      String?
+  relatedOrderId        String?
+  
+  // Additional Information
+  notes                 String?
+  tags                  String?       // JSON string array
+  
+  // System Information
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  createdBy             String?
+  updatedBy             String?
+  
+  // Computed Properties
+  runningBalance        Float?
+  agingDays             Int?          @default(0)
+  isOverdue             Boolean       @default(false)
+
+  // Relations
+  cariler               cariler       @relation(fields: [cariId], references: [id], onDelete: Cascade)
 }
 
 model cariler {
-  id             String           @id
-  code           String           @unique
-  name           String
-  type           CariType
-  taxNumber      String?
-  taxOffice      String?
-  address        String?
-  phone          String?
-  email          String?
-  website        String?
-  contactPerson  String?
-  creditLimit    Float?
-  currentDebt    Float            @default(0)
-  isActive       Boolean          @default(true)
-  notes          String?
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime
-  cari_movements cari_movements[]
-  documents      Document[]
-  shipments      Shipment[]
+  id                      String           @id @default(cuid())
+  code                    String           @unique
+  name                    String
+  type                    CariType
+  category                AccountCategory  @default(REGULAR)
+  status                  AccountStatus    @default(ACTIVE)
+  
+  // Contact Information
+  phone                   String?
+  mobile                  String?
+  fax                     String?
+  email                   String?
+  website                 String?
+  contactPerson           String?
+  contactTitle            String?
+  contactPhone            String?
+  contactEmail            String?
+  
+  // Billing Address Information
+  billingStreet           String?
+  billingDistrict         String?
+  billingCity             String?
+  billingPostalCode       String?
+  billingCountry          String?          @default("Türkiye")
+  billingFullAddress      String?
+  
+  // Shipping Address Information
+  shippingStreet          String?
+  shippingDistrict        String?
+  shippingCity            String?
+  shippingPostalCode      String?
+  shippingCountry         String?
+  shippingFullAddress     String?
+  
+  // Tax Information
+  taxNumber               String?
+  taxOffice               String?
+  identityNumber          String?
+  mersisNumber            String?
+  tradeRegisterNumber     String?
+  isVatExempt             Boolean          @default(false)
+  vatRate                 Float?           @default(0.20)
+  
+  // Financial Information
+  creditLimit             Float?
+  riskLimit               Float?
+  paymentTermDays         Int?             @default(30)
+  discountRate            Float?           @default(0)
+  earlyPaymentDiscount    Float?           @default(0)
+  latePaymentInterest     Float?           @default(0)
+  currentBalance          Float            @default(0)
+  riskLevel               RiskLevel        @default(LOW)
+  riskScore               Float?
+  
+  // Relationship Information
+  parentAccountId         String?
+  groupCode               String?
+  salesRepresentativeId   String?
+  
+  // Additional Information
+  notes                   String?
+  tags                    String?          // JSON string array
+  
+  // System Information
+  isActive                Boolean          @default(true)
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+  createdBy               String?
+  updatedBy               String?
+  
+  // Computed Properties (calculated fields)
+  totalDebitAmount        Float?           @default(0)
+  totalCreditAmount       Float?           @default(0)
+  movementCount           Int?             @default(0)
+  lastMovementDate        DateTime?
+  overdueAmount           Float?           @default(0)
+
+  // Relations
+  cari_movements          cari_movements[]
+  documents               Document[]
+  shipments               Shipment[]
+  
+  // New relations for the 5 missing tabs
+  account_contacts        account_contacts[]
+  account_documents       account_documents[]
+  account_communications  account_communications[]
+  account_relationships_from  account_relationships[] @relation("FromAccount")
+  account_relationships_to    account_relationships[] @relation("ToAccount")
+  account_activities      account_activities[]
 }
 
 model playing_with_neon {
@@ -569,4 +680,368 @@ enum CariType {
   TEDARIKCI
   PERSONEL
   DIGER
+}
+
+// ================================
+// NEW TABLES FOR MISSING TABS
+// ================================
+
+// 1. Account Contacts (İlgili Kişiler sekmesi için)
+model account_contacts {
+  id                        String                @id @default(cuid())
+  accountId                 String
+  
+  // Basic Info
+  firstName                 String
+  lastName                  String
+  title                     String?
+  department                String?
+  role                      AccountContactRole    @default(OTHER)
+  isPrimary                 Boolean               @default(false)
+  isActive                  Boolean               @default(true)
+  
+  // Contact Information
+  email                     String?
+  phone                     String?
+  mobile                    String?
+  extension                 String?
+  
+  // Address (if different from account)
+  address                   String?
+  city                      String?
+  country                   String?               @default("Türkiye")
+  
+  // Additional Info
+  birthday                  DateTime?
+  notes                     String?
+  tags                      String?               // JSON string array
+  
+  // Communication Preferences
+  preferredContactMethod    ContactMethod         @default(EMAIL)
+  allowMarketing           Boolean               @default(false)
+  language                 String                @default("tr")
+  
+  // System Info
+  createdBy                String
+  createdByName            String
+  createdAt                DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
+  lastContactDate          DateTime?
+  contactCount             Int                   @default(0)
+  
+  // Relations
+  cariler                  cariler               @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  
+  @@map("account_contacts")
+}
+
+// 2. Account Documents (Belgeler sekmesi için)
+model account_documents {
+  id                       String                @id @default(cuid())
+  accountId                String
+  
+  // File Info
+  fileName                 String
+  originalFileName         String
+  fileSize                 Int
+  fileType                 String
+  filePath                 String
+  
+  // Document Info
+  category                 DocumentCategory      @default(OTHER)
+  description              String?
+  tags                     String?               // JSON string array
+  
+  // Upload Info
+  uploadedBy               String
+  uploadedByName           String
+  uploadedAt               DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
+  
+  // Access Control
+  isPublic                 Boolean               @default(false)
+  downloadCount            Int                   @default(0)
+  version                  Int                   @default(1)
+  checksum                 String?
+  
+  // Relations
+  cariler                  cariler               @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  
+  @@map("account_documents")
+}
+
+// 3. Account Communications (İletişim sekmesi için)
+model account_communications {
+  id                       String                      @id @default(cuid())
+  accountId                String
+  
+  // Communication Info
+  type                     CommunicationType           @default(TELEFON_GORUSMESI)
+  direction                CommunicationDirection      @default(GIDEN)
+  subject                  String?
+  content                  String
+  
+  // Participant Info
+  participantName          String?
+  participantEmail         String?
+  participantPhone         String?
+  
+  // Timing
+  duration                 Int?                        // minutes
+  scheduledAt              DateTime?
+  completedAt              DateTime?
+  
+  // Status & Priority
+  status                   CommunicationStatus         @default(TAMAMLANDI)
+  priority                 CommunicationPriority       @default(NORMAL)
+  
+  // Additional Info
+  tags                     String?                     // JSON string array
+  followUpRequired         Boolean                     @default(false)
+  followUpDate             DateTime?
+  followUpCompleted        Boolean                     @default(false)
+  reminderSet              Boolean                     @default(false)
+  reminderDate             DateTime?
+  location                 String?
+  meetingLink              String?
+  outcome                  String?
+  nextAction               String?
+  
+  // System Info
+  createdBy                String
+  createdByName            String
+  createdAt                DateTime                    @default(now())
+  updatedAt                DateTime                    @updatedAt
+  
+  // Relations
+  cariler                  cariler                     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  
+  @@map("account_communications")
+}
+
+// 4. Account Relationships (İlişkiler sekmesi için)
+model account_relationships {
+  id                       String                      @id @default(cuid())
+  fromAccountId            String
+  toAccountId              String
+  
+  // Relationship Info
+  type                     RelationshipType            @default(BUSINESS_PARTNER)
+  strength                 RelationshipStrength        @default(MEDIUM)
+  status                   RelationshipStatus          @default(ACTIVE)
+  
+  // Details
+  description              String?
+  establishedDate          DateTime?
+  lastInteractionDate      DateTime?
+  
+  // Metadata
+  notes                    String?
+  tags                     String?                     // JSON string array
+  
+  // System Info
+  createdBy                String
+  createdByName            String
+  createdAt                DateTime                    @default(now())
+  updatedAt                DateTime                    @updatedAt
+  
+  // Relations
+  fromAccount              cariler                     @relation("FromAccount", fields: [fromAccountId], references: [id], onDelete: Cascade)
+  toAccount                cariler                     @relation("ToAccount", fields: [toAccountId], references: [id], onDelete: Cascade)
+  
+  @@unique([fromAccountId, toAccountId])
+  @@map("account_relationships")
+}
+
+// 5. Account Activities (Aktivite Geçmişi sekmesi için)
+model account_activities {
+  id                       String                      @id @default(cuid())
+  accountId                String
+  
+  // Activity Info
+  type                     ActivityType                @default(SISTEM_EYLEMI)
+  category                 ActivityCategory            @default(KULLANICI_EYLEMI)
+  title                    String
+  description              String?
+  
+  // Financial Info (if applicable)
+  amount                   Float?
+  currency                 String?                     @default("TRY")
+  
+  // References
+  referenceId              String?
+  referenceType            String?
+  documentNumber           String?
+  
+  // Status & Priority
+  status                   ActivityStatus              @default(BASARILI)
+  priority                 ActivityPriority            @default(ORTA)
+  
+  // User Info
+  userId                   String
+  userName                 String
+  userRole                 String
+  
+  // Timing
+  createdAt                DateTime                    @default(now())
+  completedAt              DateTime?
+  
+  // Metadata
+  metadata                 String?                     // JSON string
+  tags                     String?                     // JSON string array
+  
+  // Relations
+  relatedActivities        String?                     // JSON string array of activity IDs
+  parentActivityId         String?
+  
+  // System Info
+  ipAddress                String?
+  userAgent                String?
+  deviceInfo               String?
+  
+  // Relations
+  cariler                  cariler                     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  
+  @@map("account_activities")
+}
+
+// ================================
+// NEW ENUMS FOR THE NEW TABLES
+// ================================
+
+enum AccountContactRole {
+  ANA_KISI
+  MUHASEBE
+  SATIN_ALMA
+  SATIS
+  TEKNIK
+  YONETIM
+  INSAN_KAYNAKLARI
+  OTHER
+}
+
+enum ContactMethod {
+  EMAIL
+  TELEFON
+  CEP_TELEFONU
+  POSTA
+  WHATSAPP
+}
+
+enum DocumentCategory {
+  SOZLESME
+  FATURA
+  MAKBUZ
+  KIMLIK
+  VERGI_BELGESI
+  YAZISMA
+  RAPOR
+  SUNUM
+  GORSEL
+  OTHER
+}
+
+enum CommunicationType {
+  TELEFON_GORUSMESI
+  EMAIL
+  TOPLANTI
+  VIDEO_GORUSME
+  SMS
+  WHATSAPP
+  MEKTUP
+  FAKS
+  ZIYARET
+  OTHER
+}
+
+enum CommunicationDirection {
+  GELEN
+  GIDEN
+  IKI_YONLU
+}
+
+enum CommunicationStatus {
+  PLANLANDI
+  TAMAMLANDI
+  IPTAL_EDILDI
+  KACIRILDI
+  ERTELENDI
+}
+
+enum CommunicationPriority {
+  DUSUK
+  NORMAL
+  YUKSEK
+  ACIL
+}
+
+enum RelationshipType {
+  BUSINESS_PARTNER
+  SUPPLIER
+  CUSTOMER
+  COMPETITOR
+  SUBSIDIARY
+  PARENT_COMPANY
+  OTHER
+}
+
+enum RelationshipStrength {
+  WEAK
+  MEDIUM
+  STRONG
+  STRATEGIC
+}
+
+enum RelationshipStatus {
+  ACTIVE
+  INACTIVE
+  TERMINATED
+  PENDING
+}
+
+enum ActivityType {
+  HAREKET_OLUSTURULDU
+  HAREKET_GUNCELLENDI
+  HAREKET_SILINDI
+  ODEME_ALINDI
+  ODEME_YAPILDI
+  BELGE_YUKLENDI
+  BELGE_INDIRILDI
+  BELGE_SILINDI
+  ILETISIM_GONDERILDI
+  ILETISIM_ALINDI
+  KISI_EKLENDI
+  KISI_GUNCELLENDI
+  KISI_SILINDI
+  HESAP_OLUSTURULDU
+  HESAP_GUNCELLENDI
+  HESAP_PASIF_EDILDI
+  HESAP_AKTIF_EDILDI
+  KREDI_LIMITI_DEGISTI
+  UYARI_TETIKLENDI
+  NOT_EKLENDI
+  SISTEM_EYLEMI
+}
+
+enum ActivityCategory {
+  MALI
+  BELGE
+  ILETISIM
+  SISTEM
+  KULLANICI_EYLEMI
+  GUVENLIK
+}
+
+enum ActivityStatus {
+  BASARILI
+  BEKLEMEDE
+  BASARISIZ
+  IPTAL_EDILDI
+}
+
+enum ActivityPriority {
+  DUSUK
+  ORTA
+  YUKSEK
+  KRITIK
 }

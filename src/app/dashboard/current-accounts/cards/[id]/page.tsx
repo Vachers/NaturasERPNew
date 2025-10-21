@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { notFound } from 'next/navigation';
 import {
   Card,
@@ -10,49 +10,87 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { mockCurrentAccounts, mockCurrentAccountMovements } from '@/lib/mock-current-accounts-data';
 import { CurrentAccount, CurrentAccountMovement } from '@/types/current-accounts';
 import AccountProfileHeader from '@/components/current-accounts/profile/account-profile-header';
 import AccountFinancialSummary from '@/components/current-accounts/profile/account-financial-summary';
 import AccountDetailsTab from '@/components/current-accounts/profile/account-details-tab';
 import AccountMovementsTab from '@/components/current-accounts/profile/account-movements-tab';
 import { RelationshipGraph } from '@/components/current-accounts/relationship-graph';
-import { CommunicationLog, useCommunicationLogs } from '@/components/current-accounts/communication-log';
+import { CommunicationLog } from '@/components/current-accounts/communication-log';
+import DocumentsManager from '@/components/current-accounts/documents-manager';
+import ContactsManager from '@/components/current-accounts/contacts-manager';
+import ActivityHistory from '@/components/current-accounts/activity-history';
+import { useToast } from '@/hooks/use-toast';
 
-export default function CariHesapDetayPage({ params }: { params: { id: string } }) {
+export default function CariHesapDetayPage({ params }: { params: Promise<{ id: string }> }) {
+  // Unwrap the params Promise using React.use()
+  const resolvedParams = React.use(params);
+  const accountId = resolvedParams.id;
+  
   const [account, setAccount] = useState<CurrentAccount | null>(null);
   const [movements, setMovements] = useState<CurrentAccountMovement[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const { logs, addLog, updateLog, deleteLog } = useCommunicationLogs(params.id);
+  const [error, setError] = useState<string | null>(null);
+  
+  // State to track tab counts from child components
+  const [contactsCount, setContactsCount] = useState(0);
+  const [documentsCount, setDocumentsCount] = useState(0);
+  const [communicationsCount, setCommunicationsCount] = useState(0);
+  const [relationshipsCount, setRelationshipsCount] = useState(0);
+  const [activitiesCount, setActivitiesCount] = useState(0);
+  const { toast } = useToast();
 
   // Initialize data on component mount
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Simulate API call
-        await new Promise(resolve => setTimeout(resolve, 500));
+        setIsLoading(true);
+        setError(null);
         
-        const foundAccount = mockCurrentAccounts.find((acc) => acc.id === params.id);
-        if (!foundAccount) {
-          notFound();
-          return;
+        console.log(`🔄 Fetching account details for ID: ${accountId}`);
+        
+        const response = await fetch(`/api/current-accounts/${accountId}`, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+
+        const data = await response.json();
+        
+        if (!response.ok) {
+          if (response.status === 404) {
+            console.log(`❌ Account not found: ${accountId}`);
+            notFound();
+            return;
+          }
+          throw new Error(data.error || 'Hesap bilgileri alınamadı');
         }
-        
-        const accountMovements = mockCurrentAccountMovements.filter(
-          (movement) => movement.currentAccountId === params.id
-        );
-        
-        setAccount(foundAccount);
-        setMovements(accountMovements);
+
+        if (data.success && data.data) {
+          console.log(`✅ Successfully fetched account: ${data.data.name}`);
+          setAccount(data.data);
+          setMovements(data.data.recentMovements || []);
+        } else {
+          throw new Error(data.error || 'Geçersiz API yanıtı');
+        }
       } catch (error) {
-        console.error('Error fetching account data:', error);
+        console.error('❌ Error fetching account data:', error);
+        const errorMessage = error instanceof Error ? error.message : 'Bilinmeyen hata';
+        setError(errorMessage);
+        
+        toast({
+          title: "Hesap Bilgileri Yüklenemedi",
+          description: errorMessage,
+          variant: "destructive",
+        });
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchData();
-  }, [params.id]);
+  }, [accountId, toast]);
 
   const handleAccountUpdate = (updatedAccount: CurrentAccount) => {
     setAccount(updatedAccount);
@@ -64,7 +102,7 @@ export default function CariHesapDetayPage({ params }: { params: { id: string } 
     const fullMovement = {
       ...newMovement,
       id: newMovement.id || `mov_${Date.now()}`,
-      currentAccountId: params.id,
+      currentAccountId: accountId,
       createdAt: new Date(),
       updatedAt: new Date(),
       createdBy: 'current_user',
@@ -106,6 +144,23 @@ export default function CariHesapDetayPage({ params }: { params: { id: string } 
     );
   }
 
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4">
+        <div className="text-red-600 text-lg font-semibold">Hata Oluştu</div>
+        <div className="text-muted-foreground text-center max-w-md">
+          {error}
+        </div>
+        <button
+          onClick={() => window.location.reload()}
+          className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+        >
+          Sayfayı Yenile
+        </button>
+      </div>
+    );
+  }
+
   if (!account) {
     notFound();
   }
@@ -125,11 +180,11 @@ export default function CariHesapDetayPage({ params }: { params: { id: string } 
           <TabsTrigger value="movements">
             Hareketler ({movements.length})
           </TabsTrigger>
-          <TabsTrigger value="relationships">İlişkiler</TabsTrigger>
-          <TabsTrigger value="communication">İletişim ({logs.length})</TabsTrigger>
-          <TabsTrigger value="documents">Belgeler</TabsTrigger>
-          <TabsTrigger value="contacts">İlgili Kişiler</TabsTrigger>
-          <TabsTrigger value="history">Aktivite Geçmişi</TabsTrigger>
+          <TabsTrigger value="relationships">İlişkiler ({relationshipsCount})</TabsTrigger>
+          <TabsTrigger value="communication">İletişim ({communicationsCount})</TabsTrigger>
+          <TabsTrigger value="documents">Belgeler ({documentsCount})</TabsTrigger>
+          <TabsTrigger value="contacts">İlgili Kişiler ({contactsCount})</TabsTrigger>
+          <TabsTrigger value="history">Aktivite Geçmişi ({activitiesCount})</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
           <AccountDetailsTab account={account} />
@@ -138,55 +193,35 @@ export default function CariHesapDetayPage({ params }: { params: { id: string } 
           <AccountMovementsTab accountId={account.id} />
         </TabsContent>
         <TabsContent value="relationships">
-          <RelationshipGraph accounts={mockCurrentAccounts} relationships={[]} focusAccountId={account.id} />
+          <RelationshipGraph
+            accounts={[]}
+            focusAccountId={account.id}
+            onCountChange={setRelationshipsCount}
+          />
         </TabsContent>
         <TabsContent value="communication">
           <CommunicationLog
             account={account}
-            logs={logs}
-            onAddLog={addLog}
-            onUpdateLog={updateLog}
-            onDeleteLog={deleteLog}
+            onCountChange={setCommunicationsCount}
           />
         </TabsContent>
         <TabsContent value="contacts">
-          <Card>
-            <CardHeader>
-              <CardTitle>İlgili Kişiler</CardTitle>
-              <CardDescription>
-                Bu hesaba bağlı kontak kişilerin listesi.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-muted-foreground">İlgili kişiler özelliği yakında eklenecektir.</p>
-            </CardContent>
-          </Card>
+          <ContactsManager
+            account={account}
+            onCountChange={setContactsCount}
+          />
         </TabsContent>
         <TabsContent value="documents">
-          <Card>
-            <CardHeader>
-              <CardTitle>Belgeler</CardTitle>
-              <CardDescription>
-                Hesaba yüklenmiş belgeler ve yeni belge yükleme alanı.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-muted-foreground">Belge yönetimi özelliği yakında eklenecektir.</p>
-            </CardContent>
-          </Card>
+          <DocumentsManager
+            account={account}
+            onCountChange={setDocumentsCount}
+          />
         </TabsContent>
         <TabsContent value="history">
-          <Card>
-            <CardHeader>
-              <CardTitle>Aktivite Geçmişi</CardTitle>
-              <CardDescription>
-                Bu hesap üzerinde yapılan tüm işlemlerin kaydı.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-muted-foreground">Aktivite geçmişi özelliği yakında eklenecektir.</p>
-            </CardContent>
-          </Card>
+          <ActivityHistory
+            account={account}
+            onCountChange={setActivitiesCount}
+          />
         </TabsContent>
       </Tabs>
     </div>
