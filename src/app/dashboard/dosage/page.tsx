@@ -120,8 +120,8 @@ export default function DosagePage() {
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [editingItem, setEditingItem] = useState<string | null>(null);
   const [formData, setFormData] = useState({
-    automationId: '',
-    productId: '',
+    automationId: undefined as string | undefined,
+    productId: undefined as string | undefined,
     ratio: '',
     unit: '',
   });
@@ -132,7 +132,7 @@ export default function DosagePage() {
 
   const handleAddNew = () => {
     setIsAddingNew(true);
-    setFormData({ automationId: '', productId: '', ratio: '', unit: '' });
+    setFormData({ automationId: undefined, productId: undefined, ratio: '', unit: '' });
   };
 
   const handleEdit = (item: DosageItem) => {
@@ -201,7 +201,7 @@ export default function DosagePage() {
   const handleCancel = () => {
     setIsAddingNew(false);
     setEditingItem(null);
-    setFormData({ automationId: '', productId: '', ratio: '', unit: '' });
+    setFormData({ automationId: undefined, productId: undefined, ratio: '', unit: '' });
   };
 
   const handleDelete = (itemId: string) => {
@@ -294,8 +294,8 @@ export default function DosagePage() {
                 <Label htmlFor="product">Ürün *</Label>
                 <Select value={formData.productId} onValueChange={(value) => {
                   const product = mockProducts.find(p => p.id === value);
-                  setFormData(prev => ({ 
-                    ...prev, 
+                  setFormData(prev => ({
+                    ...prev,
                     productId: value,
                     unit: product?.unit || ''
                   }));
