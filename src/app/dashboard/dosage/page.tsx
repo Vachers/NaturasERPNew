@@ -116,7 +116,7 @@ export default function DosagePage() {
   const { toast } = useToast();
   // Force rebuild - deployment fix
   const [dosageItems, setDosageItems] = useState<DosageItem[]>(mockDosageItems);
-  const [selectedAutomation, setSelectedAutomation] = useState<string>('');
+  const [selectedAutomation, setSelectedAutomation] = useState<string>('all');
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [editingItem, setEditingItem] = useState<string | null>(null);
   const [formData, setFormData] = useState({
@@ -126,9 +126,9 @@ export default function DosagePage() {
     unit: '',
   });
 
-  const filteredItems = selectedAutomation
-    ? dosageItems.filter(item => item.automationId === selectedAutomation)
-    : dosageItems;
+  const filteredItems = selectedAutomation === 'all'
+    ? dosageItems
+    : dosageItems.filter(item => item.automationId === selectedAutomation);
 
   const handleAddNew = () => {
     setIsAddingNew(true);
@@ -251,7 +251,7 @@ export default function DosagePage() {
                   <SelectValue placeholder="Tüm otomasyonlar" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Tüm Otomasyonlar</SelectItem>
+                  <SelectItem value="all">Tüm Otomasyonlar</SelectItem>
                   {mockAutomations.map((automation) => (
                     <SelectItem key={automation.id} value={automation.id}>
                       {automation.name} ({automation.code})
@@ -365,7 +365,7 @@ export default function DosagePage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {selectedAutomation && (
+          {selectedAutomation && selectedAutomation !== 'all' && (
             <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
               <div className="flex justify-between items-center">
                 <span className="font-medium text-blue-900">
@@ -445,7 +445,7 @@ export default function DosagePage() {
               {filteredItems.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                    {selectedAutomation 
+                    {selectedAutomation && selectedAutomation !== 'all'
                       ? 'Bu otomasyon için henüz dozaj maddesi bulunmuyor.'
                       : 'Henüz dozaj maddesi bulunmuyor. Yeni dozaj eklemek için "Yeni Dozaj" butonunu kullanın.'
                     }
