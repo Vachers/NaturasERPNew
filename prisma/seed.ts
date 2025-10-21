@@ -1,537 +1,824 @@
-import { PrismaClient } from '@prisma/client'
+import { PrismaClient, CariType, MovementType, UserRole, ShipmentType, ShipmentStatus } from '@prisma/client'
 
 const prisma = new PrismaClient()
 
 async function main() {
   console.log('🌱 Starting database seeding...')
-  
+
   // Clear existing data
-  console.log('🧹 Clearing existing data...')
-  await prisma.account_activities.deleteMany({})
-  await prisma.account_relationships.deleteMany({})
-  await prisma.account_communications.deleteMany({})
-  await prisma.account_documents.deleteMany({})
-  await prisma.account_contacts.deleteMany({})
-  await prisma.cari_movements.deleteMany({})
-  await prisma.cariler.deleteMany({})
+  console.log('🗑️  Clearing existing data...')
+  await prisma.cari_movements.deleteMany()
+  await prisma.account_contacts.deleteMany()
+  await prisma.account_documents.deleteMany()
+  await prisma.account_communications.deleteMany()
+  await prisma.account_relationships.deleteMany()
+  await prisma.account_activities.deleteMany()
+  await prisma.stockMovement.deleteMany()
+  await prisma.shipmentItem.deleteMany()
+  await prisma.shipmentTracking.deleteMany()
+  await prisma.shipmentApproval.deleteMany()
+  await prisma.shipmentCost.deleteMany()
+  await prisma.stockReservation.deleteMany()
+  await prisma.shipment.deleteMany()
+  await prisma.stock.deleteMany()
+  await prisma.productionMaterial.deleteMany()
+  await prisma.production.deleteMany()
+  await prisma.dosageItem.deleteMany()
+  await prisma.labResult.deleteMany()
+  await prisma.document.deleteMany()
+  await prisma.attendance.deleteMany()
+  await prisma.salary.deleteMany()
+  await prisma.taskComment.deleteMany()
+  await prisma.task.deleteMany()
+  await prisma.argeProject.deleteMany()
+  await prisma.employee.deleteMany()
+  await prisma.automation.deleteMany()
+  await prisma.product.deleteMany()
+  await prisma.warehouse.deleteMany()
+  await prisma.logisticDriver.deleteMany()
+  await prisma.logisticVehicle.deleteMany()
+  await prisma.logisticCompany.deleteMany()
+  await prisma.vehicle.deleteMany()
+  await prisma.cariler.deleteMany()
+  await prisma.user.deleteMany()
   
-  // Create accounts using only existing schema fields
-  console.log('👥 Creating current accounts...')
-  
-  const accounts = await Promise.all([
-    prisma.cariler.create({
+  console.log('✅ Existing data cleared')
+
+  // Create Users
+  console.log('👤 Creating users...')
+  const users = await Promise.all([
+    prisma.user.create({
       data: {
-        id: 'cari_1729477400001',
-        code: 'MSTR001',
-        name: 'ABC Tekstil Ltd. Şti.',
-        type: 'MUSTERI',
-        taxNumber: '1234567890',
-        taxOffice: 'Kadıköy',
-        billingFullAddress: 'Atatürk Cad. No:123 Kadıköy/İstanbul',
-        phone: '+90 216 555 0101',
-        email: 'info@abctekstil.com.tr',
-        website: 'www.abctekstil.com.tr',
-        contactPerson: 'Ahmet Yılmaz',
-        creditLimit: 50000,
-        currentBalance: 15750,
-        isActive: true,
-        notes: 'Düzenli müşteri - Ödeme performansı iyi',
-        updatedAt: new Date(),
+        email: 'admin@pareto.com',
+        name: 'Sistem Yöneticisi',
+        password: 'hashed_password_admin',
+        role: UserRole.ADMIN,
+        isActive: true
       }
     }),
-    
-    prisma.cariler.create({
+    prisma.user.create({
       data: {
-        id: 'cari_1729477400002',
-        code: 'TDRC001',
-        name: 'XYZ Kimya San. ve Tic. A.Ş.',
-        type: 'TEDARIKCI',
-        taxNumber: '9876543210',
-        taxOffice: 'Beyoğlu',
-        billingFullAddress: 'Sanayi Sitesi 5. Blok No:42 Beyoğlu/İstanbul',
-        phone: '+90 212 555 0202',
-        email: 'satis@xyzkimya.com.tr',
-        website: 'www.xyzkimya.com.tr',
-        contactPerson: 'Fatma Özkan',
-        creditLimit: 75000,
-        currentBalance: -25000,
-        isActive: true,
-        notes: 'Ana tedarikçi - Kaliteli ürünler',
-        updatedAt: new Date(),
+        email: 'ahmet.yilmaz@pareto.com',
+        name: 'Ahmet Yılmaz',
+        password: 'hashed_password_user',
+        role: UserRole.MANAGER,
+        isActive: true
       }
     }),
-    
-    prisma.cariler.create({
+    prisma.user.create({
       data: {
-        id: 'cari_1729477400003',
-        code: 'MSTR002',
-        name: 'DEF İnşaat Ltd. Şti.',
-        type: 'MUSTERI',
-        taxNumber: '5555666677',
-        taxOffice: 'Ümraniye',
-        billingFullAddress: 'OSB 3. Cadde No:78 Ümraniye/İstanbul',
-        phone: '+90 216 555 0303',
-        email: 'muhasebe@definsaat.com.tr',
-        contactPerson: 'Mehmet Kaya',
-        creditLimit: 100000,
-        currentBalance: 32500,
-        isActive: true,
-        notes: 'Büyük proje müşterisi',
-        updatedAt: new Date(),
+        email: 'mehmet.demir@pareto.com',
+        name: 'Mehmet Demir',
+        password: 'hashed_password_user',
+        role: UserRole.USER,
+        isActive: true
       }
     }),
-    
-    prisma.cariler.create({
+    prisma.user.create({
       data: {
-        id: 'cari_1729477400004',
-        code: 'TDRC002',
-        name: 'GHI Makina Sanayi A.Ş.',
-        type: 'TEDARIKCI',
-        taxNumber: '3333444455',
-        taxOffice: 'Pendik',
-        billingFullAddress: 'Makina Sitesi B Blok No:15 Pendik/İstanbul',
-        phone: '+90 216 555 0404',
-        email: 'info@ghimakina.com.tr',
-        contactPerson: 'Ayşe Demir',
-        creditLimit: 40000,
-        currentBalance: -8750,
-        isActive: true,
-        notes: 'Makina ve ekipman tedarikçisi',
-        updatedAt: new Date(),
-      }
-    }),
-    
-    prisma.cariler.create({
-      data: {
-        id: 'cari_1729477400005',
-        code: 'PERS001',
-        name: 'Zeynep Arslan',
-        type: 'PERSONEL',
-        taxNumber: '12345678901',
-        taxOffice: 'Maltepe',
-        billingFullAddress: 'Çamlık Mah. No:45 Maltepe/İstanbul',
-        phone: '+90 535 555 0505',
-        email: 'zeynep.arslan@firma.com.tr',
-        contactPerson: 'Zeynep Arslan',
-        creditLimit: 5000,
-        currentBalance: 2500,
-        isActive: true,
-        notes: 'Muhasebe departmanı personeli',
-        updatedAt: new Date(),
-      }
-    }),
-    
-    prisma.cariler.create({
-      data: {
-        id: 'cari_1729477400006',
-        code: 'MSTR003',
-        name: 'JKL Gıda Pazarlama Ltd.',
-        type: 'MUSTERI',
-        taxNumber: '7777888899',
-        taxOffice: 'Şişli',
-        billingFullAddress: 'Merkez Mah. Ticaret Sok. No:12 Şişli/İstanbul',
-        phone: '+90 212 555 0606',
-        email: 'siparis@jklgida.com.tr',
-        contactPerson: 'Osman Çelik',
-        creditLimit: 30000,
-        currentBalance: 12250,
-        isActive: true,
-        notes: 'Gıda sektörü müşterisi',
-        updatedAt: new Date(),
+        email: 'fatma.ozkan@pareto.com',
+        name: 'Fatma Özkan',
+        password: 'hashed_password_user',
+        role: UserRole.USER,
+        isActive: true
       }
     })
   ])
-  
-  console.log(`✅ Created ${accounts.length} accounts`)
-  
-  // Create movements using only existing schema fields
-  console.log('💰 Creating account movements...')
-  
+  console.log(`✅ Created ${users.length} users`)
+
+  // Create Warehouses
+  console.log('🏪 Creating warehouses...')
+  const warehouses = await Promise.all([
+    prisma.warehouse.create({
+      data: {
+        name: 'Ana Depo',
+        code: 'ANA-001',
+        address: 'Beylikdüzü OSB, 34520 İstanbul',
+        capacity: 10000,
+        isActive: true
+      }
+    }),
+    prisma.warehouse.create({
+      data: {
+        name: 'Hammadde Deposu',
+        code: 'HAM-001',
+        address: 'Tuzla OSB, 34940 İstanbul',
+        capacity: 5000,
+        isActive: true
+      }
+    }),
+    prisma.warehouse.create({
+      data: {
+        name: 'Mamul Deposu',
+        code: 'MAM-001',
+        address: 'Sincan OSB, 06935 Ankara',
+        capacity: 8000,
+        isActive: true
+      }
+    })
+  ])
+  console.log(`✅ Created ${warehouses.length} warehouses`)
+
+  // Create Products
+  console.log('📦 Creating products...')
+  const products = await Promise.all([
+    prisma.product.create({
+      data: {
+        code: 'PKA-001',
+        name: 'Premium Karışım A',
+        category: 'Mamul',
+        unit: 'kg',
+        price: 50.0,
+        cost: 35.0,
+        description: 'Yüksek kaliteli premium karışım',
+        isActive: true
+      }
+    }),
+    prisma.product.create({
+      data: {
+        code: 'HM-001',
+        name: 'Temel Hammadde A',
+        category: 'Hammadde',
+        unit: 'kg',
+        price: 20.0,
+        cost: 18.0,
+        description: 'Ana üretim hammaddesi',
+        isActive: true
+      }
+    }),
+    prisma.product.create({
+      data: {
+        code: 'KT-001',
+        name: 'Özel Katkı C',
+        category: 'Katkı',
+        unit: 'kg',
+        price: 150.0,
+        cost: 120.0,
+        description: 'Özellik artırıcı katkı maddesi',
+        isActive: true
+      }
+    }),
+    prisma.product.create({
+      data: {
+        code: 'SKB-002',
+        name: 'Standart Karışım B',
+        category: 'Mamul',
+        unit: 'kg',
+        price: 35.0,
+        cost: 25.0,
+        description: 'Standart kalite karışım',
+        isActive: true
+      }
+    }),
+    prisma.product.create({
+      data: {
+        code: 'HM-002',
+        name: 'Temel Hammadde B',
+        category: 'Hammadde',
+        unit: 'kg',
+        price: 22.0,
+        cost: 20.0,
+        description: 'İkincil üretim hammaddesi',
+        isActive: true
+      }
+    })
+  ])
+  console.log(`✅ Created ${products.length} products`)
+
+  // Create Stock Records
+  console.log('📊 Creating stock records...')
+  const stocks = await Promise.all([
+    prisma.stock.create({
+      data: {
+        productId: products[0].id, // Premium Karışım A
+        warehouseId: warehouses[0].id, // Ana Depo
+        quantity: 2500,
+        minLevel: 500,
+        maxLevel: 5000,
+        unit: 'kg'
+      }
+    }),
+    prisma.stock.create({
+      data: {
+        productId: products[1].id, // Temel Hammadde A
+        warehouseId: warehouses[1].id, // Hammadde Deposu
+        quantity: 15000,
+        minLevel: 2000,
+        maxLevel: 20000,
+        unit: 'kg'
+      }
+    }),
+    prisma.stock.create({
+      data: {
+        productId: products[2].id, // Özel Katkı C
+        warehouseId: warehouses[0].id, // Ana Depo
+        quantity: 300,
+        minLevel: 100,
+        maxLevel: 1000,
+        unit: 'kg'
+      }
+    }),
+    prisma.stock.create({
+      data: {
+        productId: products[3].id, // Standart Karışım B
+        warehouseId: warehouses[0].id, // Ana Depo
+        quantity: 1200,
+        minLevel: 300,
+        maxLevel: 3000,
+        unit: 'kg'
+      }
+    }),
+    prisma.stock.create({
+      data: {
+        productId: products[4].id, // Temel Hammadde B
+        warehouseId: warehouses[1].id, // Hammadde Deposu
+        quantity: 8000,
+        minLevel: 1500,
+        maxLevel: 12000,
+        unit: 'kg'
+      }
+    })
+  ])
+  console.log(`✅ Created ${stocks.length} stock records`)
+
+  // Create Current Accounts (Cariler)
+  console.log('💼 Creating current accounts...')
+  const currentAccounts = await Promise.all([
+    prisma.cariler.create({
+      data: {
+        code: 'MUS-001',
+        name: 'ABC Kimya Sanayi Ltd. Şti.',
+        type: CariType.MUSTERI,
+        phone: '+90 212 555 0101',
+        email: 'info@abckimya.com',
+        billingCity: 'İstanbul',
+        billingCountry: 'Türkiye',
+        taxNumber: '1234567890',
+        taxOffice: 'Beylikdüzü VD',
+        creditLimit: 100000,
+        paymentTermDays: 30,
+        currentBalance: 25000,
+        isActive: true
+      }
+    }),
+    prisma.cariler.create({
+      data: {
+        code: 'TED-001',
+        name: 'XYZ Hammadde Tedarik A.Ş.',
+        type: CariType.TEDARIKCI,
+        phone: '+90 216 555 0201',
+        email: 'satis@xyzhammadde.com',
+        billingCity: 'İstanbul',
+        billingCountry: 'Türkiye',
+        taxNumber: '9876543210',
+        taxOffice: 'Tuzla VD',
+        creditLimit: 150000,
+        paymentTermDays: 45,
+        currentBalance: -45000,
+        isActive: true
+      }
+    }),
+    prisma.cariler.create({
+      data: {
+        code: 'MUS-002',
+        name: 'DEF Endüstriyel Ürünler Ltd.',
+        type: CariType.MUSTERI,
+        phone: '+90 312 555 0301',
+        email: 'siparis@defendustriyel.com',
+        billingCity: 'Ankara',
+        billingCountry: 'Türkiye',
+        taxNumber: '5555666677',
+        taxOffice: 'Sincan VD',
+        creditLimit: 75000,
+        paymentTermDays: 30,
+        currentBalance: 15000,
+        isActive: true
+      }
+    }),
+    prisma.cariler.create({
+      data: {
+        code: 'TED-002',
+        name: 'GHI Specialty Chemicals Inc.',
+        type: CariType.TEDARIKCI,
+        phone: '+90 232 555 0401',
+        email: 'turkey@ghispecialty.com',
+        billingCity: 'İzmir',
+        billingCountry: 'Türkiye',
+        taxNumber: '1111222233',
+        taxOffice: 'Bornova VD',
+        creditLimit: 200000,
+        paymentTermDays: 60,
+        currentBalance: -25000,
+        isActive: true
+      }
+    }),
+    prisma.cariler.create({
+      data: {
+        code: 'MUS-003',
+        name: 'JKL İnşaat Malzemeleri A.Ş.',
+        type: CariType.MUSTERI,
+        phone: '+90 264 555 0501',
+        email: 'info@jklinsaat.com',
+        billingCity: 'Kocaeli',
+        billingCountry: 'Türkiye',
+        taxNumber: '7777888899',
+        taxOffice: 'Gebze VD',
+        creditLimit: 120000,
+        paymentTermDays: 30,
+        currentBalance: 35000,
+        isActive: true
+      }
+    })
+  ])
+  console.log(`✅ Created ${currentAccounts.length} current accounts`)
+
+  // Create Current Account Movements
+  console.log('💰 Creating current account movements...')
   const movements = await Promise.all([
     prisma.cari_movements.create({
       data: {
-        id: 'mov_1729477400001',
-        type: 'BORC',
-        cariId: accounts[0].id, // ABC Tekstil
-        description: 'Fatura No: FAT2024001 - Tekstil ürünleri satışı',
-        amount: 18500,
-        date: new Date('2024-10-01'),
-        reference: 'FAT2024001',
-      }
-    }),
-    
-    prisma.cari_movements.create({
-      data: {
-        id: 'mov_1729477400002',
-        type: 'ALACAK',
-        cariId: accounts[0].id, // ABC Tekstil
-        description: 'Tahsilat - Banka havalesi',
-        amount: 2750,
-        date: new Date('2024-10-05'),
-        reference: 'TAH001',
-      }
-    }),
-    
-    prisma.cari_movements.create({
-      data: {
-        id: 'mov_1729477400003',
-        type: 'ALACAK',
-        cariId: accounts[1].id, // XYZ Kimya
-        description: 'Fatura No: FAT2024002 - Kimyasal madde alımı',
+        cariId: currentAccounts[0].id, // ABC Kimya
+        type: MovementType.BORC,
         amount: 25000,
-        date: new Date('2024-10-15'),
-        reference: 'FAT2024002',
+        description: 'Premium Karışım A satışı - Fatura No: FT-2024-001',
+        documentType: 'FATURA',
+        documentNumber: 'FT-2024-001',
+        documentDate: new Date('2024-01-15'),
+        paymentMethod: 'BANK_TRANSFER',
+        isPaid: false,
+        remainingAmount: 25000,
+        createdBy: users[1].id
       }
     }),
-    
     prisma.cari_movements.create({
       data: {
-        id: 'mov_1729477400004',
-        type: 'BORC',
-        cariId: accounts[2].id, // DEF İnşaat
-        description: 'Fatura No: FAT2024003 - İnşaat malzemeleri',
-        amount: 32500,
-        date: new Date('2024-10-05'),
-        reference: 'FAT2024003',
+        cariId: currentAccounts[1].id, // XYZ Hammadde
+        type: MovementType.ALACAK,
+        amount: 45000,
+        description: 'Hammadde A alımı - Fatura No: AF-2024-001',
+        documentType: 'FATURA',
+        documentNumber: 'AF-2024-001',
+        documentDate: new Date('2024-01-10'),
+        paymentMethod: 'BANK_TRANSFER',
+        isPaid: false,
+        remainingAmount: 45000,
+        createdBy: users[1].id
       }
     }),
-    
     prisma.cari_movements.create({
       data: {
-        id: 'mov_1729477400005',
-        type: 'ALACAK',
-        cariId: accounts[3].id, // GHI Makina
-        description: 'Ödeme emri - Makina alımı',
-        amount: 8750,
-        date: new Date('2024-10-20'),
-        reference: 'OD001',
+        cariId: currentAccounts[2].id, // DEF Endüstriyel
+        type: MovementType.BORC,
+        amount: 15000,
+        description: 'Standart Karışım B satışı - Fatura No: FT-2024-002',
+        documentType: 'FATURA',
+        documentNumber: 'FT-2024-002',
+        documentDate: new Date('2024-01-18'),
+        paymentMethod: 'CREDIT_CARD',
+        isPaid: false,
+        remainingAmount: 15000,
+        createdBy: users[2].id
       }
     }),
-    
     prisma.cari_movements.create({
       data: {
-        id: 'mov_1729477400006',
-        type: 'BORC',
-        cariId: accounts[4].id, // Zeynep Arslan
-        description: 'Personel avansı',
-        amount: 2500,
-        date: new Date('2024-10-08'),
-        reference: 'AVS001',
+        cariId: currentAccounts[3].id, // GHI Specialty
+        type: MovementType.ALACAK,
+        amount: 25000,
+        description: 'Özel Katkı C alımı - Fatura No: AF-2024-002',
+        documentType: 'FATURA',
+        documentNumber: 'AF-2024-002',
+        documentDate: new Date('2024-01-12'),
+        paymentMethod: 'BANK_TRANSFER',
+        isPaid: false,
+        remainingAmount: 25000,
+        createdBy: users[2].id
+      }
+    }),
+    prisma.cari_movements.create({
+      data: {
+        cariId: currentAccounts[4].id, // JKL İnşaat
+        type: MovementType.BORC,
+        amount: 35000,
+        description: 'Karma ürün satışı - Fatura No: FT-2024-003',
+        documentType: 'FATURA',
+        documentNumber: 'FT-2024-003',
+        documentDate: new Date('2024-01-20'),
+        paymentMethod: 'CHECK',
+        isPaid: false,
+        remainingAmount: 35000,
+        createdBy: users[1].id
       }
     })
   ])
-  
-  console.log(`✅ Created ${movements.length} movements`)
+  console.log(`✅ Created ${movements.length} current account movements`)
 
-  // Create account contacts
-  console.log('👥 Creating account contacts...')
-  
-  const contacts = await Promise.all([
-    // ABC Tekstil contacts
-    prisma.account_contacts.create({
+  // Create Logistics Companies
+  console.log('🚛 Creating logistics companies...')
+  const logisticCompanies = await Promise.all([
+    prisma.logisticCompany.create({
       data: {
-        accountId: accounts[0].id,
-        firstName: 'Ahmet',
+        code: 'LOG-001',
+        name: 'Hızlı Lojistik A.Ş.',
+        contactPerson: 'Mehmet Kaya',
+        phone: '+90 212 555 7001',
+        email: 'info@hizlilojistik.com',
+        address: 'Hadımköy OSB, İstanbul',
+        taxNumber: '2222333344',
+        contractStart: new Date('2024-01-01'),
+        contractEnd: new Date('2024-12-31'),
+        isActive: true,
+        rating: 4.5
+      }
+    }),
+    prisma.logisticCompany.create({
+      data: {
+        code: 'LOG-002',
+        name: 'Güvenli Taşımacılık Ltd.',
+        contactPerson: 'Ahmet Özkan',
+        phone: '+90 216 555 8001',
+        email: 'operasyon@guvenlitasimacilik.com',
+        address: 'Pendik, İstanbul',
+        taxNumber: '4444555566',
+        contractStart: new Date('2024-01-01'),
+        contractEnd: new Date('2024-12-31'),
+        isActive: true,
+        rating: 4.2
+      }
+    })
+  ])
+  console.log(`✅ Created ${logisticCompanies.length} logistics companies`)
+
+  // Create Logistics Drivers
+  console.log('👨‍✈️ Creating logistics drivers...')
+  const logisticDrivers = await Promise.all([
+    prisma.logisticDriver.create({
+      data: {
+        companyId: logisticCompanies[0].id,
+        licenseNumber: 'D123456789',
+        firstName: 'Ali',
         lastName: 'Yılmaz',
-        title: 'Genel Müdür',
-        department: 'Yönetim',
-        role: 'ANA_KISI',
-        email: 'ahmet@abctekstil.com.tr',
-        phone: '+90 216 555 0101',
-        mobile: '+90 532 123 4567',
-        isPrimary: true,
+        phone: '+90 532 555 0001',
+        email: 'ali.yilmaz@hizlilojistik.com',
         isActive: true,
-        createdBy: 'system',
-        createdByName: 'Sistem',
+        rating: 4.8
       }
     }),
-    prisma.account_contacts.create({
+    prisma.logisticDriver.create({
       data: {
-        accountId: accounts[0].id,
-        firstName: 'Elif',
+        companyId: logisticCompanies[0].id,
+        licenseNumber: 'D987654321',
+        firstName: 'Mustafa',
+        lastName: 'Demir',
+        phone: '+90 533 555 0002',
+        email: 'mustafa.demir@hizlilojistik.com',
+        isActive: true,
+        rating: 4.6
+      }
+    }),
+    prisma.logisticDriver.create({
+      data: {
+        companyId: logisticCompanies[1].id,
+        licenseNumber: 'D555666777',
+        firstName: 'Hasan',
         lastName: 'Kaya',
-        title: 'Muhasebe Müdürü',
-        department: 'Muhasebe',
-        role: 'MUHASEBE',
-        email: 'elif@abctekstil.com.tr',
-        phone: '+90 216 555 0102',
-        mobile: '+90 532 123 4568',
+        phone: '+90 534 555 0003',
+        email: 'hasan.kaya@guvenlitasimacilik.com',
         isActive: true,
-        createdBy: 'system',
-        createdByName: 'Sistem',
+        rating: 4.4
       }
-    }),
-    
-    // XYZ Kimya contacts
-    prisma.account_contacts.create({
-      data: {
-        accountId: accounts[1].id,
-        firstName: 'Fatma',
-        lastName: 'Özkan',
-        title: 'Satış Müdürü',
-        department: 'Satış',
-        role: 'SATIS',
-        email: 'fatma@xyzkimya.com.tr',
-        phone: '+90 212 555 0202',
-        mobile: '+90 532 234 5678',
-        isPrimary: true,
-        isActive: true,
-        createdBy: 'system',
-        createdByName: 'Sistem',
-      }
-    }),
-    
-    // DEF İnşaat contacts
-    prisma.account_contacts.create({
-      data: {
-        accountId: accounts[2].id,
-        firstName: 'Mehmet',
-        lastName: 'Kaya',
-        title: 'Proje Müdürü',
-        department: 'Proje',
-        role: 'YONETIM',
-        email: 'mehmet@definsaat.com.tr',
-        phone: '+90 216 555 0303',
-        mobile: '+90 532 345 6789',
-        isPrimary: true,
-        isActive: true,
-        createdBy: 'system',
-        createdByName: 'Sistem',
-      }
-    }),
+    })
   ])
+  console.log(`✅ Created ${logisticDrivers.length} logistics drivers`)
 
-  console.log(`✅ Created ${contacts.length} contacts`)
-
-  // Create account documents
-  console.log('📁 Creating account documents...')
-  
-  const documents = await Promise.all([
-    prisma.account_documents.create({
+  // Create Logistics Vehicles
+  console.log('🚚 Creating logistics vehicles...')
+  const logisticVehicles = await Promise.all([
+    prisma.logisticVehicle.create({
       data: {
-        accountId: accounts[0].id,
-        fileName: 'abc_tekstil_vergi_levhasi.pdf',
-        originalFileName: 'ABC Tekstil Vergi Levhası.pdf',
-        fileSize: 256000,
-        fileType: 'application/pdf',
-        filePath: '/documents/abc_tekstil_vergi_levhasi.pdf',
-        category: 'VERGI_BELGESI',
-        description: 'ABC Tekstil vergi levhası kopyası',
-        isPublic: false,
-        uploadedBy: 'admin',
-        uploadedByName: 'Sistem Yöneticisi',
+        companyId: logisticCompanies[0].id,
+        plate: '34 ABC 123',
+        brand: 'Mercedes',
+        model: 'Actros',
+        year: 2022,
+        capacity: 24000,
+        vehicleType: 'TRUCK',
+        isActive: true
       }
     }),
-    prisma.account_documents.create({
+    prisma.logisticVehicle.create({
       data: {
-        accountId: accounts[0].id,
-        fileName: 'abc_tekstil_imza_sirkuleri.pdf',
-        originalFileName: 'ABC Tekstil İmza Sirküleri.pdf',
-        fileSize: 512000,
-        fileType: 'application/pdf',
-        filePath: '/documents/abc_tekstil_imza_sirkuleri.pdf',
-        category: 'SOZLESME',
-        description: 'Yetkili imza sirküleri',
-        isPublic: false,
-        uploadedBy: 'admin',
-        uploadedByName: 'Sistem Yöneticisi',
+        companyId: logisticCompanies[0].id,
+        plate: '34 DEF 456',
+        brand: 'Volvo',
+        model: 'FH16',
+        year: 2023,
+        capacity: 28000,
+        vehicleType: 'TRUCK',
+        isActive: true
       }
     }),
-    prisma.account_documents.create({
+    prisma.logisticVehicle.create({
       data: {
-        accountId: accounts[1].id,
-        fileName: 'xyz_kimya_katalog_2024.pdf',
-        originalFileName: 'XYZ Kimya Ürün Kataloğu 2024.pdf',
-        fileSize: 1024000,
-        fileType: 'application/pdf',
-        filePath: '/documents/xyz_kimya_katalog_2024.pdf',
-        category: 'OTHER',
-        description: 'XYZ Kimya ürün kataloğu 2024',
-        isPublic: true,
-        uploadedBy: 'admin',
-        uploadedByName: 'Sistem Yöneticisi',
+        companyId: logisticCompanies[1].id,
+        plate: '06 GHI 789',
+        brand: 'Scania',
+        model: 'R450',
+        year: 2021,
+        capacity: 26000,
+        vehicleType: 'TRUCK',
+        isActive: true
       }
-    }),
+    })
   ])
+  console.log(`✅ Created ${logisticVehicles.length} logistics vehicles`)
 
-  console.log(`✅ Created ${documents.length} documents`)
-
-  // Create account communications
-  console.log('💬 Creating communications...')
-  
-  const communications = await Promise.all([
-    prisma.account_communications.create({
+  // Create Internal Vehicles
+  console.log('🚐 Creating internal vehicles...')
+  const vehicles = await Promise.all([
+    prisma.vehicle.create({
       data: {
-        accountId: accounts[0].id,
-        type: 'TELEFON_GORUSMESI',
-        direction: 'GIDEN',
-        subject: 'Ödeme planı görüşmesi',
-        content: 'Müşteri ile vadesi geçen ödemeler hakkında görüşme yapıldı. 3 taksit halinde ödeme planı kararlaştırıldı.',
-        participantName: 'Ahmet Yılmaz',
-        participantPhone: '+90 532 123 4567',
-        duration: 15,
-        completedAt: new Date(),
-        status: 'TAMAMLANDI',
-        priority: 'YUKSEK',
-        followUpRequired: true,
-        followUpDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        followUpCompleted: false,
-        reminderSet: true,
-        reminderDate: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000),
-        outcome: 'Pozitif - Ödeme planı kabul edildi',
-        nextAction: 'İlk taksit ödemesini takip et',
-        createdBy: 'user-1',
-        createdByName: 'Mehmet Öztürk',
+        plate: '34 PRT 001',
+        brand: 'Ford',
+        model: 'Transit',
+        year: 2023,
+        capacity: 3500,
+        driverName: 'İbrahim Yıldız',
+        driverPhone: '+90 535 555 0001',
+        isActive: true
       }
     }),
-    prisma.account_communications.create({
+    prisma.vehicle.create({
       data: {
-        accountId: accounts[1].id,
-        type: 'EMAIL',
-        direction: 'GELEN',
-        subject: 'Yeni ürün teklifleri',
-        content: 'Tedarikçimizden gelen yeni kimyasal ürün teklifleri.',
-        participantName: 'Fatma Özkan',
-        participantEmail: 'fatma@xyzkimya.com.tr',
-        status: 'TAMAMLANDI',
+        plate: '34 PRT 002',
+        brand: 'Iveco',
+        model: 'Daily',
+        year: 2022,
+        capacity: 5000,
+        driverName: 'Osman Şahin',
+        driverPhone: '+90 536 555 0002',
+        isActive: true
+      }
+    })
+  ])
+  console.log(`✅ Created ${vehicles.length} internal vehicles`)
+
+  // Create Shipments
+  console.log('📦 Creating shipments...')
+  const shipments = await Promise.all([
+    prisma.shipment.create({
+      data: {
+        code: 'SHP-2024-001',
+        type: ShipmentType.GIDEN,
+        cariId: currentAccounts[0].id, // ABC Kimya
+        logisticCompanyId: logisticCompanies[0].id,
+        logisticDriverId: logisticDrivers[0].id,
+        logisticVehicleId: logisticVehicles[0].id,
+        departureDate: new Date('2024-01-22T08:00:00'),
+        arrivalDate: new Date('2024-01-22T14:30:00'),
+        origin: 'Ana Depo - İstanbul',
+        destination: 'ABC Kimya - İstanbul',
+        status: ShipmentStatus.DELIVERED,
+        weight: 1000,
+        volume: 2.5,
+        cost: 2500,
         priority: 'NORMAL',
-        followUpRequired: false,
-        followUpCompleted: false,
-        reminderSet: false,
-        createdBy: 'user-2',
-        createdByName: 'Ayşe Kaya',
+        urgencyLevel: 'STANDARD',
+        requiresApproval: false,
+        isApproved: true,
+        estimatedCost: 2500,
+        actualCost: 2400,
+        stockProcessed: true,
+        notes: 'Zamanında teslim edildi'
       }
     }),
+    prisma.shipment.create({
+      data: {
+        code: 'SHP-2024-002',
+        type: ShipmentType.GELEN,
+        cariId: currentAccounts[1].id, // XYZ Hammadde
+        logisticCompanyId: logisticCompanies[1].id,
+        logisticDriverId: logisticDrivers[2].id,
+        logisticVehicleId: logisticVehicles[2].id,
+        departureDate: new Date('2024-01-23T09:00:00'),
+        origin: 'XYZ Hammadde - İstanbul',
+        destination: 'Hammadde Deposu - İstanbul',
+        status: ShipmentStatus.IN_TRANSIT,
+        weight: 2000,
+        volume: 4.0,
+        priority: 'HIGH',
+        urgencyLevel: 'EXPRESS',
+        requiresApproval: false,
+        isApproved: true,
+        estimatedCost: 3500,
+        stockProcessed: false,
+        notes: 'Yolda, tahmini varış 15:00'
+      }
+    }),
+    prisma.shipment.create({
+      data: {
+        code: 'SHP-2024-003',
+        type: ShipmentType.GIDEN,
+        cariId: currentAccounts[2].id, // DEF Endüstriyel
+        vehicleId: vehicles[0].id, // Internal vehicle
+        departureDate: new Date('2024-01-24T10:00:00'),
+        origin: 'Ana Depo - İstanbul',
+        destination: 'DEF Endüstriyel - Ankara',
+        status: ShipmentStatus.PLANNED,
+        weight: 800,
+        volume: 2.0,
+        priority: 'NORMAL',
+        urgencyLevel: 'STANDARD',
+        requiresApproval: true,
+        isApproved: false,
+        estimatedCost: 1800,
+        stockProcessed: false,
+        notes: 'Onay bekliyor'
+      }
+    })
   ])
+  console.log(`✅ Created ${shipments.length} shipments`)
 
-  console.log(`✅ Created ${communications.length} communications`)
-
-  // Create account relationships
-  console.log('🔗 Creating relationships...')
-  
-  const relationships = await Promise.all([
-    prisma.account_relationships.create({
+  // Create Shipment Items
+  console.log('📋 Creating shipment items...')
+  const shipmentItems = await Promise.all([
+    prisma.shipmentItem.create({
       data: {
-        fromAccountId: accounts[0].id, // ABC Tekstil
-        toAccountId: accounts[1].id,   // XYZ Kimya
-        type: 'SUPPLIER',
-        description: 'Ana kimyasal tedarikçi ilişkisi',
-        strength: 'STRONG',
-        status: 'ACTIVE',
-        establishedDate: new Date('2023-01-01'),
-        lastInteractionDate: new Date(),
-        createdBy: 'system',
-        createdByName: 'Sistem',
+        shipmentId: shipments[0].id, // SHP-2024-001
+        productId: products[0].id, // Premium Karışım A
+        quantity: 1000,
+        unit: 'kg'
       }
     }),
-    prisma.account_relationships.create({
+    prisma.shipmentItem.create({
       data: {
-        fromAccountId: accounts[2].id, // DEF İnşaat
-        toAccountId: accounts[0].id,   // ABC Tekstil
-        type: 'CUSTOMER',
-        description: 'İnşaat tekstil ürünleri müşterisi',
-        strength: 'MEDIUM',
-        status: 'ACTIVE',
-        establishedDate: new Date('2023-06-01'),
-        lastInteractionDate: new Date(),
-        createdBy: 'system',
-        createdByName: 'Sistem',
+        shipmentId: shipments[1].id, // SHP-2024-002
+        productId: products[1].id, // Temel Hammadde A
+        quantity: 2000,
+        unit: 'kg'
       }
     }),
+    prisma.shipmentItem.create({
+      data: {
+        shipmentId: shipments[2].id, // SHP-2024-003
+        productId: products[3].id, // Standart Karışım B
+        quantity: 800,
+        unit: 'kg'
+      }
+    })
   ])
+  console.log(`✅ Created ${shipmentItems.length} shipment items`)
 
-  console.log(`✅ Created ${relationships.length} relationships`)
-
-  // Create account activities
-  console.log('📊 Creating activities...')
-  
-  const activities = await Promise.all([
-    prisma.account_activities.create({
+  // Create Automations
+  console.log('🤖 Creating automations...')
+  const automations = await Promise.all([
+    prisma.automation.create({
       data: {
-        accountId: accounts[0].id,
-        type: 'ODEME_ALINDI',
-        category: 'MALI',
-        title: 'Ödeme Alındı',
-        description: 'Fatura #FAT2024001 için ödeme alındı',
-        amount: 2750,
-        currency: 'TRY',
-        referenceId: 'payment-123',
-        referenceType: 'PAYMENT',
-        documentNumber: 'FAT2024001',
-        status: 'BASARILI',
-        priority: 'ORTA',
-        userId: 'user-1',
-        userName: 'Mehmet Öztürk',
-        userRole: 'Muhasebe Uzmanı',
-        completedAt: new Date(),
-        tags: '["ödeme", "fatura"]',
+        name: 'Premium Karışım A Otomasyonu',
+        code: 'AUTO-PKA-001',
+        description: 'Premium karışım üretim otomasyonu',
+        isActive: true
       }
     }),
-    prisma.account_activities.create({
+    prisma.automation.create({
       data: {
-        accountId: accounts[0].id,
-        type: 'BELGE_YUKLENDI',
-        category: 'BELGE',
-        title: 'Belge Yüklendi',
-        description: 'İmza sirküleri belgesi yüklendi',
-        referenceId: 'doc-456',
-        referenceType: 'DOCUMENT',
-        status: 'BASARILI',
-        priority: 'DUSUK',
-        userId: 'admin',
-        userName: 'Sistem Yöneticisi',
-        userRole: 'Admin',
-        completedAt: new Date(),
-        tags: '["belge", "imza"]',
+        name: 'Standart Karışım B Otomasyonu', 
+        code: 'AUTO-SKB-002',
+        description: 'Standart karışım üretim otomasyonu',
+        isActive: true
       }
-    }),
-    prisma.account_activities.create({
-      data: {
-        accountId: accounts[1].id,
-        type: 'ILETISIM_GONDERILDI',
-        category: 'ILETISIM',
-        title: 'E-posta Gönderildi',
-        description: 'Ürün katalog bilgileri e-posta ile gönderildi',
-        referenceId: 'email-789',
-        referenceType: 'EMAIL',
-        status: 'BASARILI',
-        priority: 'DUSUK',
-        userId: 'system',
-        userName: 'Sistem',
-        userRole: 'Otomatik',
-        completedAt: new Date(),
-        tags: '["e-posta", "katalog"]',
-      }
-    }),
+    })
   ])
+  console.log(`✅ Created ${automations.length} automations`)
 
-  console.log(`✅ Created ${activities.length} activities`)
-  
-  // Generate summary statistics
-  const totalAccounts = await prisma.cariler.count()
-  const totalMovements = await prisma.cari_movements.count()
-  const totalContacts = await prisma.account_contacts.count()
-  const totalDocuments = await prisma.account_documents.count()
-  const totalCommunications = await prisma.account_communications.count()
-  const totalRelationships = await prisma.account_relationships.count()
-  const totalActivities = await prisma.account_activities.count()
-  const activeAccounts = await prisma.cariler.count({ where: { isActive: true } })
-  const customerCount = await prisma.cariler.count({ where: { type: 'MUSTERI' } })
-  const supplierCount = await prisma.cariler.count({ where: { type: 'TEDARIKCI' } })
-  
-  console.log('\n🎉 Database seeding completed successfully!')
-  console.log('📊 Summary Statistics:')
-  console.log(`   • Total Accounts: ${totalAccounts}`)
-  console.log(`   • Active Accounts: ${activeAccounts}`)
-  console.log(`   • Customers: ${customerCount}`)
-  console.log(`   • Suppliers: ${supplierCount}`)
-  console.log(`   • Total Movements: ${totalMovements}`)
-  console.log(`   • Total Contacts: ${totalContacts}`)
-  console.log(`   • Total Documents: ${totalDocuments}`)
-  console.log(`   • Total Communications: ${totalCommunications}`)
-  console.log(`   • Total Relationships: ${totalRelationships}`)
-  console.log(`   • Total Activities: ${totalActivities}`)
-  console.log('\n✨ Ready for testing!')
+  // Create Dosage Items
+  console.log('⚖️ Creating dosage items...')
+  const dosageItems = await Promise.all([
+    prisma.dosageItem.create({
+      data: {
+        automationId: automations[0].id,
+        productId: products[1].id, // Temel Hammadde A
+        ratio: 50.0,
+        unit: 'kg'
+      }
+    }),
+    prisma.dosageItem.create({
+      data: {
+        automationId: automations[0].id,
+        productId: products[4].id, // Temel Hammadde B
+        ratio: 30.0,
+        unit: 'kg'
+      }
+    }),
+    prisma.dosageItem.create({
+      data: {
+        automationId: automations[0].id,
+        productId: products[2].id, // Özel Katkı C
+        ratio: 20.0,
+        unit: 'kg'
+      }
+    })
+  ])
+  console.log(`✅ Created ${dosageItems.length} dosage items`)
+
+  // Create Employees
+  console.log('👥 Creating employees...')
+  const employees = await Promise.all([
+    prisma.employee.create({
+      data: {
+        code: 'EMP-001',
+        name: 'Ahmet Yılmaz',
+        email: 'ahmet.yilmaz@pareto.com',
+        phone: '+90 532 111 0001',
+        position: 'Üretim Müdürü',
+        department: 'Üretim',
+        salary: 15000,
+        hireDate: new Date('2022-03-15'),
+        isActive: true
+      }
+    }),
+    prisma.employee.create({
+      data: {
+        code: 'EMP-002',
+        name: 'Mehmet Demir',
+        email: 'mehmet.demir@pareto.com',
+        phone: '+90 533 111 0002',
+        position: 'Kalite Kontrol Uzmanı',
+        department: 'Kalite',
+        salary: 12000,
+        hireDate: new Date('2023-01-10'),
+        isActive: true
+      }
+    }),
+    prisma.employee.create({
+      data: {
+        code: 'EMP-003',
+        name: 'Fatma Özkan',
+        email: 'fatma.ozkan@pareto.com',
+        phone: '+90 534 111 0003',
+        position: 'Depo Sorumlusu',
+        department: 'Lojistik',
+        salary: 10000,
+        hireDate: new Date('2023-06-20'),
+        isActive: true
+      }
+    })
+  ])
+  console.log(`✅ Created ${employees.length} employees`)
+
+  // Create System Settings
+  console.log('⚙️ Creating system settings...')
+  const systemSettings = await Promise.all([
+    prisma.systemSetting.create({
+      data: {
+        key: 'COMPANY_NAME',
+        value: 'PARETO Global Trading',
+        description: 'Şirket adı',
+        category: 'COMPANY',
+        isSystem: true
+      }
+    }),
+    prisma.systemSetting.create({
+      data: {
+        key: 'DEFAULT_CURRENCY',
+        value: 'TRY',
+        description: 'Varsayılan para birimi',
+        category: 'SYSTEM',
+        isSystem: true
+      }
+    }),
+    prisma.systemSetting.create({
+      data: {
+        key: 'DEFAULT_LANGUAGE',
+        value: 'tr',
+        description: 'Varsayılan dil',
+        category: 'SYSTEM',
+        isSystem: true
+      }
+    })
+  ])
+  console.log(`✅ Created ${systemSettings.length} system settings`)
+
+  console.log('🎉 Database seeding completed successfully!')
+  console.log(`
+📊 Summary:
+- ${users.length} users created
+- ${warehouses.length} warehouses created
+- ${products.length} products created
+- ${stocks.length} stock records created
+- ${currentAccounts.length} current accounts created
+- ${movements.length} account movements created
+- ${logisticCompanies.length} logistics companies created
+- ${logisticDrivers.length} logistics drivers created
+- ${logisticVehicles.length} logistics vehicles created
+- ${vehicles.length} internal vehicles created
+- ${shipments.length} shipments created
+- ${shipmentItems.length} shipment items created
+- ${automations.length} automations created
+- ${dosageItems.length} dosage items created
+- ${employees.length} employees created
+- ${systemSettings.length} system settings created
+  `)
 }
 
 main()

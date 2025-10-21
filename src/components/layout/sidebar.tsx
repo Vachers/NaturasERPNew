@@ -99,95 +99,104 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Sevkiyat",
-    href: "/shipment",
+    href: "/dashboard/shipment",
     icon: Truck,
     badge: 3,
     badgeVariant: "secondary",
     children: [
-      { 
-        title: "Sevkiyat Listesi", 
-        href: "/shipment/lists",
+      {
+        title: "Sevkiyat Listesi",
+        href: "/dashboard/shipment",
         icon: Circle
       },
-      { 
-        title: "Yeni Sevkiyat", 
-        href: "/shipment/new",
+      {
+        title: "Yeni Sevkiyat",
+        href: "/dashboard/shipment/new",
         icon: Plus
       },
-      { 
-        title: "Gelen", 
-        href: "/shipment/incoming",
+      {
+        title: "Sevkiyat Takip",
+        href: "/dashboard/shipment/tracking",
         icon: Circle,
-        badge: "2"
+        badge: "GPS"
       },
-      { 
-        title: "Giden", 
-        href: "/shipment/outgoing",
-        icon: Circle,
-        badge: "1"
+      {
+        separator: true,
+        title: "Lojistik Yönetimi",
+        href: "#",
       },
-      { 
-        title: "Araçlar", 
-        href: "/shipment/vehicles",
-        icon: Circle
+      {
+        title: "Lojistik Şirketler",
+        href: "/dashboard/shipment/logistics/companies",
+        icon: Building2
+      },
+      {
+        title: "Lojistik Şoförler",
+        href: "/dashboard/shipment/logistics/drivers",
+        icon: Users
+      },
+      {
+        title: "Lojistik Araçlar",
+        href: "/dashboard/shipment/logistics/vehicles",
+        icon: Truck
       },
     ],
   },
   {
     title: "Üretim",
-    href: "/production",
+    href: "/dashboard/production",
     icon: Factory,
     children: [
-      { 
-        title: "Üretim Özet", 
-        href: "/production/summary",
+      {
+        title: "Üretim Özet",
+        href: "/dashboard/production/summary",
         icon: Circle
       },
-      { 
-        title: "Üretim Planı", 
-        href: "/production/planning",
+      {
+        title: "Üretim Planı",
+        href: "/dashboard/production/planning",
         icon: Circle
       },
-      { 
-        title: "Hareketler", 
-        href: "/production/movements",
+      {
+        title: "Hareketler",
+        href: "/dashboard/production/movements",
         icon: Circle
       },
-      { 
-        title: "Reçeteler", 
-        href: "/production/recipes",
+      {
+        title: "Reçeteler",
+        href: "/dashboard/production/recipes",
         icon: Circle
       },
     ],
   },
   {
     title: "Stok",
-    href: "/inventory",
+    href: "/dashboard/inventory",
     icon: Warehouse,
     children: [
-      { 
-        title: "Stok Özet", 
-        href: "/inventory/summary",
+      {
+        title: "Stok Özet",
+        href: "/dashboard/inventory/summary",
         icon: Circle
       },
-      { 
-        title: "Depolar", 
-        href: "/inventory/warehouses",
+      {
+        title: "Depolar",
+        href: "/dashboard/inventory/warehouses",
         icon: Circle
       },
-      { 
-        title: "Ürünler", 
-        href: "/inventory/products",
+      {
+        title: "Ürünler",
+        href: "/dashboard/inventory/products",
         icon: Circle
       },
-      { 
-        title: "Hareketler", 
-        href: "/inventory/movements",
+      {
+        title: "Hareketler",
+        href: "/dashboard/inventory/movements",
         icon: Circle
       },
-      { 
-        title: "Sayım", 
-        href: "/inventory/counting",
+      {
+        title: "Sayım",
+        href: "/dashboard/inventory/counting",
         icon: Circle
       },
     ],
@@ -199,22 +208,22 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Otomasyon",
-    href: "/automation",
+    href: "/dashboard/automation",
     icon: Cpu,
     children: [
-      { 
-        title: "Otomasyon Verileri", 
-        href: "/automation/data",
+      {
+        title: "Otomasyon Verileri",
+        href: "/dashboard/automation/data",
         icon: Circle
       },
-      { 
-        title: "Karışım Reçeteleri", 
-        href: "/automation/mixing",
+      {
+        title: "Karışım Reçeteleri",
+        href: "/dashboard/automation/mixing",
         icon: Circle
       },
-      { 
-        title: "Sensör Verileri", 
-        href: "/automation/sensors",
+      {
+        title: "Sensör Verileri",
+        href: "/dashboard/automation/sensors",
         icon: Circle
       },
     ],
@@ -231,54 +240,54 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Belgeler",
-    href: "/documents",
+    href: "/dashboard/documents",
     icon: FileText,
     children: [
-      { 
-        title: "Teklifler", 
-        href: "/belge/teklif",
+      {
+        title: "Teklifler",
+        href: "/dashboard/documents/teklif",
         icon: Circle
       },
-      { 
-        title: "Proforma", 
-        href: "/belge/proforma",
+      {
+        title: "Proforma",
+        href: "/dashboard/documents/proforma",
         icon: Circle
       },
-      { 
-        title: "LOI", 
-        href: "/belge/loi",
+      {
+        title: "LOI",
+        href: "/dashboard/documents/loi",
         icon: Circle
       },
-      { 
-        title: "Sözleşmeler", 
-        href: "/belge/sozlesme",
+      {
+        title: "Sözleşmeler",
+        href: "/dashboard/documents/sozlesme",
         icon: Circle
       },
     ],
   },
   {
     title: "Raporlar",
-    href: "/raporlar",
+    href: "/dashboard/reports",
     icon: FileBarChart,
     children: [
-      { 
-        title: "Satış Raporları", 
-        href: "/raporlar/satis",
+      {
+        title: "Satış Raporları",
+        href: "/dashboard/reports/satis",
         icon: Circle
       },
-      { 
-        title: "Stok Raporları", 
-        href: "/raporlar/stok",
+      {
+        title: "Stok Raporları",
+        href: "/dashboard/reports/stok",
         icon: Circle
       },
-      { 
-        title: "Finansal Raporlar", 
-        href: "/raporlar/finans",
+      {
+        title: "Finansal Raporlar",
+        href: "/dashboard/reports/finans",
         icon: Circle
       },
-      { 
-        title: "Özel Raporlar", 
-        href: "/raporlar/ozel",
+      {
+        title: "Özel Raporlar",
+        href: "/dashboard/reports/ozel",
         icon: Circle
       },
     ],
@@ -290,22 +299,22 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Laboratuvar",
-    href: "/laboratuvar",
+    href: "/dashboard/laboratuvar",
     icon: FlaskConical,
     children: [
-      { 
-        title: "Analizler", 
-        href: "/laboratuvar/analizler",
+      {
+        title: "Analizler",
+        href: "/dashboard/laboratuvar/analizler",
         icon: Circle
       },
-      { 
-        title: "Numuneler", 
-        href: "/laboratuvar/numuneler",
+      {
+        title: "Numuneler",
+        href: "/dashboard/laboratuvar/numuneler",
         icon: Circle
       },
-      { 
-        title: "Test Sonuçları", 
-        href: "/laboratuvar/sonuclar",
+      {
+        title: "Test Sonuçları",
+        href: "/dashboard/laboratuvar/sonuclar",
         icon: Circle
       },
     ],
@@ -317,49 +326,49 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Personel",
-    href: "/personel",
+    href: "/dashboard/personel",
     icon: Users,
     children: [
-      { 
-        title: "Personel Listesi", 
-        href: "/personel/liste",
+      {
+        title: "Personel Listesi",
+        href: "/dashboard/personel/liste",
         icon: Circle
       },
-      { 
-        title: "Maaş Yönetimi", 
-        href: "/personel/maas",
+      {
+        title: "Maaş Yönetimi",
+        href: "/dashboard/personel/maas",
         icon: Circle
       },
-      { 
-        title: "Mesai Takibi", 
-        href: "/personel/mesai",
+      {
+        title: "Mesai Takibi",
+        href: "/dashboard/personel/mesai",
         icon: Circle
       },
-      { 
-        title: "İzinler", 
-        href: "/personel/izin",
+      {
+        title: "İzinler",
+        href: "/dashboard/personel/izin",
         icon: Circle
       },
     ],
   },
   {
     title: "Kullanıcılar",
-    href: "/kullanicilar",
+    href: "/dashboard/kullanicilar",
     icon: UserCheck,
     children: [
-      { 
-        title: "Kullanıcı Listesi", 
-        href: "/kullanicilar/liste",
+      {
+        title: "Kullanıcı Listesi",
+        href: "/dashboard/kullanicilar/liste",
         icon: Circle
       },
-      { 
-        title: "Roller ve Yetkiler", 
-        href: "/kullanicilar/yetki",
+      {
+        title: "Roller ve Yetkiler",
+        href: "/dashboard/kullanicilar/yetki",
         icon: Circle
       },
-      { 
-        title: "Aktivite Logları", 
-        href: "/kullanicilar/log",
+      {
+        title: "Aktivite Logları",
+        href: "/dashboard/kullanicilar/log",
         icon: Circle
       },
     ],
@@ -371,48 +380,48 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Görevler",
-    href: "/task",
+    href: "/dashboard/task",
     icon: ClipboardList,
     badge: 5,
     badgeVariant: "destructive",
     children: [
-      { 
-        title: "Aktif Görevler", 
-        href: "/task/gorevler",
+      {
+        title: "Aktif Görevler",
+        href: "/dashboard/task/gorevler",
         icon: Circle,
         badge: "3"
       },
-      { 
-        title: "Bug Tracker", 
-        href: "/task/hatalar",
+      {
+        title: "Bug Tracker",
+        href: "/dashboard/task/hatalar",
         icon: Circle,
         badge: "2"
       },
-      { 
-        title: "Proje Yönetimi", 
-        href: "/task/projeler",
+      {
+        title: "Proje Yönetimi",
+        href: "/dashboard/task/projeler",
         icon: Circle
       },
     ],
   },
   {
     title: "AR-GE",
-    href: "/arge",
+    href: "/dashboard/arge",
     icon: Lightbulb,
     children: [
-      { 
-        title: "Projeler", 
-        href: "/arge/projeler",
+      {
+        title: "Projeler",
+        href: "/dashboard/arge/projeler",
         icon: Circle
       },
-      { 
-        title: "Araştırmalar", 
-        href: "/arge/arastirmalar",
+      {
+        title: "Araştırmalar",
+        href: "/dashboard/arge/arastirmalar",
         icon: Circle
       },
-      { 
-        title: "İnovasyon", 
-        href: "/arge/inovasyon",
+      {
+        title: "İnovasyon",
+        href: "/dashboard/arge/inovasyon",
         icon: Circle
       },
     ],
@@ -424,37 +433,37 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Sistem",
-    href: "/sistem",
+    href: "/dashboard/sistem",
     icon: Database,
     children: [
-      { 
-        title: "Veritabanı", 
-        href: "/sistem/db",
+      {
+        title: "Veritabanı",
+        href: "/dashboard/sistem/db",
         icon: Circle
       },
-      { 
-        title: "Ayarlar", 
-        href: "/sistem/ayarlar",
+      {
+        title: "Ayarlar",
+        href: "/dashboard/sistem/ayarlar",
         icon: Circle
       },
-      { 
-        title: "AI Entegrasyonu", 
-        href: "/sistem/ai",
+      {
+        title: "AI Entegrasyonu",
+        href: "/dashboard/sistem/ai",
         icon: Circle
       },
-      { 
-        title: "E-posta (SMTP)", 
-        href: "/sistem/smtp",
+      {
+        title: "E-posta (SMTP)",
+        href: "/dashboard/sistem/smtp",
         icon: Circle
       },
-      { 
-        title: "SMS Servisi", 
-        href: "/sistem/sms",
+      {
+        title: "SMS Servisi",
+        href: "/dashboard/sistem/sms",
         icon: Circle
       },
-      { 
-        title: "Yedekleme", 
-        href: "/sistem/backup",
+      {
+        title: "Yedekleme",
+        href: "/dashboard/sistem/backup",
         icon: Circle
       },
     ],

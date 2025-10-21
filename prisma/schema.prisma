@@ -88,11 +88,48 @@ model Shipment {
   volume        Float?
   cost          Float?
   notes         String?
+  
+  // YENİ ALANLAR - Lojistik Entegrasyonu
+  logisticCompanyId String?
+  logisticDriverId  String?
+  logisticVehicleId String?
+  
+  // Sevkiyat Detayları
+  priority          ShipmentPriority @default(NORMAL)
+  urgencyLevel      UrgencyLevel     @default(STANDARD)
+  specialInstructions String?
+  
+  // Onay Süreci
+  requiresApproval  Boolean         @default(false)
+  isApproved        Boolean         @default(false)
+  approvedAt        DateTime?
+  approvedBy        String?
+  
+  // Maliyet Takibi
+  estimatedCost     Float?
+  actualCost        Float?
+  
+  // Entegrasyon Alanları
+  stockProcessed    Boolean         @default(false)
+  stockProcessedAt  DateTime?
+  
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
+  
+  // MEVCUT İLİŞKİLER
   items         ShipmentItem[]
   cariler       cariler        @relation(fields: [cariId], references: [id])
   vehicle       Vehicle?       @relation(fields: [vehicleId], references: [id])
+  
+  // YENİ İLİŞKİLER
+  logisticCompany   LogisticCompany? @relation(fields: [logisticCompanyId], references: [id])
+  logisticDriver    LogisticDriver?  @relation(fields: [logisticDriverId], references: [id])
+  logisticVehicle   LogisticVehicle? @relation(fields: [logisticVehicleId], references: [id])
+  
+  trackings         ShipmentTracking[]
+  approvals         ShipmentApproval[]
+  costs             ShipmentCost[]
+  reservations      StockReservation[]
 
   @@map("shipments")
 }
@@ -150,7 +187,8 @@ model Warehouse {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  stocks    Stock[]
+  stocks        Stock[]
+  reservations  StockReservation[]
 
   @@map("warehouses")
 }
@@ -183,6 +221,13 @@ model StockMovement {
   description String
   date        DateTime          @default(now())
   createdAt   DateTime          @default(now())
+  
+  // YENİ ALANLAR - Sevkiyat Entegrasyonu
+  shipmentId  String?
+  reservationId String?
+  processedBy String?
+  isAutomatic Boolean           @default(false)
+  
   stock       Stock             @relation(fields: [stockId], references: [id], onDelete: Cascade)
 
   @@map("stock_movements")
@@ -206,6 +251,7 @@ model Product {
   productions   Production[]
   shipmentItems ShipmentItem[]
   stocks        Stock[]
+  reservations  StockReservation[]
 
   @@map("products")
 }
@@ -1044,4 +1090,262 @@ enum ActivityPriority {
   ORTA
   YUKSEK
   KRITIK
+}
+
+// ===================================================================
+// SEVKİYAT & LOJİSTİK MODÜLÜ İÇİN YENİ MODELLER
+// ===================================================================
+
+// Lojistik Firmaları
+model LogisticCompany {
+  id              String    @id @default(cuid())
+  code            String    @unique
+  name            String
+  contactPerson   String?
+  phone           String?
+  email           String?
+  address         String?
+  taxNumber       String?
+  contractStart   DateTime?
+  contractEnd     DateTime?
+  isActive        Boolean   @default(true)
+  rating          Float?    @default(5.0)
+  
+  // İlişkiler
+  drivers         LogisticDriver[]
+  vehicles        LogisticVehicle[]
+  shipments       Shipment[]
+  costs           ShipmentCost[]
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@map("logistic_companies")
+}
+
+// Dış Lojistik Şoförleri
+model LogisticDriver {
+  id              String          @id @default(cuid())
+  companyId       String
+  licenseNumber   String          @unique
+  firstName       String
+  lastName        String
+  phone           String?
+  email           String?
+  isActive        Boolean         @default(true)
+  rating          Float?          @default(5.0)
+  
+  // İlişkiler
+  company         LogisticCompany @relation(fields: [companyId], references: [id])
+  shipments       Shipment[]
+  trackings       ShipmentTracking[]
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  @@map("logistic_drivers")
+}
+
+// Dış Lojistik Araçları
+model LogisticVehicle {
+  id              String          @id @default(cuid())
+  companyId       String
+  plate           String          @unique
+  brand           String?
+  model           String?
+  year            Int?
+  capacity        Float?
+  vehicleType     VehicleType     @default(TRUCK)
+  isActive        Boolean         @default(true)
+  
+  // İlişkiler
+  company         LogisticCompany @relation(fields: [companyId], references: [id])
+  shipments       Shipment[]
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  @@map("logistic_vehicles")
+}
+
+// Sevkiyat Takip
+model ShipmentTracking {
+  id              String          @id @default(cuid())
+  shipmentId      String
+  driverId        String?
+  
+  // Konum Bilgileri
+  latitude        Float?
+  longitude       Float?
+  address         String?
+  
+  // Durum Bilgileri
+  status          TrackingStatus
+  description     String?
+  
+  // Zaman Bilgileri
+  timestamp       DateTime        @default(now())
+  estimatedTime   DateTime?
+  
+  // İlişkiler
+  shipment        Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  driver          LogisticDriver? @relation(fields: [driverId], references: [id])
+  
+  @@map("shipment_trackings")
+}
+
+// Sevkiyat Onayları
+model ShipmentApproval {
+  id              String          @id @default(cuid())
+  shipmentId      String
+  approverUserId  String
+  approverName    String
+  
+  // Onay Bilgileri
+  approvalType    ApprovalType
+  status          ApprovalStatus  @default(PENDING)
+  notes           String?
+  
+  // Zaman Bilgileri
+  requestedAt     DateTime        @default(now())
+  approvedAt      DateTime?
+  
+  // İlişkiler
+  shipment        Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  
+  @@map("shipment_approvals")
+}
+
+// Sevkiyat Maliyetleri
+model ShipmentCost {
+  id              String          @id @default(cuid())
+  shipmentId      String
+  companyId       String?
+  
+  // Maliyet Detayları
+  costType        CostType
+  amount          Float
+  currency        String          @default("TRY")
+  description     String?
+  
+  // Fatura Bilgileri
+  invoiceNumber   String?
+  invoiceDate     DateTime?
+  isPaid          Boolean         @default(false)
+  paidDate        DateTime?
+  
+  // İlişkiler
+  shipment        Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  company         LogisticCompany? @relation(fields: [companyId], references: [id])
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  @@map("shipment_costs")
+}
+
+// Stok Rezervasyonu (Kritik Entegrasyon)
+model StockReservation {
+  id              String          @id @default(cuid())
+  shipmentId      String
+  productId       String
+  warehouseId     String
+  
+  // Rezervasyon Detayları
+  quantity        Float
+  unit            String
+  reservationType ReservationType
+  
+  // Durum Bilgileri
+  status          ReservationStatus @default(RESERVED)
+  reservedAt      DateTime        @default(now())
+  expiredAt       DateTime?
+  releasedAt      DateTime?
+  
+  // İlişkiler
+  shipment        Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  product         Product         @relation(fields: [productId], references: [id])
+  warehouse       Warehouse       @relation(fields: [warehouseId], references: [id])
+  
+  @@unique([shipmentId, productId, warehouseId])
+  @@map("stock_reservations")
+}
+
+// ===================================================================
+// YENİ ENUMLAR
+// ===================================================================
+
+enum VehicleType {
+  TRUCK
+  VAN
+  PICKUP
+  TRAILER
+  CONTAINER
+}
+
+enum TrackingStatus {
+  DEPARTED
+  IN_TRANSIT
+  REST_STOP
+  CUSTOMS
+  ARRIVED_DESTINATION
+  DELIVERED
+  DELAYED
+  PROBLEM
+}
+
+enum ApprovalType {
+  SHIPMENT_CREATE
+  SHIPMENT_MODIFY
+  COST_APPROVAL
+  ROUTE_CHANGE
+  EMERGENCY
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum CostType {
+  TRANSPORT
+  FUEL
+  TOLL
+  INSURANCE
+  LOADING
+  UNLOADING
+  STORAGE
+  CUSTOMS
+  OTHER
+}
+
+enum ReservationType {
+  INCOMING_SHIPMENT
+  OUTGOING_SHIPMENT
+  TRANSFER
+}
+
+enum ReservationStatus {
+  RESERVED
+  CONFIRMED
+  RELEASED
+  EXPIRED
+  CANCELLED
+}
+
+enum ShipmentPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+  CRITICAL
+}
+
+enum UrgencyLevel {
+  STANDARD
+  EXPRESS
+  SAME_DAY
+  IMMEDIATE
 }

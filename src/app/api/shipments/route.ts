@@ -2,33 +2,37 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
 
-// Validation schemas
+// Validation schemas based on the new Prisma schema
 const createShipmentSchema = z.object({
-  shipmentNumber: z.string().optional(),
-  customerId: z.string().min(1, "Customer is required"),
-  customerName: z.string().min(1, "Customer name is required"),
+  code: z.string().min(1, "Code is required"),
+  type: z.enum(["GIDEN", "GELEN"]).default("GIDEN"),
+  cariId: z.string().min(1, "Customer is required"),
+  vehicleId: z.string().optional().nullable(),
+  departureDate: z.string().datetime(),
+  arrivalDate: z.string().datetime().optional().nullable(),
   origin: z.string().min(1, "Origin is required"),
   destination: z.string().min(1, "Destination is required"),
-  loadDate: z.string().datetime(),
-  deliveryDate: z.string().datetime().optional().nullable(),
-  vehicleType: z.string().min(1, "Vehicle type is required"),
-  vehiclePlate: z.string().optional().nullable(),
-  driverName: z.string().optional().nullable(),
-  driverPhone: z.string().optional().nullable(),
-  driverLicense: z.string().optional().nullable(),
-  loadType: z.string().min(1, "Load type is required"),
-  loadAmount: z.number().positive("Load amount must be positive"),
-  loadUnit: z.string().min(1, "Load unit is required"),
-  distance: z.number().positive().optional().nullable(),
-  price: z.number().positive("Price must be positive"),
-  currency: z.string().default("TRY"),
-  paymentStatus: z.enum(["pending", "partial", "paid"]).default("pending"),
-  status: z.enum(["pending", "loading", "in_transit", "delivered", "cancelled"]).default("pending"),
+  status: z.enum(["PLANNED", "IN_TRANSIT", "DELIVERED", "CANCELLED"]).default("PLANNED"),
+  weight: z.number().positive().optional().nullable(),
+  volume: z.number().positive().optional().nullable(),
+  cost: z.number().positive().optional().nullable(),
   notes: z.string().optional().nullable(),
-  transportCompany: z.string().optional().nullable(),
-  transportContact: z.string().optional().nullable(),
-  waybillNumber: z.string().optional().nullable(),
-  invoiceNumber: z.string().optional().nullable()
+  // New logistics integration fields
+  logisticCompanyId: z.string().optional().nullable(),
+  logisticDriverId: z.string().optional().nullable(),
+  logisticVehicleId: z.string().optional().nullable(),
+  priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT", "CRITICAL"]).default("NORMAL"),
+  urgencyLevel: z.enum(["STANDARD", "EXPRESS", "SAME_DAY", "IMMEDIATE"]).default("STANDARD"),
+  specialInstructions: z.string().optional().nullable(),
+  requiresApproval: z.boolean().default(false),
+  estimatedCost: z.number().positive().optional().nullable(),
+  actualCost: z.number().positive().optional().nullable(),
+  // Products for stock integration
+  items: z.array(z.object({
+    productId: z.string(),
+    quantity: z.number().positive(),
+    unit: z.string()
+  })).optional()
 })
 
 const updateShipmentSchema = createShipmentSchema.partial().extend({
@@ -42,11 +46,11 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get("page") || "1")
     const limit = parseInt(searchParams.get("limit") || "20")
     const search = searchParams.get("search") || ""
-    const status = searchParams.get("status")
-    const customerId = searchParams.get("customerId")
+    const status = searchParams.get("status") as "PLANNED" | "IN_TRANSIT" | "DELIVERED" | "CANCELLED" | null
+    const type = searchParams.get("type") as "GIDEN" | "GELEN" | null
+    const cariId = searchParams.get("cariId")
     const startDate = searchParams.get("startDate")
     const endDate = searchParams.get("endDate")
-    const paymentStatus = searchParams.get("paymentStatus")
     const sortBy = searchParams.get("sortBy") || "createdAt"
     const sortOrder = searchParams.get("sortOrder") || "desc"
 
@@ -55,14 +59,11 @@ export async function GET(request: NextRequest) {
     
     if (search) {
       where.OR = [
-        { shipmentNumber: { contains: search, mode: "insensitive" } },
-        { customerName: { contains: search, mode: "insensitive" } },
+        { code: { contains: search, mode: "insensitive" } },
         { origin: { contains: search, mode: "insensitive" } },
         { destination: { contains: search, mode: "insensitive" } },
-        { vehiclePlate: { contains: search, mode: "insensitive" } },
-        { driverName: { contains: search, mode: "insensitive" } },
-        { waybillNumber: { contains: search, mode: "insensitive" } },
-        { invoiceNumber: { contains: search, mode: "insensitive" } }
+        { notes: { contains: search, mode: "insensitive" } },
+        { cariler: { name: { contains: search, mode: "insensitive" } } }
       ]
     }
     
@@ -70,27 +71,42 @@ export async function GET(request: NextRequest) {
       where.status = status
     }
     
-    if (customerId) {
-      where.customerId = customerId
+    if (type) {
+      where.type = type
     }
     
-    if (paymentStatus) {
-      where.paymentStatus = paymentStatus
+    if (cariId) {
+      where.cariId = cariId
     }
     
     if (startDate || endDate) {
-      where.loadDate = {}
-      if (startDate) where.loadDate.gte = new Date(startDate)
-      if (endDate) where.loadDate.lte = new Date(endDate)
+      where.departureDate = {}
+      if (startDate) where.departureDate.gte = new Date(startDate)
+      if (endDate) where.departureDate.lte = new Date(endDate)
     }
 
     // Get total count for pagination
     const totalCount = await prisma.shipment.count({ where })
     const totalPages = Math.ceil(totalCount / limit)
 
-    // Fetch shipments with pagination
+    // Fetch shipments with pagination and relations
     const shipments = await prisma.shipment.findMany({
       where,
+      include: {
+        cariler: {
+          select: { name: true, code: true, phone: true }
+        },
+        vehicle: {
+          select: { plate: true, brand: true, model: true }
+        },
+        items: {
+          include: {
+            product: {
+              select: { name: true, code: true, unit: true }
+            }
+          }
+        }
+      },
       orderBy: {
         [sortBy]: sortOrder
       },
@@ -101,28 +117,22 @@ export async function GET(request: NextRequest) {
     // Calculate statistics
     const statistics = await prisma.shipment.aggregate({
       where,
-      _count: {
-        id: true
-      },
+      _count: { id: true },
       _sum: {
-        price: true,
-        distance: true,
-        loadAmount: true
+        cost: true,
+        weight: true,
+        volume: true
       }
     })
 
     const statusCounts = await prisma.shipment.groupBy({
       by: ["status"],
-      _count: {
-        id: true
-      }
+      _count: { id: true }
     })
 
-    const paymentCounts = await prisma.shipment.groupBy({
-      by: ["paymentStatus"],
-      _count: {
-        id: true
-      }
+    const typeCounts = await prisma.shipment.groupBy({
+      by: ["type"],
+      _count: { id: true }
     })
 
     // Count today's shipments
@@ -135,19 +145,17 @@ export async function GET(request: NextRequest) {
     })
 
     const stats = {
-      total: statistics._count.id,
-      totalRevenue: statistics._sum.price || 0,
-      totalDistance: statistics._sum.distance || 0,
-      totalLoad: statistics._sum.loadAmount || 0,
+      total: statistics._count.id || 0,
+      totalCost: statistics._sum.cost || 0,
+      totalWeight: statistics._sum.weight || 0,
+      totalVolume: statistics._sum.volume || 0,
       todayCount,
-      pending: statusCounts.find(s => s.status === "pending")?._count.id || 0,
-      loading: statusCounts.find(s => s.status === "loading")?._count.id || 0,
-      inTransit: statusCounts.find(s => s.status === "in_transit")?._count.id || 0,
-      delivered: statusCounts.find(s => s.status === "delivered")?._count.id || 0,
-      cancelled: statusCounts.find(s => s.status === "cancelled")?._count.id || 0,
-      paymentPending: paymentCounts.find(p => p.paymentStatus === "pending")?._count.id || 0,
-      paymentPartial: paymentCounts.find(p => p.paymentStatus === "partial")?._count.id || 0,
-      paymentPaid: paymentCounts.find(p => p.paymentStatus === "paid")?._count.id || 0
+      planned: statusCounts.find(s => s.status === "PLANNED")?._count.id || 0,
+      inTransit: statusCounts.find(s => s.status === "IN_TRANSIT")?._count.id || 0,
+      delivered: statusCounts.find(s => s.status === "DELIVERED")?._count.id || 0,
+      cancelled: statusCounts.find(s => s.status === "CANCELLED")?._count.id || 0,
+      outgoing: typeCounts.find(t => t.type === "GIDEN")?._count.id || 0,
+      incoming: typeCounts.find(t => t.type === "GELEN")?._count.id || 0
     }
 
     return NextResponse.json({
@@ -176,8 +184,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const validatedData = createShipmentSchema.parse(body)
 
-    // Generate shipment number if not provided
-    if (!validatedData.shipmentNumber) {
+    // Generate shipment code if needed (auto-generated on frontend)
+    if (!validatedData.code) {
       const date = new Date()
       const year = date.getFullYear()
       const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -193,49 +201,54 @@ export async function POST(request: NextRequest) {
       })
       
       const sequence = String(todayCount + 1).padStart(4, '0')
-      validatedData.shipmentNumber = `SEV-${year}${month}${day}-${sequence}`
+      validatedData.code = `SEV-${year}${month}${day}-${sequence}`
     }
 
-    // If driver info is provided, save to driver table
-    if (validatedData.driverName && validatedData.driverPhone && validatedData.driverLicense) {
-      // Check if driver exists
-      const existingDriver = await prisma.driver.findFirst({
-        where: {
-          OR: [
-            { licenseNumber: validatedData.driverLicense },
-            { phone: validatedData.driverPhone }
-          ]
+    // Check if customer exists
+    const customer = await prisma.cariler.findUnique({
+      where: { id: validatedData.cariId }
+    })
+
+    if (!customer) {
+      return NextResponse.json(
+        { success: false, error: "Customer not found" },
+        { status: 400 }
+      )
+    }
+
+    // Start transaction for shipment creation
+    const result = await prisma.$transaction(async (tx) => {
+      // Create the shipment
+      const { items, ...shipmentData } = validatedData
+      const shipment = await tx.shipment.create({
+        data: {
+          ...shipmentData,
+          departureDate: new Date(validatedData.departureDate),
+          arrivalDate: validatedData.arrivalDate ? new Date(validatedData.arrivalDate) : null
         }
       })
 
-      if (!existingDriver) {
-        // Create new driver
-        await prisma.driver.create({
-          data: {
-            name: validatedData.driverName,
-            phone: validatedData.driverPhone,
-            licenseNumber: validatedData.driverLicense,
-            licenseType: "E", // Default for truck drivers
-            status: "active",
-            available: false,
-            notes: `Taşıma Firması: ${validatedData.transportCompany || 'Belirtilmemiş'}`
-          }
+      // Create shipment items if provided
+      if (items && items.length > 0) {
+        await tx.shipmentItem.createMany({
+          data: items.map(item => ({
+            shipmentId: shipment.id,
+            productId: item.productId,
+            quantity: item.quantity,
+            unit: item.unit
+          }))
         })
-      }
-    }
 
-    // Create the shipment
-    const shipment = await prisma.shipment.create({
-      data: {
-        ...validatedData,
-        loadDate: new Date(validatedData.loadDate),
-        deliveryDate: validatedData.deliveryDate ? new Date(validatedData.deliveryDate) : null
+        // TODO: Add stock reservations for outgoing shipments
+        // Will be implemented after ensuring basic functionality works
       }
+
+      return shipment
     })
 
     return NextResponse.json({
       success: true,
-      data: shipment,
+      data: result,
       message: "Shipment created successfully"
     })
   } catch (error: any) {
@@ -243,7 +256,7 @@ export async function POST(request: NextRequest) {
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: error.errors[0].message },
+        { success: false, error: error.issues[0].message },
         { status: 400 }
       )
     }
@@ -260,11 +273,12 @@ export async function PUT(request: NextRequest) {
   try {
     const body = await request.json()
     const validatedData = updateShipmentSchema.parse(body)
-    const { id, ...updateData } = validatedData
+    const { id, items, ...updateData } = validatedData
 
     // Check if shipment exists
     const existingShipment = await prisma.shipment.findUnique({
-      where: { id }
+      where: { id },
+      include: { items: true }
     })
 
     if (!existingShipment) {
@@ -274,47 +288,46 @@ export async function PUT(request: NextRequest) {
       )
     }
 
-    // Update driver info if changed
-    if (updateData.driverName && updateData.driverPhone && updateData.driverLicense) {
-      // Check if driver exists
-      const existingDriver = await prisma.driver.findFirst({
-        where: {
-          OR: [
-            { licenseNumber: updateData.driverLicense },
-            { phone: updateData.driverPhone }
-          ]
+    // Start transaction for update
+    const result = await prisma.$transaction(async (tx) => {
+      // Update the shipment
+      const updatedShipment = await tx.shipment.update({
+        where: { id },
+        data: {
+          ...updateData,
+          departureDate: updateData.departureDate ? new Date(updateData.departureDate) : undefined,
+          arrivalDate: updateData.arrivalDate ? new Date(updateData.arrivalDate) : undefined
         }
       })
 
-      if (!existingDriver) {
-        // Create new driver
-        await prisma.driver.create({
-          data: {
-            name: updateData.driverName,
-            phone: updateData.driverPhone,
-            licenseNumber: updateData.driverLicense,
-            licenseType: "E",
-            status: "active",
-            available: false,
-            notes: `Taşıma Firması: ${updateData.transportCompany || 'Belirtilmemiş'}`
-          }
+      // Update items if provided
+      if (items) {
+        // Delete existing items
+        await tx.shipmentItem.deleteMany({
+          where: { shipmentId: id }
         })
-      }
-    }
 
-    // Update the shipment
-    const shipment = await prisma.shipment.update({
-      where: { id },
-      data: {
-        ...updateData,
-        loadDate: updateData.loadDate ? new Date(updateData.loadDate) : undefined,
-        deliveryDate: updateData.deliveryDate ? new Date(updateData.deliveryDate) : undefined
+        // Create new items
+        if (items.length > 0) {
+          await tx.shipmentItem.createMany({
+            data: items.map(item => ({
+              shipmentId: id,
+              productId: item.productId,
+              quantity: item.quantity,
+              unit: item.unit
+            }))
+          })
+        }
+        
+        // TODO: Add stock reservation update logic
       }
+
+      return updatedShipment
     })
 
     return NextResponse.json({
       success: true,
-      data: shipment,
+      data: result,
       message: "Shipment updated successfully"
     })
   } catch (error: any) {
@@ -322,7 +335,7 @@ export async function PUT(request: NextRequest) {
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: error.errors[0].message },
+        { success: false, error: error.issues[0].message },
         { status: 400 }
       )
     }
@@ -359,15 +372,15 @@ export async function DELETE(request: NextRequest) {
       )
     }
 
-    // Don't delete if shipment is in transit
-    if (shipment.status === "in_transit" || shipment.status === "loading") {
+    // Don't delete if shipment is in transit or delivered
+    if (shipment.status === "IN_TRANSIT" || shipment.status === "DELIVERED") {
       return NextResponse.json(
-        { success: false, error: "Cannot delete shipment that is in transit or loading" },
+        { success: false, error: "Cannot delete shipment that is in transit or delivered" },
         { status: 400 }
       )
     }
 
-    // Delete the shipment
+    // Delete the shipment (cascade will handle related records)
     await prisma.shipment.delete({
       where: { id }
     })
