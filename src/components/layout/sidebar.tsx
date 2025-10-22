@@ -249,23 +249,18 @@ const sidebarItems: MenuItem[] = [
     icon: FileText,
     children: [
       {
-        title: "Teklifler",
-        href: "/dashboard/documents/teklif",
+        title: "Doküman Yönetimi",
+        href: "/dashboard/documents/management",
         icon: Circle
       },
       {
-        title: "Proforma",
-        href: "/dashboard/documents/proforma",
+        title: "Şablonlar",
+        href: "/dashboard/documents/templates",
         icon: Circle
       },
       {
-        title: "LOI",
-        href: "/dashboard/documents/loi",
-        icon: Circle
-      },
-      {
-        title: "Sözleşmeler",
-        href: "/dashboard/documents/sozlesme",
+        title: "İş Akışları",
+        href: "/dashboard/documents/workflow",
         icon: Circle
       },
     ],
@@ -276,23 +271,23 @@ const sidebarItems: MenuItem[] = [
     icon: FileBarChart,
     children: [
       {
-        title: "Satış Raporları",
-        href: "/dashboard/reports/satis",
-        icon: Circle
-      },
-      {
-        title: "Stok Raporları",
-        href: "/dashboard/reports/stok",
-        icon: Circle
-      },
-      {
         title: "Finansal Raporlar",
-        href: "/dashboard/reports/finans",
+        href: "/dashboard/reports/financial",
         icon: Circle
       },
       {
-        title: "Özel Raporlar",
-        href: "/dashboard/reports/ozel",
+        title: "Operasyonel Raporlar",
+        href: "/dashboard/reports/operational",
+        icon: Circle
+      },
+      {
+        title: "İnsan Kaynakları",
+        href: "/dashboard/reports/hr",
+        icon: Circle
+      },
+      {
+        title: "Gelişmiş Analitik",
+        href: "/dashboard/reports/analytics",
         icon: Circle
       },
     ],
@@ -341,49 +336,49 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Personel",
-    href: "/dashboard/personel",
+    href: "/dashboard/personnel",
     icon: Users,
     children: [
       {
         title: "Personel Listesi",
-        href: "/dashboard/personel/liste",
+        href: "/dashboard/personnel/employees",
         icon: Circle
       },
       {
         title: "Maaş Yönetimi",
-        href: "/dashboard/personel/maas",
+        href: "/dashboard/personnel/salary",
         icon: Circle
       },
       {
         title: "Mesai Takibi",
-        href: "/dashboard/personel/mesai",
+        href: "/dashboard/personnel/attendance",
         icon: Circle
       },
       {
         title: "İzinler",
-        href: "/dashboard/personel/izin",
+        href: "/dashboard/personnel/leave",
         icon: Circle
       },
     ],
   },
   {
     title: "Kullanıcılar",
-    href: "/dashboard/kullanicilar",
+    href: "/dashboard/users",
     icon: UserCheck,
     children: [
       {
         title: "Kullanıcı Listesi",
-        href: "/dashboard/kullanicilar/liste",
+        href: "/dashboard/users/list",
         icon: Circle
       },
       {
         title: "Roller ve Yetkiler",
-        href: "/dashboard/kullanicilar/yetki",
+        href: "/dashboard/users/roles",
         icon: Circle
       },
       {
         title: "Aktivite Logları",
-        href: "/dashboard/kullanicilar/log",
+        href: "/dashboard/users/logs",
         icon: Circle
       },
     ],
@@ -395,27 +390,21 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Görevler",
-    href: "/dashboard/task",
+    href: "/dashboard/tasks",
     icon: ClipboardList,
     badge: 5,
     badgeVariant: "destructive",
     children: [
       {
-        title: "Aktif Görevler",
-        href: "/dashboard/task/gorevler",
-        icon: Circle,
-        badge: "3"
-      },
-      {
-        title: "Bug Tracker",
-        href: "/dashboard/task/hatalar",
-        icon: Circle,
-        badge: "2"
-      },
-      {
         title: "Proje Yönetimi",
-        href: "/dashboard/task/projeler",
+        href: "/dashboard/tasks/projects",
         icon: Circle
+      },
+      {
+        title: "Görev Atama",
+        href: "/dashboard/tasks/assignments",
+        icon: Circle,
+        badge: "5"
       },
     ],
   },
@@ -448,37 +437,17 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Sistem",
-    href: "/dashboard/sistem",
+    href: "/dashboard/system",
     icon: Database,
     children: [
       {
-        title: "Veritabanı",
-        href: "/dashboard/sistem/db",
-        icon: Circle
-      },
-      {
-        title: "Ayarlar",
-        href: "/dashboard/sistem/ayarlar",
-        icon: Circle
-      },
-      {
-        title: "AI Entegrasyonu",
-        href: "/dashboard/sistem/ai",
-        icon: Circle
-      },
-      {
-        title: "E-posta (SMTP)",
-        href: "/dashboard/sistem/smtp",
-        icon: Circle
-      },
-      {
-        title: "SMS Servisi",
-        href: "/dashboard/sistem/sms",
+        title: "Sistem Ayarları",
+        href: "/dashboard/system/settings",
         icon: Circle
       },
       {
         title: "Yedekleme",
-        href: "/dashboard/sistem/backup",
+        href: "/dashboard/system/backup",
         icon: Circle
       },
     ],
