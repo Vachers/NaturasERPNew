@@ -21,6 +21,7 @@ import {
 import { BunkerGrid } from "@/components/automation/production/BunkerGrid"
 import { ExcelDataGrid } from "@/components/automation/production/ExcelDataGrid"
 import { BunkerInfoModal } from "@/components/automation/production/BunkerInfoModal"
+import { ProductionInfoModal } from "@/components/automation/production/ProductionInfoModal"
 
 interface Product {
   id: string
@@ -72,6 +73,7 @@ export default function NewAutomationProductionPage() {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [expectedAnalysisModalOpen, setExpectedAnalysisModalOpen] = useState(false)
+  const [productionInfoModalOpen, setProductionInfoModalOpen] = useState(false)
   
   // Production data
   const [batchNumber, setBatchNumber] = useState("")
@@ -293,12 +295,16 @@ export default function NewAutomationProductionPage() {
       {/* Header - Referans sayfaya uygun basit tasarım */}
       <div className="flex items-center justify-between border-b border-gray-200 pb-4">
         <div>
-          <h1 className="text-xl font-semibold text-gray-900">Bunker Konfigürasyonu</h1>
+          <h1 className="text-xl font-semibold text-gray-900">Yeni Otomasyon Üretimi</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Otomasyon bileşeni görüntüleme ve yönetme paneli
+            Otomasyon verilerinizi girin ve batch takibi yapın
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setProductionInfoModalOpen(true)} className="text-xs">
+            <Package className="h-4 w-4 mr-1" />
+            Üretim Bilgileri
+          </Button>
           <Button size="sm" variant="outline" onClick={() => setBunkerInfoModalOpen(true)} className="text-xs">
             <Settings className="h-4 w-4 mr-1" />
             Bunker Bilgileri
@@ -379,6 +385,22 @@ export default function NewAutomationProductionPage() {
           // Load saved bunker analysis data from API
           console.log('Loading saved bunker data...')
         }}
+      />
+
+      {/* Production Info Modal */}
+      <ProductionInfoModal
+        open={productionInfoModalOpen}
+        onOpenChange={setProductionInfoModalOpen}
+        batchNumber={batchNumber}
+        setBatchNumber={setBatchNumber}
+        productionDate={productionDate}
+        setProductionDate={setProductionDate}
+        bulkApplyDate={bulkApplyDate}
+        setBulkApplyDate={setBulkApplyDate}
+        notes={notes}
+        setNotes={setNotes}
+        onBulkDateApply={handleBulkDateApply}
+        onAddRow={handleAddRow}
       />
 
       {/* Expected Analysis Modal */}
