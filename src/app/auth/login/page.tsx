@@ -47,17 +47,50 @@ export default function LoginPage() {
       // Simulate authentication
       await new Promise(resolve => setTimeout(resolve, 1500))
       
-      // Demo authentication
-      if (email === "admin@pareto.com" && password === "123456") {
+      // Demo users
+      const demoUsers = [
+        {
+          id: "1",
+          email: "admin@pareto.com",
+          password: "123456",
+          name: "Sistem Yöneticisi",
+          role: "ADMIN"
+        },
+        {
+          id: "2",
+          email: "mudur@pareto.com",
+          password: "123456",
+          name: "Müdür",
+          role: "MANAGER"
+        },
+        {
+          id: "3",
+          email: "kullanici@pareto.com",
+          password: "123456",
+          name: "Kullanıcı",
+          role: "USER"
+        },
+        {
+          id: "4",
+          email: "ornek@pareto.com",
+          password: "test123",
+          name: "Test Kullanıcısı",
+          role: "USER"
+        }
+      ]
+
+      const user = demoUsers.find(u => u.email === email && u.password === password)
+      
+      if (user) {
         setSuccess(true)
         
         // Store auth token and user data
         localStorage.setItem("authToken", "demo-token-123")
         localStorage.setItem("pareto-user", JSON.stringify({
-          id: "1",
-          email: "admin@pareto.com",
-          name: "Sistem Yöneticisi",
-          role: "ADMIN"
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role
         }))
         if (rememberMe) {
           localStorage.setItem("rememberMe", "true")
@@ -68,7 +101,7 @@ export default function LoginPage() {
           router.push("/dashboard")
         }, 1000)
       } else {
-        setError("E-posta veya şifre hatalı. Demo bilgileri: admin@pareto.com / 123456")
+        setError("E-posta veya şifre hatalı. Demo bilgileri: ornek@pareto.com / test123 veya admin@pareto.com / 123456")
       }
     } catch (err) {
       setError("Giriş sırasında bir hata oluştu. Lütfen tekrar deneyin.")
@@ -248,12 +281,15 @@ export default function LoginPage() {
               <div className="flex items-start space-x-3">
                 <Shield className="h-5 w-5 text-blue-600 mt-0.5 flex-shrink-0" />
                 <div className="flex-1 text-sm">
-                  <p className="font-semibold text-blue-900">Test Hesabı</p>
+                  <p className="font-semibold text-blue-900">Test Hesabları</p>
                   <p className="text-blue-700 mt-1">
-                    E-posta: <code className="bg-blue-100 px-1 py-0.5 rounded">admin@pareto.com</code>
+                    E-posta: <code className="bg-blue-100 px-1 py-0.5 rounded">ornek@pareto.com</code>
                   </p>
                   <p className="text-blue-700">
-                    Şifre: <code className="bg-blue-100 px-1 py-0.5 rounded">123456</code>
+                    Şifre: <code className="bg-blue-100 px-1 py-0.5 rounded">test123</code>
+                  </p>
+                  <p className="text-blue-700 text-xs mt-2 opacity-75">
+                    Diğer: admin@pareto.com / 123456
                   </p>
                 </div>
               </div>

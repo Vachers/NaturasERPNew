@@ -1,15 +1,16 @@
 "use client"
 
 import React from "react"
+import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
-import { 
-  Factory, 
-  Package, 
-  Clock, 
-  TrendingUp, 
+import {
+  Factory,
+  Package,
+  Clock,
+  TrendingUp,
   AlertTriangle,
   Play,
   Pause,
@@ -108,10 +109,12 @@ export default function ProductionSummaryPage() {
             <TrendingUp className="h-4 w-4 mr-2" />
             Raporlar
           </Button>
-          <Button>
-            <Play className="h-4 w-4 mr-2" />
-            Yeni Üretim
-          </Button>
+          <Link href="/dashboard/production/new">
+            <Button>
+              <Play className="h-4 w-4 mr-2" />
+              Yeni Üretim
+            </Button>
+          </Link>
         </div>
       </div>
 
