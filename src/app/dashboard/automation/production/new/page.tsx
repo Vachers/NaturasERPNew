@@ -146,9 +146,20 @@ export default function NewAutomationProductionPage() {
 
   // Generate batch number on load
   useEffect(() => {
-    const today = new Date()
-    const dateStr = today.toISOString().split('T')[0].replace(/-/g, '')
-    setBatchNumber(`BATCH-${dateStr}-001`)
+    const generateBatchNumber = async () => {
+      try {
+        const response = await fetch('/api/automation/production/batch-number')
+        const data = await response.json()
+        setBatchNumber(data.batchNumber)
+      } catch (error) {
+        console.error('Error generating batch number:', error)
+        // Fallback to local generation
+        const today = new Date()
+        const dateStr = today.toISOString().split('T')[0].replace(/-/g, '')
+        setBatchNumber(`BATCH-${dateStr}-001`)
+      }
+    }
+    generateBatchNumber()
   }, [])
 
   // Handle product selection for bunkers
@@ -289,6 +300,14 @@ export default function NewAutomationProductionPage() {
   const totalRows = batchRows.length
   const totalAmount = batchRows.reduce((sum, row) => sum + row.totalAmount, 0)
   const averageProtein = totalRows > 0 ? batchRows.reduce((sum, row) => sum + row.totalProtein, 0) / totalRows : 0
+
+  console.log('NewAutomationProductionPage rendering...', {
+    selectedProducts,
+    bunkerStatuses,
+    availableProducts: availableProducts.length,
+    batchRows: batchRows.length,
+    bunkerAnalysisData: bunkerAnalysisData.length
+  })
 
   return (
     <div className="space-y-4">
