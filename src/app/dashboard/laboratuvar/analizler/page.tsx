@@ -280,10 +280,12 @@ export default function AnalysisPage() {
             <Download className="h-4 w-4 mr-2" />
             Rapor Al
           </Button>
-          <Button>
-            <Plus className="h-4 w-4 mr-2" />
-            Yeni Analiz
-          </Button>
+          <Link href="/dashboard/laboratory/analyses/new">
+            <Button>
+              <Plus className="h-4 w-4 mr-2" />
+              Yeni Analiz
+            </Button>
+          </Link>
         </div>
       </div>
 

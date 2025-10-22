@@ -273,10 +273,12 @@ export default function LaboratoryPage() {
             <Download className="h-4 w-4 mr-2" />
             Rapor Al
           </Button>
-          <Button>
-            <Plus className="h-4 w-4 mr-2" />
-            Yeni Numune
-          </Button>
+          <Link href="/dashboard/laboratory/samples/new">
+            <Button>
+              <Plus className="h-4 w-4 mr-2" />
+              Yeni Numune
+            </Button>
+          </Link>
         </div>
       </div>
 

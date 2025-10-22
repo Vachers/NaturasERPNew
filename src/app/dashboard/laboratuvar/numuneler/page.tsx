@@ -31,6 +31,7 @@ import {
   Activity,
   Building2
 } from "lucide-react"
+import Link from "next/link"
 
 interface Sample {
   id: string
@@ -329,74 +330,12 @@ export default function SamplesPage() {
             <Download className="h-4 w-4 mr-2" />
             Rapor Al
           </Button>
-          <Dialog open={isNewSampleOpen} onOpenChange={setIsNewSampleOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="h-4 w-4 mr-2" />
-                Yeni Numune
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-2xl">
-              <DialogHeader>
-                <DialogTitle>Yeni Numune Kaydı</DialogTitle>
-                <DialogDescription>
-                  Yeni numune bilgilerini girin ve test taleplerini belirtin.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="sampleName">Numune Adı</Label>
-                  <Input id="sampleName" placeholder="Numune adını girin..." />
-                </div>
-                <div>
-                  <Label htmlFor="batchNumber">Batch Numarası</Label>
-                  <Input id="batchNumber" placeholder="Batch numarası..." />
-                </div>
-                <div>
-                  <Label htmlFor="sampleType">Numune Tipi</Label>
-                  <Select>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Tip seçin..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="hammadde">Hammadde</SelectItem>
-                      <SelectItem value="urun">Ürün</SelectItem>
-                      <SelectItem value="proses">Proses</SelectItem>
-                      <SelectItem value="kalite_kontrol">Kalite Kontrol</SelectItem>
-                      <SelectItem value="musteri_numune">Müşteri Numunesi</SelectItem>
-                      <SelectItem value="iade">İade</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="priority">Öncelik</Label>
-                  <Select>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Öncelik seçin..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="low">Düşük</SelectItem>
-                      <SelectItem value="normal">Normal</SelectItem>
-                      <SelectItem value="high">Yüksek</SelectItem>
-                      <SelectItem value="urgent">Acil</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="col-span-2">
-                  <Label htmlFor="remarks">Notlar</Label>
-                  <Textarea id="remarks" placeholder="Ek notlar..." />
-                </div>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsNewSampleOpen(false)}>
-                  İptal
-                </Button>
-                <Button onClick={() => setIsNewSampleOpen(false)}>
-                  Numune Kaydet
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <Link href="/dashboard/laboratory/samples/new">
+            <Button>
+              <Plus className="h-4 w-4 mr-2" />
+              Yeni Numune
+            </Button>
+          </Link>
         </div>
       </div>
 

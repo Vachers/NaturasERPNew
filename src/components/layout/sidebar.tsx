@@ -153,6 +153,11 @@ const sidebarItems: MenuItem[] = [
         icon: Circle
       },
       {
+        title: "Yeni Üretim",
+        href: "/dashboard/production/new",
+        icon: Plus
+      },
+      {
         title: "Üretim Planı",
         href: "/dashboard/production/planning",
         icon: Circle
@@ -299,22 +304,32 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Laboratuvar",
-    href: "/dashboard/laboratuvar",
+    href: "/dashboard/laboratory",
     icon: FlaskConical,
     children: [
       {
         title: "Analizler",
-        href: "/dashboard/laboratuvar/analizler",
+        href: "/dashboard/laboratory/analyses",
         icon: Circle
+      },
+      {
+        title: "Yeni Analiz",
+        href: "/dashboard/laboratory/analyses/new",
+        icon: Plus
       },
       {
         title: "Numuneler",
-        href: "/dashboard/laboratuvar/numuneler",
+        href: "/dashboard/laboratory/samples",
         icon: Circle
       },
       {
+        title: "Yeni Numune",
+        href: "/dashboard/laboratory/samples/new",
+        icon: Plus
+      },
+      {
         title: "Test Sonuçları",
-        href: "/dashboard/laboratuvar/sonuclar",
+        href: "/dashboard/laboratory/results",
         icon: Circle
       },
     ],
