@@ -261,7 +261,7 @@ export function ExcelDataGrid({
         </div>
       </CardHeader>
       <CardContent>
-        <div className="overflow-x-auto border border-gray-200 rounded-md">
+        <div className="overflow-auto border border-gray-200 rounded-md max-h-[60vh]">
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50/50">
