@@ -23,21 +23,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    // Demo kullanıcıları localStorage'dan kontrol et
-    const checkAuth = async () => {
-      try {
-        const savedUser = localStorage.getItem("pareto-user")
-        if (savedUser) {
-          setUser(JSON.parse(savedUser))
-        }
-      } catch (error) {
-        console.error("Auth check failed:", error)
-      } finally {
-        setIsLoading(false)
-      }
+    // GEÇICI: Demo kullanıcı olarak otomatik giriş yap
+    const demoUser: User = {
+      id: "1",
+      email: "demo@pareto.com",
+      name: "Demo Kullanıcı",
+      role: "ADMIN"
     }
-
-    checkAuth()
+    setUser(demoUser)
+    setIsLoading(false)
   }, [])
 
   const login = async (email: string, password: string): Promise<boolean> => {

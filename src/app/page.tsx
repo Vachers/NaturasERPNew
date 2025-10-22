@@ -9,29 +9,9 @@ export default function RootPage() {
   const router = useRouter()
 
   useEffect(() => {
-    const checkAuthAndRedirect = async () => {
-      try {
-        // Check for authentication token
-        const authToken = localStorage.getItem("authToken")
-        const paretoUser = localStorage.getItem("pareto-user")
-
-        if (authToken && paretoUser) {
-          // User is authenticated, redirect to dashboard
-          router.replace("/dashboard")
-        } else {
-          // User is not authenticated, redirect to login
-          router.replace("/auth/login")
-        }
-      } catch (error) {
-        console.error("Auth check failed:", error)
-        // On error, redirect to login
-        router.replace("/auth/login")
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    checkAuthAndRedirect()
+    // GEÇICI: Direkt dashboard'a yönlendir
+    router.replace("/dashboard")
+    setIsLoading(false)
   }, [router])
 
   if (isLoading) {

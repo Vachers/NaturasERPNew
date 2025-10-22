@@ -252,6 +252,12 @@ model Product {
   shipmentItems ShipmentItem[]
   stocks        Stock[]
   reservations  StockReservation[]
+  
+  // Otomasyon modülü ilişkileri
+  automationBunker1 AutomationProduction[] @relation("Bunker1Product")
+  automationBunker2 AutomationProduction[] @relation("Bunker2Product")
+  automationBunker3 AutomationProduction[] @relation("Bunker3Product")
+  automationBunker4 AutomationProduction[] @relation("Bunker4Product")
 
   @@map("products")
 }
@@ -1348,4 +1354,115 @@ enum UrgencyLevel {
   EXPRESS
   SAME_DAY
   IMMEDIATE
+}
+
+// ===================================================================
+// OTOMASYON MODÜLÜ İÇİN YENİ MODELLER
+// ===================================================================
+
+// Ana otomasyon üretim kaydı
+model AutomationProduction {
+  id           String   @id @default(cuid())
+  code         String   @unique  // Üretim kodu (AUTO-001, AUTO-002...)
+  batchNumber  String   // Batch numarası
+  date         DateTime @default(now())
+  status       AutomationProductionStatus @default(PLANNING)
+  notes        String?  // Notlar
+  
+  // 4 Bunker bilgileri
+  bunker1ProductId  String?
+  bunker2ProductId  String?
+  bunker3ProductId  String?
+  bunker4ProductId  String?
+  
+  // İlişkiler
+  bunker1Product    Product? @relation("Bunker1Product", fields: [bunker1ProductId], references: [id])
+  bunker2Product    Product? @relation("Bunker2Product", fields: [bunker2ProductId], references: [id])
+  bunker3Product    Product? @relation("Bunker3Product", fields: [bunker3ProductId], references: [id])
+  bunker4Product    Product? @relation("Bunker4Product", fields: [bunker4ProductId], references: [id])
+  
+  // Veri ilişkileri
+  batches      AutomationBatch[]
+  bunkerData   BunkerAnalysisData[]
+  
+  // System Info
+  createdBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  
+  @@map("automation_productions")
+}
+
+// Excel satır verileri (her satır bir batch)
+model AutomationBatch {
+  id               String   @id @default(cuid())
+  productionId     String
+  rowNumber        Int      // Satır numarası (1,2,3...)
+  date             DateTime
+  
+  // Bunker miktarları (kullanıcı girişi)
+  bunker1Amount    Float?   @default(0)
+  bunker2Amount    Float?   @default(0)
+  bunker3Amount    Float?   @default(0)
+  bunker4Amount    Float?   @default(0)
+  
+  // Hesaplanan değerler (arka plan hesaplaması)
+  bunker1Percentage Float?  @default(0)  // B1 %
+  bunker1Sigma     Float?   @default(0)  // B1 Sigma
+  bunker2Percentage Float?  @default(0)  // B2 %
+  bunker2Sigma     Float?   @default(0)  // B2 Sigma
+  bunker3Percentage Float?  @default(0)  // B3 %
+  bunker3Sigma     Float?   @default(0)  // B3 Sigma
+  bunker4Percentage Float?  @default(0)  // B4 %
+  bunker4Sigma     Float?   @default(0)  // B4 Sigma
+  
+  // Toplam değerler (hesaplanan)
+  totalAmount      Float?   @default(0)  // Toplam
+  totalProtein     Float?   @default(0)  // Protein
+  
+  // System Info
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  
+  // İlişkiler
+  production       AutomationProduction @relation(fields: [productionId], references: [id], onDelete: Cascade)
+  
+  @@unique([productionId, rowNumber])  // Her üretimde row numarası unique olmalı
+  @@map("automation_batches")
+}
+
+// Bunker analiz değerleri (Bunker Bilgileri modalı)
+model BunkerAnalysisData {
+  id               String   @id @default(cuid())
+  productionId     String
+  bunkerNumber     Int      // 1, 2, 3, 4
+  
+  // Manuel analiz değerleri
+  protein          Float?   @default(0)  // Protein (%)
+  fat              Float?   @default(0)  // Yağ (%)
+  ash              Float?   @default(0)  // Kül (%)
+  moisture         Float?   @default(0)  // Nem (%)
+  digestibility    Float?   @default(0)  // Sindirilebilirlik (%)
+  ffa              Float?   @default(0)  // FFA (%)
+  peroxide         Float?   @default(0)  // Peroksit (meq/kg)
+  tvbn             Float?   @default(0)  // TVBN (mg/100g)
+  
+  // System Info
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  createdBy        String?
+  
+  // İlişkiler
+  production       AutomationProduction @relation(fields: [productionId], references: [id], onDelete: Cascade)
+  
+  @@unique([productionId, bunkerNumber])  // Her üretimde bunker numarası unique olmalı
+  @@map("bunker_analysis_data")
+}
+
+// Yeni enum'lar
+enum AutomationProductionStatus {
+  PLANNING     // Planlama
+  IN_PROGRESS  // Devam Ediyor
+  COMPLETED    // Tamamlandı
+  CANCELLED    // İptal Edildi
 }

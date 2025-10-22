@@ -43,55 +43,35 @@ export default function LoginPage() {
     setIsLoading(true)
     setError("")
 
-    try {
-      // Simulate authentication
-      await new Promise(resolve => setTimeout(resolve, 1500))
-      
-      // Demo users
-      const demoUsers = [
-        {
-          id: "1",
-          email: "admin@pareto.com",
-          password: "123456",
-          name: "Sistem Yöneticisi",
-          role: "ADMIN"
-        },
-        {
-          id: "2",
-          email: "mudur@pareto.com",
-          password: "123456",
-          name: "Müdür",
-          role: "MANAGER"
-        },
-        {
-          id: "3",
-          email: "kullanici@pareto.com",
-          password: "123456",
-          name: "Kullanıcı",
-          role: "USER"
-        },
-        {
-          id: "4",
-          email: "ornek@pareto.com",
-          password: "test123",
-          name: "Test Kullanıcısı",
-          role: "USER"
-        }
-      ]
+    // Manual validation to override HTML5 validation issues
+    if (!email || !password) {
+      setError("Lütfen tüm alanları doldurun.")
+      setIsLoading(false)
+      return
+    }
 
-      const user = demoUsers.find(u => u.email === email && u.password === password)
-      
-      if (user) {
+    try {
+      // Call login API
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          password
+        })
+      })
+
+      const data = await response.json()
+
+      if (response.ok && data.success) {
         setSuccess(true)
         
         // Store auth token and user data
-        localStorage.setItem("authToken", "demo-token-123")
-        localStorage.setItem("pareto-user", JSON.stringify({
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role
-        }))
+        localStorage.setItem("authToken", data.token)
+        localStorage.setItem("pareto-user", JSON.stringify(data.user))
+        
         if (rememberMe) {
           localStorage.setItem("rememberMe", "true")
         }
@@ -101,10 +81,10 @@ export default function LoginPage() {
           router.push("/dashboard")
         }, 1000)
       } else {
-        setError("E-posta veya şifre hatalı. Demo bilgileri: ornek@pareto.com / test123 veya admin@pareto.com / 123456")
+        setError(data.error || "Giriş sırasında bir hata oluştu.")
       }
     } catch (err) {
-      setError("Giriş sırasında bir hata oluştu. Lütfen tekrar deneyin.")
+      setError("Sunucu bağlantısında hata oluştu. Lütfen tekrar deneyin.")
     } finally {
       if (!success) {
         setIsLoading(false)
@@ -172,7 +152,6 @@ export default function LoginPage() {
                     name="email"
                     type="email"
                     autoComplete="email"
-                    required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="pl-10 h-12 border-gray-200 focus:border-blue-500 focus:ring-blue-500 transition-colors"
@@ -196,7 +175,6 @@ export default function LoginPage() {
                     name="password"
                     type={showPassword ? "text" : "password"}
                     autoComplete="current-password"
-                    required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="pl-10 pr-12 h-12 border-gray-200 focus:border-blue-500 focus:ring-blue-500 transition-colors"
@@ -286,10 +264,10 @@ export default function LoginPage() {
                     E-posta: <code className="bg-blue-100 px-1 py-0.5 rounded">ornek@pareto.com</code>
                   </p>
                   <p className="text-blue-700">
-                    Şifre: <code className="bg-blue-100 px-1 py-0.5 rounded">test123</code>
+                    Şifre: <code className="bg-blue-100 px-1 py-0.5 rounded">123456</code>
                   </p>
                   <p className="text-blue-700 text-xs mt-2 opacity-75">
-                    Diğer: admin@pareto.com / 123456
+                    Diğer: admin@pareto.com / 123456 | test@pareto.com / test123
                   </p>
                 </div>
               </div>

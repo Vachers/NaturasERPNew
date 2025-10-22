@@ -217,6 +217,12 @@ const sidebarItems: MenuItem[] = [
     icon: Cpu,
     children: [
       {
+        title: "Yeni Otomasyon Üretimi",
+        href: "/dashboard/automation/production/new",
+        icon: Plus,
+        badge: "Yeni"
+      },
+      {
         title: "Otomasyon Verileri",
         href: "/dashboard/automation/data",
         icon: Circle
