@@ -131,52 +131,6 @@ const mockTestResults: TestResult[] = [
     retestRequired: false,
     approvedBy: "Baş Kimyager",
     approvedAt: "2024-01-21T15:30:00Z"
-  },
-  {
-    id: "TR-004",
-    sampleId: "SMP-004",
-    sampleName: "Kalite Kontrol Testi",
-    batchNumber: "QC-2024-089",
-    testName: "Mikrobiyolojik Kontaminasyon",
-    testType: "mikrobiyolojik",
-    method: "USP <61>",
-    result: "150 CFU/ml",
-    unit: "CFU/ml",
-    specification: "<100 CFU/ml",
-    passStatus: "fail",
-    analyst: "Dr. Ayşe Özkan",
-    equipment: "Incubator-03",
-    testDate: "2024-01-22T09:00:00Z",
-    reportDate: "2024-01-22T10:00:00Z",
-    priority: "high",
-    certificateNumber: "CERT-2024-004",
-    remarks: "Mikrobiyolojik limit aşıldı, üretim incelenmeli",
-    retestRequired: true,
-    approvedBy: "Mikrobiyoloji Uzmanı",
-    approvedAt: "2024-01-22T10:30:00Z"
-  },
-  {
-    id: "TR-005",
-    sampleId: "SMP-003",
-    sampleName: "Proses Kontrol Numunesi",
-    batchNumber: "PRC-2024-012",
-    testName: "Viskozite Ölçümü",
-    testType: "fiziksel",
-    method: "ASTM D445",
-    result: "125",
-    unit: "cP",
-    specification: "50-200 cP",
-    passStatus: "pass",
-    analyst: "Dr. Mehmet Yılmaz",
-    equipment: "Viscometer-02",
-    testDate: "2024-01-20T15:30:00Z",
-    reportDate: "2024-01-20T16:00:00Z",
-    priority: "normal",
-    certificateNumber: "CERT-2024-005",
-    remarks: "Viskozite değeri spesifikasyon içerisinde",
-    retestRequired: false,
-    approvedBy: "Proses Mühendisi",
-    approvedAt: "2024-01-20T16:30:00Z"
   }
 ]
 
@@ -232,37 +186,29 @@ export default function LaboratoryResultsPage() {
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedType, setSelectedType] = useState<string>("all")
   const [selectedStatus, setSelectedStatus] = useState<string>("all")
-  const [selectedAnalyst, setSelectedAnalyst] = useState<string>("all")
   const [activeTab, setActiveTab] = useState("all")
 
   const filteredResults = mockTestResults.filter(result => {
     const matchesSearch = result.testName.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          result.sampleName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         result.batchNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         (result.customer && result.customer.toLowerCase().includes(searchQuery.toLowerCase()))
+                         result.batchNumber.toLowerCase().includes(searchQuery.toLowerCase())
     const matchesType = selectedType === "all" || result.testType === selectedType
     const matchesStatus = selectedStatus === "all" || result.passStatus === selectedStatus
-    const matchesAnalyst = selectedAnalyst === "all" || result.analyst === selectedAnalyst
     const matchesTab = activeTab === "all" || result.passStatus === activeTab
     
-    return matchesSearch && matchesType && matchesStatus && matchesAnalyst && matchesTab
+    return matchesSearch && matchesType && matchesStatus && matchesTab
   })
-
-  const analysts = Array.from(new Set(mockTestResults.map(r => r.analyst)))
 
   const resultStats = {
     total: mockTestResults.length,
     passed: mockTestResults.filter(r => r.passStatus === "pass").length,
     failed: mockTestResults.filter(r => r.passStatus === "fail").length,
     warning: mockTestResults.filter(r => r.passStatus === "warning").length,
-    retestRequired: mockTestResults.filter(r => r.retestRequired).length,
-    passRate: Math.round((mockTestResults.filter(r => r.passStatus === "pass").length / mockTestResults.length) * 100),
-    avgProcessingTime: "2.5 saat"
+    passRate: Math.round((mockTestResults.filter(r => r.passStatus === "pass").length / mockTestResults.length) * 100)
   }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Test Sonuçları</h1>
@@ -275,20 +221,13 @@ export default function LaboratoryResultsPage() {
             <Download className="h-4 w-4 mr-2" />
             Rapor Al
           </Button>
-          <Button variant="outline">
-            <RefreshCw className="h-4 w-4 mr-2" />
-            Yenile
+          <Button>
+            <Plus className="h-4 w-4 mr-2" />
+            Yeni Test
           </Button>
-          <Link href="/dashboard/laboratory/analyses/new">
-            <Button>
-              <Plus className="h-4 w-4 mr-2" />
-              Yeni Test
-            </Button>
-          </Link>
         </div>
       </div>
 
-      {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardContent className="pt-6">
@@ -296,9 +235,6 @@ export default function LaboratoryResultsPage() {
               <div>
                 <p className="text-sm font-medium text-gray-600">Toplam Sonuç</p>
                 <p className="text-2xl font-bold text-gray-900">{resultStats.total}</p>
-                <p className="text-xs text-gray-500 mt-1">
-                  Test sonucu
-                </p>
               </div>
               <FileText className="h-8 w-8 text-blue-600" />
             </div>
@@ -311,9 +247,6 @@ export default function LaboratoryResultsPage() {
               <div>
                 <p className="text-sm font-medium text-gray-600">Geçen Testler</p>
                 <p className="text-2xl font-bold text-green-600">{resultStats.passed}</p>
-                <p className="text-xs text-gray-500 mt-1">
-                  %{resultStats.passRate} başarı oranı
-                </p>
               </div>
               <CheckCircle className="h-8 w-8 text-green-600" />
             </div>
@@ -326,9 +259,6 @@ export default function LaboratoryResultsPage() {
               <div>
                 <p className="text-sm font-medium text-gray-600">Başarısız</p>
                 <p className="text-2xl font-bold text-red-600">{resultStats.failed}</p>
-                <p className="text-xs text-gray-500 mt-1">
-                  Kalan testler
-                </p>
               </div>
               <XCircle className="h-8 w-8 text-red-600" />
             </div>
@@ -339,65 +269,22 @@ export default function LaboratoryResultsPage() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600">Tekrar Gerekli</p>
-                <p className="text-2xl font-bold text-orange-600">{resultStats.retestRequired}</p>
-                <p className="text-xs text-gray-500 mt-1">
-                  Yeniden test
-                </p>
+                <p className="text-sm font-medium text-gray-600">Uyarı</p>
+                <p className="text-2xl font-bold text-orange-600">{resultStats.warning}</p>
               </div>
-              <RefreshCw className="h-8 w-8 text-orange-600" />
+              <AlertTriangle className="h-8 w-8 text-orange-600" />
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Quick Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="border-green-200 bg-green-50">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <Award className="h-8 w-8 text-green-600" />
-              <div>
-                <p className="text-lg font-bold text-green-900">%{resultStats.passRate}</p>
-                <p className="text-sm text-green-700">Genel Başarı Oranı</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-blue-200 bg-blue-50">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <Clock className="h-8 w-8 text-blue-600" />
-              <div>
-                <p className="text-lg font-bold text-blue-900">{resultStats.avgProcessingTime}</p>
-                <p className="text-sm text-blue-700">Ortalama İşlem Süresi</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-purple-200 bg-purple-50">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <BarChart3 className="h-8 w-8 text-purple-600" />
-              <div>
-                <p className="text-lg font-bold text-purple-900">{analysts.length}</p>
-                <p className="text-sm text-purple-700">Aktif Analist</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Filters */}
       <Card>
         <CardContent className="pt-6">
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-2">
               <Search className="h-4 w-4 text-gray-500" />
               <Input
-                placeholder="Test, numune, batch veya müşteri ara..."
+                placeholder="Test, numune veya batch ara..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-64"
@@ -428,40 +315,22 @@ export default function LaboratoryResultsPage() {
                 <SelectItem value="warning">Uyarı</SelectItem>
               </SelectContent>
             </Select>
-
-            <Select value={selectedAnalyst} onValueChange={setSelectedAnalyst}>
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="Analist" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Tüm Analistler</SelectItem>
-                {analysts.map(analyst => (
-                  <SelectItem key={analyst} value={analyst}>{analyst}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Button variant="outline" size="sm">
-              <Filter className="h-4 w-4 mr-2" />
-              Filtrele
-            </Button>
           </div>
         </CardContent>
-      </div>
+      </Card>
 
-      {/* Tabs for Result Status */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="all">
             Tüm Sonuçlar ({resultStats.total})
           </TabsTrigger>
-          <TabsTrigger value="pass" className="text-green-700">
+          <TabsTrigger value="pass">
             Geçen ({resultStats.passed})
           </TabsTrigger>
-          <TabsTrigger value="fail" className="text-red-700">
+          <TabsTrigger value="fail">
             Kalan ({resultStats.failed})
           </TabsTrigger>
-          <TabsTrigger value="warning" className="text-orange-700">
+          <TabsTrigger value="warning">
             Uyarı ({resultStats.warning})
           </TabsTrigger>
         </TabsList>
@@ -479,11 +348,6 @@ export default function LaboratoryResultsPage() {
                         <h3 className="font-semibold text-lg text-gray-900">{result.testName}</h3>
                         {getPassStatusBadge(result.passStatus)}
                         {getPriorityBadge(result.priority)}
-                        {result.retestRequired && (
-                          <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200">
-                            Tekrar Gerekli
-                          </Badge>
-                        )}
                       </div>
                       
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-gray-600 mb-3">
@@ -516,7 +380,7 @@ export default function LaboratoryResultsPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-gray-600 mb-3">
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-gray-600">
                         <div className="flex items-center gap-1">
                           <Calendar className="h-3 w-3" />
                           {new Date(result.testDate).toLocaleDateString('tr-TR')}
@@ -538,12 +402,6 @@ export default function LaboratoryResultsPage() {
                           </div>
                         )}
                       </div>
-
-                      {result.remarks && (
-                        <div className="text-sm text-gray-600">
-                          <span className="font-medium">Notlar:</span> {result.remarks}
-                        </div>
-                      )}
                     </div>
                   </div>
 
@@ -556,12 +414,6 @@ export default function LaboratoryResultsPage() {
                       <Download className="h-4 w-4 mr-2" />
                       PDF
                     </Button>
-                    {result.retestRequired && (
-                      <Button size="sm">
-                        <RefreshCw className="h-4 w-4 mr-2" />
-                        Tekrarla
-                      </Button>
-                    )}
                   </div>
                 </div>
               </CardContent>
