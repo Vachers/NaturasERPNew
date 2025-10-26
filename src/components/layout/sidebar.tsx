@@ -310,32 +310,32 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Laboratuvar",
-    href: "/dashboard/laboratory",
+    href: "/dashboard/laboratuvar",
     icon: FlaskConical,
     children: [
       {
         title: "Analizler",
-        href: "/dashboard/laboratory/analyses",
+        href: "/dashboard/laboratuvar/analizler",
         icon: Circle
       },
       {
         title: "Yeni Analiz",
-        href: "/dashboard/laboratory/analyses/new",
+        href: "/dashboard/laboratuvar/analizler/new",
         icon: Plus
       },
       {
         title: "Numuneler",
-        href: "/dashboard/laboratory/samples",
+        href: "/dashboard/laboratuvar/numuneler",
         icon: Circle
       },
       {
         title: "Yeni Numune",
-        href: "/dashboard/laboratory/samples/new",
+        href: "/dashboard/laboratuvar/numuneler/new",
         icon: Plus
       },
       {
         title: "Test Sonuçları",
-        href: "/dashboard/laboratory/results",
+        href: "/dashboard/laboratuvar/sonuclar",
         icon: Circle
       },
     ],
@@ -347,49 +347,49 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Personel",
-    href: "/dashboard/personnel",
+    href: "/dashboard/personel",
     icon: Users,
     children: [
       {
         title: "Personel Listesi",
-        href: "/dashboard/personnel/employees",
+        href: "/dashboard/personel/calisan",
         icon: Circle
       },
       {
         title: "Maaş Yönetimi",
-        href: "/dashboard/personnel/salary",
+        href: "/dashboard/personel/maas",
         icon: Circle
       },
       {
         title: "Mesai Takibi",
-        href: "/dashboard/personnel/attendance",
+        href: "/dashboard/personel/mesai",
         icon: Circle
       },
       {
         title: "İzinler",
-        href: "/dashboard/personnel/leave",
+        href: "/dashboard/personel/izin",
         icon: Circle
       },
     ],
   },
   {
     title: "Kullanıcılar",
-    href: "/dashboard/users",
+    href: "/dashboard/kullanicilar",
     icon: UserCheck,
     children: [
       {
         title: "Kullanıcı Listesi",
-        href: "/dashboard/users/list",
+        href: "/dashboard/kullanicilar/liste",
         icon: Circle
       },
       {
         title: "Roller ve Yetkiler",
-        href: "/dashboard/users/roles",
+        href: "/dashboard/kullanicilar/roller",
         icon: Circle
       },
       {
         title: "Aktivite Logları",
-        href: "/dashboard/users/logs",
+        href: "/dashboard/kullanicilar/loglar",
         icon: Circle
       },
     ],
@@ -448,17 +448,17 @@ const sidebarItems: MenuItem[] = [
   },
   {
     title: "Sistem",
-    href: "/dashboard/system",
+    href: "/dashboard/sistem",
     icon: Database,
     children: [
       {
         title: "Sistem Ayarları",
-        href: "/dashboard/system/settings",
+        href: "/dashboard/sistem/ayarlar",
         icon: Circle
       },
       {
         title: "Yedekleme",
-        href: "/dashboard/system/backup",
+        href: "/dashboard/sistem/yedekleme",
         icon: Circle
       },
     ],
