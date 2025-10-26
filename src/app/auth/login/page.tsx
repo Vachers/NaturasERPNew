@@ -1,351 +1,242 @@
 "use client"
 
-import { useState } from "react"
+import * as React from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
+import { useAuth } from "@/components/auth/auth-provider"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Separator } from "@/components/ui/separator"
-import { 
-  Building2, 
-  Eye, 
-  EyeOff, 
-  Shield, 
-  Lock, 
-  User, 
-  Mail,
-  AlertCircle,
-  CheckCircle2,
-  TrendingUp,
-  Users,
-  Package,
-  BarChart3,
-  Fingerprint,
-  ArrowRight,
-  Sparkles
-} from "lucide-react"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Loader2, Eye, EyeOff, AlertCircle } from "lucide-react"
+import { FormProvider, FormInput, FormSubmitButton, useFormWithValidation } from "@/components/ui/form-validation"
+import { z } from "zod"
+
+// Login form validation schema
+const loginSchema = z.object({
+  email: z.string().email("Geçerli bir email adresi giriniz"),
+  password: z.string().min(1, "Şifre gereklidir"),
+  rememberMe: z.boolean().optional()
+})
+
+type LoginFormData = z.infer<typeof loginSchema>
 
 export default function LoginPage() {
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [showPassword, setShowPassword] = useState(false)
-  const [rememberMe, setRememberMe] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState("")
-  const [success, setSuccess] = useState(false)
   const router = useRouter()
+  const { login, user, isLoading } = useAuth()
+  const [error, setError] = React.useState<string>("")
+  const [showPassword, setShowPassword] = React.useState(false)
+  const [isSubmitting, setIsSubmitting] = React.useState(false)
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsLoading(true)
-    setError("")
+  const form = useFormWithValidation(loginSchema, {
+    email: "",
+    password: "",
+    rememberMe: false
+  })
 
-    // Manual validation to override HTML5 validation issues
-    if (!email || !password) {
-      setError("Lütfen tüm alanları doldurun.")
-      setIsLoading(false)
-      return
+  // Redirect if already logged in
+  React.useEffect(() => {
+    if (!isLoading && user) {
+      router.push("/dashboard")
     }
+  }, [user, isLoading, router])
+
+  const handleLogin = async (data: LoginFormData) => {
+    setError("")
+    setIsSubmitting(true)
 
     try {
-      // Call login API
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
+      // Call API directly for more control
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          email,
-          password
-        })
+        body: JSON.stringify(data),
       })
 
-      const data = await response.json()
+      const result = await response.json()
 
-      if (response.ok && data.success) {
-        setSuccess(true)
-        
-        // Store auth token and user data
-        localStorage.setItem("authToken", data.token)
-        localStorage.setItem("pareto-user", JSON.stringify(data.user))
-        
-        if (rememberMe) {
-          localStorage.setItem("rememberMe", "true")
-        }
-        
-        // Redirect after success animation
-        setTimeout(() => {
-          router.push("/dashboard")
-        }, 1000)
+      if (result.success) {
+        // Login successful, redirect to dashboard
+        router.push("/dashboard")
       } else {
-        setError(data.error || "Giriş sırasında bir hata oluştu.")
+        setError(result.error || "Giriş başarısız")
       }
     } catch (err) {
-      setError("Sunucu bağlantısında hata oluştu. Lütfen tekrar deneyin.")
+      setError("Bağlantı hatası. Lütfen tekrar deneyin.")
+      console.error("Login error:", err)
     } finally {
-      if (!success) {
-        setIsLoading(false)
-      }
+      setIsSubmitting(false)
     }
   }
 
-  const features = [
-    { icon: TrendingUp, text: "Gelişmiş Raporlama" },
-    { icon: Users, text: "Çoklu Kullanıcı Desteği" },
-    { icon: Package, text: "Stok Yönetimi" },
-    { icon: BarChart3, text: "Canlı Dashboard" }
-  ]
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    )
+  }
+
+  if (user) {
+    return null // Will redirect in useEffect
+  }
 
   return (
-    <div className="min-h-screen flex">
-      {/* Left Side - Login Form */}
-      <div className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-gray-50 via-white to-gray-50">
-        <div className="max-w-md w-full space-y-8">
-          {/* Logo */}
-          <div className="text-center">
-            <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-br from-blue-600 to-blue-700 rounded-2xl shadow-xl shadow-blue-600/20 mb-6">
-              <Building2 className="h-10 w-10 text-white" />
-            </div>
-            <h2 className="text-3xl font-bold text-gray-900 tracking-tight">
-              Hoş Geldiniz
-            </h2>
-            <p className="mt-2 text-sm text-gray-600">
-              Pareto Global Trading ERP Sistemine giriş yapın
-            </p>
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-md w-full space-y-8">
+        {/* Header */}
+        <div className="text-center">
+          <div className="mx-auto h-12 w-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+            <span className="text-white font-bold text-xl">P</span>
           </div>
+          <h2 className="text-3xl font-extrabold text-gray-900">
+            Pareto ERP'ye Giriş
+          </h2>
+          <p className="mt-2 text-sm text-gray-600">
+            Hesabınızla devam edin
+          </p>
+        </div>
 
-          {/* Form */}
-          <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-            {/* Success Message */}
-            {success && (
-              <Alert className="bg-green-50 border-green-200">
-                <CheckCircle2 className="h-4 w-4 text-green-600" />
-                <AlertDescription className="text-green-800">
-                  Giriş başarılı! Yönlendiriliyorsunuz...
-                </AlertDescription>
-              </Alert>
-            )}
+        {/* Login Form */}
+        <Card className="mt-8">
+          <CardHeader>
+            <CardTitle>Giriş Yap</CardTitle>
+            <CardDescription>
+              Email ve şifrenizi girerek sisteme giriş yapın
+            </CardDescription>
+          </CardHeader>
+          
+          <CardContent>
+            <form onSubmit={form.handleSubmit(handleLogin)} className="space-y-6">
+              <div className="space-y-4">
+                {/* Error Alert */}
+                {error && (
+                  <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
 
-            {/* Error Message */}
-            {error && (
-              <Alert variant="destructive" className="bg-red-50 border-red-200">
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-
-            <div className="space-y-5">
-              {/* Email Input */}
-              <div className="space-y-2">
-                <Label htmlFor="email" className="text-sm font-medium text-gray-700">
-                  E-posta Adresi
-                </Label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <Mail className="h-5 w-5 text-gray-400" />
-                  </div>
+                {/* Email Field */}
+                <div className="space-y-2">
+                  <Label htmlFor="email">
+                    Email Adresi <span className="text-destructive">*</span>
+                  </Label>
                   <Input
                     id="email"
-                    name="email"
                     type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="pl-10 h-12 border-gray-200 focus:border-blue-500 focus:ring-blue-500 transition-colors"
                     placeholder="ornek@pareto.com"
-                    disabled={isLoading || success}
+                    disabled={isSubmitting}
+                    {...form.register("email")}
                   />
+                  {form.formState.errors.email && (
+                    <p className="text-sm text-destructive flex items-center gap-1">
+                      <AlertCircle className="h-4 w-4" />
+                      {form.formState.errors.email.message}
+                    </p>
+                  )}
                 </div>
-              </div>
 
-              {/* Password Input */}
-              <div className="space-y-2">
-                <Label htmlFor="password" className="text-sm font-medium text-gray-700">
-                  Şifre
-                </Label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <Lock className="h-5 w-5 text-gray-400" />
+                {/* Password Field */}
+                <div className="space-y-2">
+                  <Label htmlFor="password">
+                    Şifre <span className="text-destructive">*</span>
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPassword ? "text" : "password"}
+                      placeholder="Şifrenizi girin"
+                      disabled={isSubmitting}
+                      {...form.register("password")}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent"
+                      onClick={() => setShowPassword(!showPassword)}
+                      disabled={isSubmitting}
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </Button>
                   </div>
-                  <Input
-                    id="password"
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="pl-10 pr-12 h-12 border-gray-200 focus:border-blue-500 focus:ring-blue-500 transition-colors"
-                    placeholder="••••••••"
-                    disabled={isLoading || success}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                    disabled={isLoading || success}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-5 w-5 text-gray-400 hover:text-gray-600" />
-                    ) : (
-                      <Eye className="h-5 w-5 text-gray-400 hover:text-gray-600" />
-                    )}
-                  </button>
+                  {form.formState.errors.password && (
+                    <p className="text-sm text-destructive flex items-center gap-1">
+                      <AlertCircle className="h-4 w-4" />
+                      {form.formState.errors.password.message}
+                    </p>
+                  )}
                 </div>
-              </div>
 
-              {/* Remember Me & Forgot Password */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center">
-                  <Checkbox 
-                    id="remember-me"
-                    checked={rememberMe}
-                    onCheckedChange={(checked) => setRememberMe(checked as boolean)}
-                    disabled={isLoading || success}
+                {/* Remember Me */}
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="rememberMe"
+                    disabled={isSubmitting}
+                    {...form.register("rememberMe")}
                   />
-                  <Label 
-                    htmlFor="remember-me" 
-                    className="ml-2 text-sm text-gray-600 cursor-pointer"
-                  >
+                  <Label htmlFor="rememberMe" className="text-sm font-normal">
                     Beni hatırla
                   </Label>
                 </div>
-                <Link 
-                  href="/auth/forgot-password" 
-                  className="text-sm text-blue-600 hover:text-blue-500 transition-colors"
+              </div>
+
+              <div className="mt-6">
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={isSubmitting}
                 >
-                  Şifremi unuttum
-                </Link>
+                  {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Giriş Yap
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+
+          <CardFooter className="flex flex-col space-y-4">
+            <div className="text-sm text-gray-600">
+              <p className="text-center">Demo Kullanıcıları:</p>
+              <div className="mt-2 space-y-1 text-xs">
+                <p><strong>Admin:</strong> admin@pareto.com / 123456</p>
+                <p><strong>Müdür:</strong> mudur@pareto.com / 123456</p>
+                <p><strong>Kullanıcı:</strong> kullanici@pareto.com / 123456</p>
               </div>
             </div>
+          </CardFooter>
+        </Card>
 
-            {/* Submit Button */}
-            <Button
-              type="submit"
-              className="w-full h-12 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-medium rounded-lg transition-all transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
-              disabled={isLoading || success}
-            >
-              {isLoading ? (
-                <div className="flex items-center justify-center">
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                  Giriş yapılıyor...
-                </div>
-              ) : success ? (
-                <div className="flex items-center justify-center">
-                  <CheckCircle2 className="w-5 h-5 mr-2" />
-                  Başarılı!
-                </div>
-              ) : (
-                <div className="flex items-center justify-center">
-                  <span>Giriş Yap</span>
-                  <ArrowRight className="w-5 h-5 ml-2" />
-                </div>
-              )}
-            </Button>
-
-            {/* Demo Info */}
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <Separator className="w-full" />
+        {/* Features */}
+        <div className="mt-8">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="text-center">
+              <div className="mx-auto h-8 w-8 bg-blue-100 rounded-lg flex items-center justify-center">
+                <span className="text-blue-600 text-sm">🔒</span>
               </div>
-              <div className="relative flex justify-center text-sm">
-                <span className="px-4 bg-white text-gray-500">Demo Bilgileri</span>
-              </div>
+              <p className="mt-2 text-xs text-gray-600">Güvenli Giriş</p>
             </div>
-
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-              <div className="flex items-start space-x-3">
-                <Shield className="h-5 w-5 text-blue-600 mt-0.5 flex-shrink-0" />
-                <div className="flex-1 text-sm">
-                  <p className="font-semibold text-blue-900">Test Hesabları</p>
-                  <p className="text-blue-700 mt-1">
-                    E-posta: <code className="bg-blue-100 px-1 py-0.5 rounded">ornek@pareto.com</code>
-                  </p>
-                  <p className="text-blue-700">
-                    Şifre: <code className="bg-blue-100 px-1 py-0.5 rounded">123456</code>
-                  </p>
-                  <p className="text-blue-700 text-xs mt-2 opacity-75">
-                    Diğer: admin@pareto.com / 123456 | test@pareto.com / test123
-                  </p>
-                </div>
+            <div className="text-center">
+              <div className="mx-auto h-8 w-8 bg-green-100 rounded-lg flex items-center justify-center">
+                <span className="text-green-600 text-sm">⚡</span>
               </div>
+              <p className="mt-2 text-xs text-gray-600">Hızlı Erişim</p>
             </div>
-          </form>
-
-          {/* Footer */}
-          <div className="text-center text-xs text-gray-500">
-            <p>© 2024 Pareto Global Trading. Tüm hakları saklıdır.</p>
-            <p className="mt-1">v1.0.0 | Güvenli Bağlantı</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Right Side - Feature Showcase */}
-      <div className="hidden lg:flex lg:flex-1 bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 relative overflow-hidden">
-        {/* Background Pattern */}
-        <div className="absolute inset-0 bg-grid-white/10 bg-grid-16 [mask-image:radial-gradient(ellipse_at_center,transparent_20%,black)]" />
-        
-        <div className="relative flex-1 flex items-center justify-center p-12">
-          <div className="max-w-lg">
-            {/* Title */}
-            <div className="mb-8">
-              <h1 className="text-4xl font-bold text-white mb-4">
-                Pareto Global Trading
-                <span className="block text-2xl font-normal text-blue-100 mt-2">
-                  ERP Yönetim Sistemi
-                </span>
-              </h1>
-              <p className="text-blue-100 leading-relaxed">
-                İşletmenizin tüm süreçlerini tek bir platformdan yönetin. 
-                Güçlü raporlama, gerçek zamanlı takip ve gelişmiş analitik araçlarıyla 
-                verimliliğinizi artırın.
-              </p>
-            </div>
-
-            {/* Features */}
-            <div className="grid grid-cols-2 gap-4 mb-8">
-              {features.map((feature, index) => (
-                <div 
-                  key={index} 
-                  className="flex items-center space-x-3 bg-white/10 backdrop-blur-sm rounded-lg p-3 border border-white/20"
-                >
-                  <feature.icon className="h-5 w-5 text-blue-200" />
-                  <span className="text-white text-sm font-medium">{feature.text}</span>
-                </div>
-              ))}
-            </div>
-
-            {/* Stats */}
-            <div className="grid grid-cols-3 gap-4 pt-8 border-t border-white/20">
-              <div className="text-center">
-                <div className="text-3xl font-bold text-white">15+</div>
-                <div className="text-sm text-blue-200">Modül</div>
+            <div className="text-center">
+              <div className="mx-auto h-8 w-8 bg-purple-100 rounded-lg flex items-center justify-center">
+                <span className="text-purple-600 text-sm">📊</span>
               </div>
-              <div className="text-center">
-                <div className="text-3xl font-bold text-white">100%</div>
-                <div className="text-sm text-blue-200">Güvenli</div>
-              </div>
-              <div className="text-center">
-                <div className="text-3xl font-bold text-white">7/24</div>
-                <div className="text-sm text-blue-200">Destek</div>
-              </div>
-            </div>
-
-            {/* Security Badge */}
-            <div className="mt-8 flex items-center justify-center">
-              <div className="inline-flex items-center space-x-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2 border border-white/20">
-                <Fingerprint className="h-4 w-4 text-green-300" />
-                <span className="text-sm text-white">256-bit SSL Şifreleme</span>
-              </div>
+              <p className="mt-2 text-xs text-gray-600">Gelişmiş ERP</p>
             </div>
           </div>
         </div>
-
-        {/* Decorative Elements */}
-        <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-br from-blue-400/20 to-transparent rounded-full blur-3xl" />
-        <div className="absolute bottom-0 left-0 w-96 h-96 bg-gradient-to-tr from-indigo-400/20 to-transparent rounded-full blur-3xl" />
       </div>
     </div>
   )
