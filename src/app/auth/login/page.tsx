@@ -1,5 +1,8 @@
 "use client"
 
+// Disable static generation for this page to prevent SSG errors with AuthProvider
+export const dynamic = 'force-dynamic'
+
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/components/auth/auth-provider"

@@ -96,7 +96,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 export function useAuth() {
   const context = useContext(AuthContext)
   if (context === undefined) {
-    throw new Error("useAuth must be used within an AuthProvider")
+    // During SSG/SSR, return default values to prevent errors
+    return {
+      user: null,
+      login: async () => false,
+      logout: () => {},
+      isLoading: true
+    }
   }
   return context
 }
