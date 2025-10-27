@@ -9,10 +9,10 @@ const prisma = new PrismaClient();
 // GET - Fetch employee documents
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const employeeId = params.id;
+    const { id: employeeId } = await params;
 
     // Verify employee exists
     const employee = await prisma.employee.findUnique({
@@ -49,10 +49,10 @@ export async function GET(
 // POST - Upload new document
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const employeeId = params.id;
+    const { id: employeeId } = await params;
 
     // Verify employee exists
     const employee = await prisma.employee.findUnique({

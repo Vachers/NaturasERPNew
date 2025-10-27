@@ -9,10 +9,10 @@ const prisma = new PrismaClient();
 // GET - Download employee document
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string; documentId: string } }
+  { params }: { params: Promise<{ id: string; documentId: string }> }
 ) {
   try {
-    const { id: employeeId, documentId } = params;
+    const { id: employeeId, documentId } = await params;
 
     // Verify employee exists
     const employee = await prisma.employee.findUnique({
