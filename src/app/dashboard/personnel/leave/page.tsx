@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState } from "react"
+import React, { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -99,6 +99,7 @@ interface LeaveBalance {
   }
 }
 
+// Şu an için mock data'yı tutuyoruz, ancak API'den veriyi çekeceğiz
 const mockLeaveRequests: LeaveRequest[] = [
   {
     id: "LR-001",
@@ -341,8 +342,67 @@ export default function LeavePage() {
   const [selectedLeaveType, setSelectedLeaveType] = useState<string>("all")
   const [isNewLeaveOpen, setIsNewLeaveOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<"requests" | "balances" | "calendar">("requests")
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([])
+  const [leaveBalances, setLeaveBalances] = useState<LeaveBalance[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const filteredLeaveRequests = mockLeaveRequests.filter(request => {
+  // API'den leave verilerini çek
+  useEffect(() => {
+    const fetchLeaveData = async () => {
+      try {
+        setLoading(true)
+        const response = await fetch('/api/personnel/leaves')
+        if (!response.ok) {
+          throw new Error('İzin verileri alınamadı')
+        }
+        const data = await response.json()
+        if (data.success) {
+          // API'den gelen veriyi UI formatına dönüştür
+          const transformedRequests = data.data.map((leave: any) => ({
+            id: leave.id,
+            employeeId: leave.employeeId,
+            employeeName: leave.employee.fullName,
+            employeeNumber: leave.employee.code,
+            department: leave.employee.department?.name || "Bilinmiyor",
+            position: leave.employee.position?.title || "Bilinmiyor",
+            leaveType: leave.leaveType.toLowerCase(),
+            startDate: new Date(leave.startDate).toISOString().split('T')[0],
+            endDate: new Date(leave.endDate).toISOString().split('T')[0],
+            totalDays: leave.totalDays,
+            reason: leave.reason,
+            status: leave.status.toLowerCase(),
+            appliedDate: new Date(leave.createdAt).toISOString().split('T')[0],
+            approvedBy: leave.approver?.fullName || undefined,
+            approvedDate: leave.approvedAt ? new Date(leave.approvedAt).toISOString().split('T')[0] : undefined,
+            rejectionReason: leave.rejectionReason || undefined,
+            emergencyContact: leave.emergencyContact || undefined,
+            medicalCertificate: false, // API'de bu field yok
+            attachments: leave.attachments || [],
+            coveringEmployee: undefined, // API'de bu field yok
+            handoverNotes: undefined, // API'de bu field yok
+            returnDate: undefined, // API'de bu field yok
+            actualReturnDate: undefined // API'de bu field yok
+          }))
+          setLeaveRequests(transformedRequests)
+
+          // Mock leave balances - gerçek API'de bu veriler farklı endpoint'ten gelecek
+          setLeaveBalances(mockLeaveBalances)
+        } else {
+          setError('Veri alınamadı')
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Bilinmeyen hata')
+        console.error('Leave data fetch error:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchLeaveData()
+  }, [])
+
+  const filteredLeaveRequests = leaveRequests.filter(request => {
     const matchesSearch = request.employeeName.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          request.employeeNumber.includes(searchQuery) ||
                          request.reason.toLowerCase().includes(searchQuery.toLowerCase())
@@ -353,25 +413,47 @@ export default function LeavePage() {
     return matchesSearch && matchesDepartment && matchesStatus && matchesLeaveType
   })
 
-  const departments = Array.from(new Set(mockLeaveRequests.map(r => r.department))).sort()
-  const leaveTypes = Array.from(new Set(mockLeaveRequests.map(r => r.leaveType))).sort()
+  const departments = Array.from(new Set(leaveRequests.map(r => r.department))).sort()
+  const leaveTypes = Array.from(new Set(leaveRequests.map(r => r.leaveType))).sort()
 
   const leaveStats = {
-    totalRequests: mockLeaveRequests.length,
-    pendingRequests: mockLeaveRequests.filter(r => r.status === "pending").length,
-    approvedRequests: mockLeaveRequests.filter(r => r.status === "approved").length,
-    rejectedRequests: mockLeaveRequests.filter(r => r.status === "rejected").length,
-    totalDaysRequested: mockLeaveRequests.reduce((acc, r) => acc + r.totalDays, 0),
-    avgRequestDays: Math.round(mockLeaveRequests.reduce((acc, r) => acc + r.totalDays, 0) / mockLeaveRequests.length),
+    totalRequests: leaveRequests.length,
+    pendingRequests: leaveRequests.filter(r => r.status === "pending").length,
+    approvedRequests: leaveRequests.filter(r => r.status === "approved").length,
+    rejectedRequests: leaveRequests.filter(r => r.status === "rejected").length,
+    totalDaysRequested: leaveRequests.reduce((acc, r) => acc + r.totalDays, 0),
+    avgRequestDays: leaveRequests.length > 0 ? Math.round(leaveRequests.reduce((acc, r) => acc + r.totalDays, 0) / leaveRequests.length) : 0,
     mostCommonType: "annual",
-    urgentRequests: mockLeaveRequests.filter(r => r.leaveType === "emergency" || r.leaveType === "sick").length
+    urgentRequests: leaveRequests.filter(r => r.leaveType === "emergency" || r.leaveType === "sick").length
   }
 
   const balanceStats = {
-    totalAnnualLeave: mockLeaveBalances.reduce((acc, b) => acc + b.annualLeave.remaining, 0),
-    totalSickLeave: mockLeaveBalances.reduce((acc, b) => acc + b.sickLeave.remaining, 0),
-    totalPersonalLeave: mockLeaveBalances.reduce((acc, b) => acc + b.personalLeave.remaining, 0),
-    employeesWithLowBalance: mockLeaveBalances.filter(b => b.annualLeave.remaining < 5).length
+    totalAnnualLeave: leaveBalances.reduce((acc, b) => acc + b.annualLeave.remaining, 0),
+    totalSickLeave: leaveBalances.reduce((acc, b) => acc + b.sickLeave.remaining, 0),
+    totalPersonalLeave: leaveBalances.reduce((acc, b) => acc + b.personalLeave.remaining, 0),
+    employeesWithLowBalance: leaveBalances.filter(b => b.annualLeave.remaining < 5).length
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-8">
+        <div className="flex items-center justify-center py-12">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+          <span className="ml-2 text-gray-600">İzin verileri yükleniyor...</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-8">
+        <div className="text-center py-8">
+          <p className="text-red-600 mb-2">Hata: {error}</p>
+          <p className="text-gray-600">İzin verileri yüklenirken bir hata oluştu.</p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -842,7 +924,7 @@ export default function LeavePage() {
 
           {/* Leave Balances List */}
           <div className="space-y-4">
-            {mockLeaveBalances.map((balance) => (
+            {leaveBalances.map((balance) => (
               <Card key={balance.employeeId} className="hover:shadow-md transition-shadow">
                 <CardContent className="pt-6">
                   <div className="flex items-start justify-between">

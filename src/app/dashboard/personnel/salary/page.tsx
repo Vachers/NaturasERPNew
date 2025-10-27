@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState } from "react"
+import React, { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -69,6 +69,7 @@ interface SalaryRecord {
   overtimeHours: number
 }
 
+// Şu an için mock data'yı tutuyoruz, ancak API'den veriyi çekeceğiz
 const mockSalaryRecords: SalaryRecord[] = [
   {
     id: "SAL-001",
@@ -304,8 +305,67 @@ export default function SalaryPage() {
   const [selectedStatus, setSelectedStatus] = useState<string>("all")
   const [selectedMonth, setSelectedMonth] = useState<string>("all")
   const [isNewSalaryOpen, setIsNewSalaryOpen] = useState(false)
+  const [salaryRecords, setSalaryRecords] = useState<SalaryRecord[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const filteredSalaries = mockSalaryRecords.filter(salary => {
+  // API'den salary verilerini çek
+  useEffect(() => {
+    const fetchSalaryData = async () => {
+      try {
+        setLoading(true)
+        const response = await fetch('/api/personnel/salary')
+        if (!response.ok) {
+          throw new Error('Salary verileri alınamadı')
+        }
+        const data = await response.json()
+        if (data.success) {
+          // API'den gelen veriyi UI formatına dönüştür
+          const transformedData = data.data.map((salary: any) => ({
+            id: salary.id,
+            employeeId: salary.employeeId,
+            employeeName: salary.employee.fullName,
+            employeeNumber: salary.employee.code,
+            department: salary.employee.departmentId ? "Departman " + salary.employee.departmentId : "Bilinmiyor",
+            position: salary.employee.positionId ? "Pozisyon " + salary.employee.positionId : "Bilinmiyor",
+            salaryMonth: `${salary.year}-${String(salary.month).padStart(2, '0')}`,
+            baseSalary: salary.grossSalary || 0,
+            overtime: 0, // API'de bu field yok, 0 olarak ayarla
+            bonus: salary.bonuses || 0,
+            commission: 0, // API'de bu field yok
+            allowances: 0, // API'de bu field yok
+            deductions: salary.deductions || 0,
+            taxes: Math.round((salary.grossSalary || 0) * 0.15), // %15 vergi hesapla
+            socialSecurity: Math.round((salary.grossSalary || 0) * 0.14), // %14 SGK hesapla
+            netSalary: salary.netSalary || 0,
+            currency: "TRY",
+            paymentDate: salary.paymentDate ? new Date(salary.paymentDate).toISOString().split('T')[0] : "",
+            paymentStatus: salary.status === 'PAID' ? 'paid' : salary.status === 'PENDING' ? 'pending' : 'delayed',
+            paymentMethod: "bank_transfer",
+            bankAccount: "TR12 3456 7890 1234 5678 9012", // Mock data
+            notes: salary.notes || "",
+            approvedBy: "İK Müdürü",
+            approvedDate: salary.createdAt ? new Date(salary.createdAt).toISOString().split('T')[0] : "",
+            workingDays: 22,
+            workingHours: 176,
+            overtimeHours: 0
+          }))
+          setSalaryRecords(transformedData)
+        } else {
+          setError('Veri alınamadı')
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Bilinmeyen hata')
+        console.error('Salary data fetch error:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchSalaryData()
+  }, [])
+
+  const filteredSalaries = salaryRecords.filter(salary => {
     const matchesSearch = salary.employeeName.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          salary.employeeNumber.includes(searchQuery) ||
                          salary.position.toLowerCase().includes(searchQuery.toLowerCase())
@@ -316,20 +376,42 @@ export default function SalaryPage() {
     return matchesSearch && matchesDepartment && matchesStatus && matchesMonth
   })
 
-  const departments = Array.from(new Set(mockSalaryRecords.map(s => s.department))).sort()
-  const months = Array.from(new Set(mockSalaryRecords.map(s => s.salaryMonth))).sort()
+  const departments = Array.from(new Set(salaryRecords.map(s => s.department))).sort()
+  const months = Array.from(new Set(salaryRecords.map(s => s.salaryMonth))).sort()
 
   const salaryStats = {
-    totalPayroll: mockSalaryRecords.reduce((acc, s) => acc + s.netSalary, 0),
-    avgSalary: Math.round(mockSalaryRecords.reduce((acc, s) => acc + s.netSalary, 0) / mockSalaryRecords.length),
-    totalEmployees: mockSalaryRecords.length,
-    paidCount: mockSalaryRecords.filter(s => s.paymentStatus === "paid").length,
-    pendingCount: mockSalaryRecords.filter(s => s.paymentStatus === "pending").length,
-    delayedCount: mockSalaryRecords.filter(s => s.paymentStatus === "delayed").length,
-    totalOvertimePay: mockSalaryRecords.reduce((acc, s) => acc + s.overtime, 0),
-    totalBonuses: mockSalaryRecords.reduce((acc, s) => acc + s.bonus, 0),
-    totalTaxes: mockSalaryRecords.reduce((acc, s) => acc + s.taxes, 0),
-    totalDeductions: mockSalaryRecords.reduce((acc, s) => acc + s.deductions, 0)
+    totalPayroll: salaryRecords.reduce((acc, s) => acc + s.netSalary, 0),
+    avgSalary: salaryRecords.length > 0 ? Math.round(salaryRecords.reduce((acc, s) => acc + s.netSalary, 0) / salaryRecords.length) : 0,
+    totalEmployees: salaryRecords.length,
+    paidCount: salaryRecords.filter(s => s.paymentStatus === "paid").length,
+    pendingCount: salaryRecords.filter(s => s.paymentStatus === "pending").length,
+    delayedCount: salaryRecords.filter(s => s.paymentStatus === "delayed").length,
+    totalOvertimePay: salaryRecords.reduce((acc, s) => acc + s.overtime, 0),
+    totalBonuses: salaryRecords.reduce((acc, s) => acc + s.bonus, 0),
+    totalTaxes: salaryRecords.reduce((acc, s) => acc + s.taxes, 0),
+    totalDeductions: salaryRecords.reduce((acc, s) => acc + s.deductions, 0)
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-8">
+        <div className="flex items-center justify-center py-12">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+          <span className="ml-2 text-gray-600">Maaş verileri yükleniyor...</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-8">
+        <div className="text-center py-8">
+          <p className="text-red-600 mb-2">Hata: {error}</p>
+          <p className="text-gray-600">Maaş verileri yüklenirken bir hata oluştu.</p>
+        </div>
+      </div>
+    )
   }
 
   return (

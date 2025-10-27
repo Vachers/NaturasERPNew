@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState } from "react"
+import React, { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -72,6 +72,7 @@ interface AttendanceRecord {
   breaks: number
 }
 
+// Şu an için mock data'yı tutuyoruz, ancak API'den veriyi çekeceğiz
 const mockAttendanceRecords: AttendanceRecord[] = [
   {
     id: "ATT-001",
@@ -271,8 +272,80 @@ export default function AttendancePage() {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date())
   const [isNewRecordOpen, setIsNewRecordOpen] = useState(false)
   const [selectedView, setSelectedView] = useState<"daily" | "weekly" | "monthly">("daily")
+  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const filteredAttendance = mockAttendanceRecords.filter(record => {
+  // API'den attendance verilerini çek
+  useEffect(() => {
+    const fetchAttendanceData = async () => {
+      try {
+        setLoading(true)
+        const response = await fetch('/api/personnel/attendance')
+        if (!response.ok) {
+          throw new Error('Devam verileri alınamadı')
+        }
+        const data = await response.json()
+        if (data.success) {
+          // API'den gelen veriyi UI formatına dönüştür
+          const transformedData = data.data.map((attendance: any) => ({
+            id: attendance.id,
+            employeeId: attendance.employeeId,
+            employeeName: attendance.employee.fullName,
+            employeeNumber: attendance.employee.code,
+            department: attendance.employee.departmentId ? "Departman " + attendance.employee.departmentId : "Bilinmiyor",
+            position: "Pozisyon",
+            date: new Date(attendance.date).toISOString().split('T')[0],
+            checkInTime: attendance.checkIn ? new Date(attendance.checkIn).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : undefined,
+            checkOutTime: attendance.checkOut ? new Date(attendance.checkOut).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : undefined,
+            breakStart: "12:00", // Mock data
+            breakEnd: "13:00", // Mock data
+            workingHours: calculateWorkingHours(attendance.checkIn, attendance.checkOut),
+            overtimeHours: attendance.overtime || 0,
+            lateMinutes: 0, // Mock hesaplama
+            earlyLeaveMinutes: 0, // Mock hesaplama
+            status: determineAttendanceStatus(attendance.checkIn, attendance.checkOut, attendance.overtime),
+            locationCheckIn: "İstanbul Ofis", // Mock data
+            locationCheckOut: "İstanbul Ofis", // Mock data
+            deviceType: "biometric" as const,
+            notes: attendance.notes || "",
+            shift: "morning" as const,
+            expectedStart: "09:00",
+            expectedEnd: "18:00",
+            breaks: attendance.breakTime ? Math.round(attendance.breakTime) : 1
+          }))
+          setAttendanceRecords(transformedData)
+        } else {
+          setError('Veri alınamadı')
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Bilinmeyen hata')
+        console.error('Attendance data fetch error:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchAttendanceData()
+  }, [])
+
+  // Yardımcı fonksiyonlar
+  const calculateWorkingHours = (checkIn: string | null, checkOut: string | null): number => {
+    if (!checkIn || !checkOut) return 0
+    const start = new Date(checkIn)
+    const end = new Date(checkOut)
+    const diffMs = end.getTime() - start.getTime()
+    return Math.round((diffMs / (1000 * 60 * 60)) * 10) / 10 // Saat cinsinden, 1 ondalık
+  }
+
+  const determineAttendanceStatus = (checkIn: string | null, checkOut: string | null, overtime: number): AttendanceRecord['status'] => {
+    if (!checkIn) return "absent"
+    if (overtime && overtime > 0) return "overtime"
+    if (!checkOut) return "present"
+    return "present"
+  }
+
+  const filteredAttendance = attendanceRecords.filter(record => {
     const matchesSearch = record.employeeName.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          record.employeeNumber.includes(searchQuery) ||
                          record.position.toLowerCase().includes(searchQuery.toLowerCase())
@@ -282,17 +355,39 @@ export default function AttendancePage() {
     return matchesSearch && matchesDepartment && matchesStatus
   })
 
-  const departments = Array.from(new Set(mockAttendanceRecords.map(r => r.department))).sort()
+  const departments = Array.from(new Set(attendanceRecords.map(r => r.department))).sort()
 
   const attendanceStats = {
-    totalPresent: mockAttendanceRecords.filter(r => r.status === "present" || r.status === "overtime" || r.status === "late").length,
-    totalAbsent: mockAttendanceRecords.filter(r => r.status === "absent").length,
-    totalLate: mockAttendanceRecords.filter(r => r.status === "late").length,
-    totalLeave: mockAttendanceRecords.filter(r => r.status === "leave").length,
-    avgWorkingHours: Math.round((mockAttendanceRecords.reduce((acc, r) => acc + r.workingHours, 0) / mockAttendanceRecords.length) * 10) / 10,
-    totalOvertimeHours: mockAttendanceRecords.reduce((acc, r) => acc + r.overtimeHours, 0),
-    avgLateMinutes: Math.round(mockAttendanceRecords.reduce((acc, r) => acc + r.lateMinutes, 0) / mockAttendanceRecords.length),
-    attendanceRate: Math.round((mockAttendanceRecords.filter(r => r.status !== "absent" && r.status !== "leave").length / mockAttendanceRecords.length) * 100)
+    totalPresent: attendanceRecords.filter(r => r.status === "present" || r.status === "overtime" || r.status === "late").length,
+    totalAbsent: attendanceRecords.filter(r => r.status === "absent").length,
+    totalLate: attendanceRecords.filter(r => r.status === "late").length,
+    totalLeave: attendanceRecords.filter(r => r.status === "leave").length,
+    avgWorkingHours: attendanceRecords.length > 0 ? Math.round((attendanceRecords.reduce((acc, r) => acc + r.workingHours, 0) / attendanceRecords.length) * 10) / 10 : 0,
+    totalOvertimeHours: attendanceRecords.reduce((acc, r) => acc + r.overtimeHours, 0),
+    avgLateMinutes: attendanceRecords.length > 0 ? Math.round(attendanceRecords.reduce((acc, r) => acc + r.lateMinutes, 0) / attendanceRecords.length) : 0,
+    attendanceRate: attendanceRecords.length > 0 ? Math.round((attendanceRecords.filter(r => r.status !== "absent" && r.status !== "leave").length / attendanceRecords.length) * 100) : 0
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-8">
+        <div className="flex items-center justify-center py-12">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+          <span className="ml-2 text-gray-600">Devam verileri yükleniyor...</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-8">
+        <div className="text-center py-8">
+          <p className="text-red-600 mb-2">Hata: {error}</p>
+          <p className="text-gray-600">Devam verileri yüklenirken bir hata oluştu.</p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -508,7 +603,7 @@ export default function AttendancePage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-600">Aktif Personel</p>
-                <p className="text-2xl font-bold text-blue-600">{mockAttendanceRecords.length}</p>
+                <p className="text-2xl font-bold text-blue-600">{attendanceRecords.length}</p>
                 <p className="text-xs text-gray-500 mt-1">Toplam kayıt</p>
               </div>
               <Users className="h-8 w-8 text-blue-600" />
