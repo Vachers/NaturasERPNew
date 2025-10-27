@@ -4,22 +4,14 @@ import { z } from "zod"
 
 // Validation schemas
 const createDriverSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  phone: z.string().min(1, "Phone is required"),
+  companyId: z.string().min(1, "Company ID is required"),
+  firstName: z.string().min(1, "First name is required"),
+  lastName: z.string().min(1, "Last name is required"),
+  phone: z.string().optional().nullable(),
   email: z.string().email().optional().nullable(),
   licenseNumber: z.string().min(1, "License number is required"),
-  licenseType: z.string().min(1, "License type is required"),
-  licenseExpiry: z.string().datetime().optional().nullable(),
-  nationalId: z.string().optional().nullable(),
-  address: z.string().optional().nullable(),
-  emergencyContact: z.string().optional().nullable(),
-  emergencyPhone: z.string().optional().nullable(),
-  bloodType: z.string().optional().nullable(),
-  status: z.enum(["active", "inactive", "on_leave"]).default("active"),
-  available: z.boolean().default(true),
-  joinedDate: z.string().datetime().optional().nullable(),
-  notes: z.string().optional().nullable(),
-  vehicleId: z.string().optional().nullable()
+  isActive: z.boolean().default(true),
+  rating: z.number().min(0).max(5).optional().nullable()
 })
 
 const updateDriverSchema = createDriverSchema.partial().extend({
@@ -33,8 +25,8 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get("page") || "1")
     const limit = parseInt(searchParams.get("limit") || "20")
     const search = searchParams.get("search") || ""
-    const status = searchParams.get("status")
-    const available = searchParams.get("available")
+    const companyId = searchParams.get("companyId")
+    const isActive = searchParams.get("isActive")
     const sortBy = searchParams.get("sortBy") || "createdAt"
     const sortOrder = searchParams.get("sortOrder") || "desc"
 
@@ -43,41 +35,39 @@ export async function GET(request: NextRequest) {
     
     if (search) {
       where.OR = [
-        { name: { contains: search, mode: "insensitive" } },
+        { firstName: { contains: search, mode: "insensitive" } },
+        { lastName: { contains: search, mode: "insensitive" } },
         { phone: { contains: search, mode: "insensitive" } },
-        { licenseNumber: { contains: search, mode: "insensitive" } },
-        { nationalId: { contains: search, mode: "insensitive" } }
+        { licenseNumber: { contains: search, mode: "insensitive" } }
       ]
     }
     
-    if (status) {
-      where.status = status
+    if (companyId) {
+      where.companyId = companyId
     }
     
-    if (available !== null && available !== undefined && available !== "") {
-      where.available = available === "true"
+    if (isActive !== null && isActive !== undefined && isActive !== "") {
+      where.isActive = isActive === "true"
     }
 
     // Get total count for pagination
-    const totalCount = await prisma.driver.count({ where })
+    const totalCount = await prisma.logisticDriver.count({ where })
     const totalPages = Math.ceil(totalCount / limit)
 
     // Fetch drivers with pagination
-    const drivers = await prisma.driver.findMany({
+    const drivers = await prisma.logisticDriver.findMany({
       where,
       include: {
-        vehicle: {
+        company: {
           select: {
             id: true,
-            plate: true,
-            brand: true,
-            model: true,
-            type: true
+            name: true,
+            code: true
           }
         },
         shipments: {
           where: {
-            status: { in: ["pending", "in_transit", "loading"] }
+            status: { in: ["PLANNED", "IN_TRANSIT"] }
           },
           select: {
             id: true,
@@ -98,30 +88,21 @@ export async function GET(request: NextRequest) {
     })
 
     // Calculate statistics
-    const statistics = await prisma.driver.aggregate({
+    const statistics = await prisma.logisticDriver.aggregate({
       where,
       _count: {
         id: true
       }
     })
 
-    const statusCounts = await prisma.driver.groupBy({
-      by: ["status"],
-      _count: {
-        id: true
-      }
-    })
-
-    const availableCount = await prisma.driver.count({
-      where: { available: true, status: "active" }
+    const activeCount = await prisma.logisticDriver.count({
+      where: { isActive: true }
     })
 
     const stats = {
       total: statistics._count.id,
-      active: statusCounts.find(s => s.status === "active")?._count.id || 0,
-      inactive: statusCounts.find(s => s.status === "inactive")?._count.id || 0,
-      onLeave: statusCounts.find(s => s.status === "on_leave")?._count.id || 0,
-      available: availableCount
+      active: activeCount,
+      inactive: statistics._count.id - activeCount
     }
 
     return NextResponse.json({
@@ -151,7 +132,7 @@ export async function POST(request: NextRequest) {
     const validatedData = createDriverSchema.parse(body)
 
     // Check for duplicate license number
-    const existingDriver = await prisma.driver.findFirst({
+    const existingDriver = await prisma.logisticDriver.findFirst({
       where: { licenseNumber: validatedData.licenseNumber }
     })
 
@@ -162,37 +143,23 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // If vehicleId is provided, check if vehicle exists and is available
-    if (validatedData.vehicleId) {
-      const vehicle = await prisma.vehicle.findUnique({
-        where: { id: validatedData.vehicleId },
-        include: { driver: true }
-      })
+    // Check if company exists
+    const company = await prisma.logisticCompany.findUnique({
+      where: { id: validatedData.companyId }
+    })
 
-      if (!vehicle) {
-        return NextResponse.json(
-          { success: false, error: "Vehicle not found" },
-          { status: 400 }
-        )
-      }
-
-      if (vehicle.driver) {
-        return NextResponse.json(
-          { success: false, error: "Vehicle is already assigned to another driver" },
-          { status: 400 }
-        )
-      }
+    if (!company) {
+      return NextResponse.json(
+        { success: false, error: "Company not found" },
+        { status: 400 }
+      )
     }
 
     // Create the driver
-    const driver = await prisma.driver.create({
-      data: {
-        ...validatedData,
-        licenseExpiry: validatedData.licenseExpiry ? new Date(validatedData.licenseExpiry) : null,
-        joinedDate: validatedData.joinedDate ? new Date(validatedData.joinedDate) : new Date()
-      },
+    const driver = await prisma.logisticDriver.create({
+      data: validatedData,
       include: {
-        vehicle: true
+        company: true
       }
     })
 
@@ -206,7 +173,7 @@ export async function POST(request: NextRequest) {
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: error.errors[0].message },
+        { success: false, error: error.issues[0].message },
         { status: 400 }
       )
     }
@@ -226,9 +193,9 @@ export async function PUT(request: NextRequest) {
     const { id, ...updateData } = validatedData
 
     // Check if driver exists
-    const existingDriver = await prisma.driver.findUnique({
+    const existingDriver = await prisma.logisticDriver.findUnique({
       where: { id },
-      include: { vehicle: true }
+      include: { company: true }
     })
 
     if (!existingDriver) {
@@ -240,7 +207,7 @@ export async function PUT(request: NextRequest) {
 
     // Check for duplicate license number if it's being changed
     if (updateData.licenseNumber && updateData.licenseNumber !== existingDriver.licenseNumber) {
-      const duplicateDriver = await prisma.driver.findFirst({
+      const duplicateDriver = await prisma.logisticDriver.findFirst({
         where: {
           licenseNumber: updateData.licenseNumber,
           NOT: { id }
@@ -255,38 +222,26 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    // If vehicleId is being changed, check availability
-    if (updateData.vehicleId && updateData.vehicleId !== existingDriver.vehicleId) {
-      const vehicle = await prisma.vehicle.findUnique({
-        where: { id: updateData.vehicleId },
-        include: { driver: true }
+    // If companyId is being changed, check if company exists
+    if (updateData.companyId && updateData.companyId !== existingDriver.companyId) {
+      const company = await prisma.logisticCompany.findUnique({
+        where: { id: updateData.companyId }
       })
 
-      if (!vehicle) {
+      if (!company) {
         return NextResponse.json(
-          { success: false, error: "Vehicle not found" },
-          { status: 400 }
-        )
-      }
-
-      if (vehicle.driver && vehicle.driver.id !== id) {
-        return NextResponse.json(
-          { success: false, error: "Vehicle is already assigned to another driver" },
+          { success: false, error: "Company not found" },
           { status: 400 }
         )
       }
     }
 
     // Update the driver
-    const driver = await prisma.driver.update({
+    const driver = await prisma.logisticDriver.update({
       where: { id },
-      data: {
-        ...updateData,
-        licenseExpiry: updateData.licenseExpiry ? new Date(updateData.licenseExpiry) : undefined,
-        joinedDate: updateData.joinedDate ? new Date(updateData.joinedDate) : undefined
-      },
+      data: updateData,
       include: {
-        vehicle: true
+        company: true
       }
     })
 
@@ -300,7 +255,7 @@ export async function PUT(request: NextRequest) {
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: error.errors[0].message },
+        { success: false, error: error.issues[0].message },
         { status: 400 }
       )
     }
@@ -326,12 +281,12 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Check if driver exists
-    const driver = await prisma.driver.findUnique({
+    const driver = await prisma.logisticDriver.findUnique({
       where: { id },
       include: {
         shipments: {
           where: {
-            status: { in: ["pending", "in_transit", "loading"] }
+            status: { in: ["PLANNED", "IN_TRANSIT"] }
           }
         }
       }
@@ -353,7 +308,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Delete the driver
-    await prisma.driver.delete({
+    await prisma.logisticDriver.delete({
       where: { id }
     })
 

@@ -132,7 +132,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const savedData = []
+    const savedData: any[] = []
 
     // Her bunker verisi için upsert işlemi yap
     for (const bunkerData of validatedData.bunkerData) {

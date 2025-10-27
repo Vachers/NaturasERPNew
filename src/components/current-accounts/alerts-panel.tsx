@@ -53,7 +53,7 @@ export function AlertsPanel({ accounts }: AlertsPanelProps) {
           accountName: account.name,
           accountCode: account.code,
           amount: account.overdueAmount,
-          daysOverdue: Math.floor((new Date().getTime() - (account.lastMovementDate?.getTime() || 0)) / (1000 * 60 * 60 * 24)),
+          daysOverdue: Math.floor((new Date().getTime() - (account.lastMovementDate ? new Date(account.lastMovementDate).getTime() : 0)) / (1000 * 60 * 60 * 24)),
           actionUrl: `/dashboard/current-accounts/cards/${account.id}`,
           createdAt: new Date()
         });
@@ -76,7 +76,7 @@ export function AlertsPanel({ accounts }: AlertsPanelProps) {
       }
       
       // Credit limit alerts
-      const creditLimit = account.financialLimits.creditLimit || 0;
+      const creditLimit = account.creditLimit || 0;
       if (creditLimit > 0 && Math.abs(account.currentBalance) > creditLimit * 0.9) {
         alertList.push({
           id: `limit-${account.id}`,
@@ -95,8 +95,8 @@ export function AlertsPanel({ accounts }: AlertsPanelProps) {
       }
       
       // Inactive account alerts
-      const daysSinceLastMovement = account.lastMovementDate ? 
-        Math.floor((new Date().getTime() - account.lastMovementDate.getTime()) / (1000 * 60 * 60 * 24)) : 365;
+      const daysSinceLastMovement = account.lastMovementDate ?
+        Math.floor((new Date().getTime() - new Date(account.lastMovementDate).getTime()) / (1000 * 60 * 60 * 24)) : 365;
       
       if (account.isActive && daysSinceLastMovement > 90 && Math.abs(account.currentBalance) > 1000) {
         alertList.push({

@@ -4,10 +4,10 @@ import prisma from "@/lib/prisma";
 // GET /api/laboratory/[id] - Tek laboratuvar sonucunu getir
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
 
     const labResult = await prisma.labResult.findUnique({
       where: { id },
@@ -44,10 +44,10 @@ export async function GET(
 // PUT /api/laboratory/[id] - Laboratuvar sonucunu güncelle
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
     const body = await req.json();
     const { 
       code, 
@@ -124,10 +124,10 @@ export async function PUT(
 // DELETE /api/laboratory/[id] - Laboratuvar sonucunu sil
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
 
     // Mevcut kaydı kontrol et
     const existingResult = await prisma.labResult.findUnique({

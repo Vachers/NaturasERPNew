@@ -69,36 +69,12 @@ export async function GET(request: NextRequest) {
               email: true
             }
           },
-          department: {
+          cariler: {
             select: {
               id: true,
-              name: true
+              name: true,
+              code: true
             }
-          },
-          documentVersions: {
-            orderBy: { version: "desc" },
-            take: 1,
-            select: {
-              id: true,
-              version: true,
-              filePath: true,
-              fileSize: true,
-              fileType: true,
-              uploadedAt: true
-            }
-          },
-          documentReviews: {
-            include: {
-              reviewer: {
-                select: {
-                  id: true,
-                  name: true,
-                  email: true
-                }
-              }
-            },
-            orderBy: { reviewedAt: "desc" },
-            take: 5
           }
         }
       }),
@@ -162,10 +138,11 @@ export async function POST(request: NextRequest) {
             email: true
           }
         },
-        department: {
+        cariler: {
           select: {
             id: true,
-            name: true
+            name: true,
+            code: true
           }
         }
       }
@@ -185,7 +162,7 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           error: "Geçersiz veri",
-          details: error.errors.map((e: any) => ({
+          details: error.issues.map((e: any) => ({
             field: e.path.join('.'),
             message: e.message
           }))
@@ -291,7 +268,7 @@ export async function DELETE(request: NextRequest) {
     const documentsToDelete = await prisma.document.findMany({
       where: {
         id: { in: ids },
-        status: { not: "ARCHIVED" } // Don't allow deleting archived documents
+        status: { not: "APPROVED" } // Don't allow deleting approved documents
       }
     })
 
@@ -302,14 +279,7 @@ export async function DELETE(request: NextRequest) {
       )
     }
 
-    // Delete document versions and reviews first
-    await prisma.documentVersion.deleteMany({
-      where: { documentId: { in: ids } }
-    })
-
-    await prisma.documentReview.deleteMany({
-      where: { documentId: { in: ids } }
-    })
+    // No related records to delete for basic Document model
 
     // Delete documents
     const deletedDocuments = await prisma.document.deleteMany({

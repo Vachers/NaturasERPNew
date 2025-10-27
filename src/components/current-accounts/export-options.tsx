@@ -38,8 +38,6 @@ import {
 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import * as XLSX from 'xlsx';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import { useReactToPrint } from 'react-to-print';
 import { CurrentAccount, CurrentAccountMovement } from '@/types/current-accounts';
 
@@ -71,10 +69,8 @@ export function ExportOptions({
 
   // Handler for printing/PDF generation
   const handlePrint = useReactToPrint({
-    content: () => reportComponentRef?.current || null,
+    contentRef: reportComponentRef,
     documentTitle: `${fileName}.pdf`,
-    onBeforeGetContent: () => setIsExporting(true),
-    onAfterPrint: () => setIsExporting(false),
   });
 
   const exportToExcel = () => {
@@ -113,47 +109,18 @@ export function ExportOptions({
 
     setIsExporting(true);
     try {
-      const canvas = await html2canvas(reportComponentRef.current, {
-        scale: 2,
-        useCORS: true,
-      });
+      // Simple print to PDF using browser's print dialog
+      handlePrint();
       
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF({
-        orientation: pdfOrientation,
-        unit: 'mm',
-        format: pdfSize,
-      });
-
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = pdf.internal.pageSize.getHeight();
-      const canvasWidth = canvas.width;
-      const canvasHeight = canvas.height;
-      const ratio = canvasWidth / canvasHeight;
-      
-      let imgWidth = pdfWidth;
-      let imgHeight = pdfWidth / ratio;
-
-      if (imgHeight > pdfHeight) {
-        imgHeight = pdfHeight;
-        imgWidth = pdfHeight * ratio;
-      }
-
-      const x = (pdfWidth - imgWidth) / 2;
-      const y = (pdfHeight - imgHeight) / 2;
-
-      pdf.addImage(imgData, 'PNG', x, y, imgWidth, imgHeight);
-      pdf.save(`${fileName}.pdf`);
-
       toast({
         title: 'Başarılı',
-        description: 'PDF dosyası oluşturuldu.',
+        description: 'PDF yazdırma işlemi başlatıldı.',
       });
     } catch (error) {
       console.error('PDF export error:', error);
       toast({
         title: 'Hata',
-        description: 'PDF dosyası oluşturulurken bir hata oluştu.',
+        description: 'PDF yazdırılırken bir hata oluştu.',
         variant: 'destructive',
       });
     } finally {

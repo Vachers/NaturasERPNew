@@ -78,66 +78,20 @@ const createDefaultFlattenedData = () => ({
   attachments: [],
 });
 
-const unflattenAccountData = (formData: any): Partial<CurrentAccount> => ({
+const unflattenAccountData = (formData: any) => ({
   name: formData.name,
   code: formData.code,
   type: formData.type,
-  status: formData.status,
-  category: formData.category,
-  riskLevel: formData.riskLevel,
-  riskScore: formData.riskScore,
-  notes: formData.notes,
-  tags: formData.tags,
-  isActive: formData.isActive,
-  attachments: formData.attachments,
-  groupCode: formData.groupCode,
-  salesRepresentativeId: formData.salesRepresentativeId,
-  parentAccountId: formData.parentAccountId,
-  currentBalance: formData.currentBalance,
-  contactInfo: {
-    phone: formData.phone,
-    mobile: formData.mobile,
-    fax: formData.fax,
-    email: formData.email,
-    website: formData.website,
-    contactPerson: formData.contactPerson,
-    contactTitle: formData.contactTitle,
-    contactPhone: formData.contactPhone,
-    contactEmail: formData.contactEmail,
-  },
-  billingAddress: {
-    street: formData.billingStreet,
-    district: formData.billingDistrict,
-    city: formData.billingCity,
-    postalCode: formData.billingPostalCode,
-    country: formData.billingCountry,
-    fullAddress: formData.billingFullAddress,
-  },
-  shippingAddress: {
-    street: formData.shippingStreet,
-    district: formData.shippingDistrict,
-    city: formData.shippingCity,
-    postalCode: formData.shippingPostalCode,
-    country: formData.shippingCountry,
-    fullAddress: formData.shippingFullAddress,
-  },
-  taxInfo: {
-    taxNumber: formData.taxNumber,
-    taxOffice: formData.taxOffice,
-    identityNumber: formData.identityNumber,
-    mersisNumber: formData.mersisNumber,
-    tradeRegisterNumber: formData.tradeRegisterNumber,
-    isVatExempt: formData.isVatExempt,
-    vatRate: formData.vatRate,
-  },
-  financialLimits: {
-    creditLimit: formData.creditLimit,
-    riskLimit: formData.riskLimit,
-    paymentTermDays: formData.paymentTermDays,
-    discountRate: formData.discountRate,
-    earlyPaymentDiscount: formData.earlyPaymentDiscount,
-    latePaymentInterest: formData.latePaymentInterest,
-  },
+  category: formData.category || 'REGULAR',
+  status: formData.status || 'ACTIVE',
+  phone: formData.phone,
+  email: formData.email,
+  address: formData.billingFullAddress || formData.billingStreet,
+  taxNumber: formData.taxNumber || '',
+  creditLimit: formData.creditLimit || 0,
+  currentBalance: formData.currentBalance || 0,
+  riskLevel: formData.riskLevel || 'LOW',
+  isActive: formData.isActive !== false
 });
 
 export default function NewCurrentAccountPage() {
@@ -171,7 +125,7 @@ export default function NewCurrentAccountPage() {
     try {
       setIsSubmitting(true);
       const unflattenedData = unflattenAccountData(formData);
-      const newAccount: CurrentAccount = {
+      const newAccount = {
         ...unflattenedData,
         id: `acc_${Date.now()}`,
         code: unflattenedData.code || `CRI${Date.now().toString().slice(-4)}`,
@@ -179,7 +133,7 @@ export default function NewCurrentAccountPage() {
         updatedAt: new Date(),
         createdBy: 'current-user',
         updatedBy: 'current-user',
-      } as CurrentAccount;
+      } as any;
       
       const result = await createCurrentAccount(newAccount);
       

@@ -133,7 +133,7 @@ export function ChartContainer({
       <CardContent>
         <div className="h-[200px]">
           <ResponsiveContainer width="100%" height="100%">
-            {children}
+            {children as React.ReactElement}
           </ResponsiveContainer>
         </div>
       </CardContent>

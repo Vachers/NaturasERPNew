@@ -4,10 +4,10 @@ import prisma from "@/lib/prisma";
 // GET /api/personnel/[id] - Tek çalışanı getir
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
 
     const employee = await prisma.employee.findUnique({
       where: { id },
@@ -52,10 +52,10 @@ export async function GET(
 // PUT /api/personnel/[id] - Çalışan güncelle
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
     const body = await req.json();
     const { 
       code,
@@ -153,10 +153,10 @@ export async function PUT(
 // DELETE /api/personnel/[id] - Çalışan sil (soft delete)
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
 
     // Mevcut çalışanı kontrol et
     const existingEmployee = await prisma.employee.findUnique({

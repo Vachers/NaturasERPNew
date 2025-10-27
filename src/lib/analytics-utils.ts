@@ -18,16 +18,17 @@ const CACHE_TIMEOUT = 5 * 60 * 1000;
 export function memoizeWithTimeout<T>(
   fn: (...args: any[]) => T,
   key: string,
-  timeout: number = CACHE_TIMEOUT
+  timeout: number = CACHE_TIMEOUT,
+  ...args: any[]
 ): T {
-  const cacheKey = `${key}-${JSON.stringify(arguments)}`;
+  const cacheKey = `${key}-${JSON.stringify(args)}`;
   const cached = calculationCache.get(cacheKey);
   
   if (cached && Date.now() - cached.timestamp < timeout) {
     return cached.value;
   }
   
-  const result = fn();
+  const result = fn(...args);
   calculationCache.set(cacheKey, {
     value: result,
     timestamp: Date.now()

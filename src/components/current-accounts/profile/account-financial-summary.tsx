@@ -85,7 +85,7 @@ export default function AccountFinancialSummary({ account }: AccountFinancialSum
     }
   };
 
-  const creditLimit = account.financialLimits?.creditLimit || 0;
+  const creditLimit = account.creditLimit || 0;
   const currentBalance = Math.abs(account.currentBalance);
   const availableLimit = Math.max(0, creditLimit - currentBalance);
   const utilizationPercentage = creditLimit > 0 ? (currentBalance / creditLimit) * 100 : 0;

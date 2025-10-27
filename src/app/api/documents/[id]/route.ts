@@ -30,10 +30,10 @@ const documentReviewSchema = z.object({
 // GET /api/documents/[id] - Get single document by ID
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params
+    const { id } = await params
 
     if (!id) {
       return NextResponse.json(
@@ -49,41 +49,15 @@ export async function GET(
           select: {
             id: true,
             name: true,
-            email: true,
-            avatar: true
+            email: true
           }
         },
-        department: {
+        cariler: {
           select: {
             id: true,
             name: true,
-            description: true
+            code: true
           }
-        },
-        documentVersions: {
-          orderBy: { version: "desc" },
-          include: {
-            uploadedBy: {
-              select: {
-                id: true,
-                name: true,
-                email: true
-              }
-            }
-          }
-        },
-        documentReviews: {
-          include: {
-            reviewer: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                avatar: true
-              }
-            }
-          },
-          orderBy: { reviewedAt: "desc" }
         }
       }
     })
@@ -116,10 +90,10 @@ export async function GET(
 // PUT /api/documents/[id] - Update document by ID
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params
+    const { id } = await params
     const body = await request.json()
 
     if (!id) {
@@ -167,10 +141,11 @@ export async function PUT(
             email: true
           }
         },
-        department: {
+        cariler: {
           select: {
             id: true,
-            name: true
+            name: true,
+            code: true
           }
         }
       }
@@ -187,10 +162,10 @@ export async function PUT(
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { 
-          success: false, 
+        {
+          success: false,
           error: "Geçersiz veri",
-          details: error.errors.map((e: any) => ({
+          details: error.issues.map((e: any) => ({
             field: e.path.join('.'),
             message: e.message
           }))
@@ -213,10 +188,10 @@ export async function PUT(
 // DELETE /api/documents/[id] - Delete document by ID
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params
+    const { id } = await params
 
     if (!id) {
       return NextResponse.json(
@@ -237,22 +212,15 @@ export async function DELETE(
       )
     }
 
-    // Check if document can be deleted (not archived)
-    if (existingDocument.status === "ARCHIVED") {
+    // Check if document can be deleted (not approved)
+    if (existingDocument.status === "APPROVED") {
       return NextResponse.json(
-        { success: false, error: "Arşivlenen dökümanlar silinemez" },
+        { success: false, error: "Onaylanmış dökümanlar silinemez" },
         { status: 400 }
       )
     }
 
-    // Delete related records first
-    await prisma.documentVersion.deleteMany({
-      where: { documentId: id }
-    })
-
-    await prisma.documentReview.deleteMany({
-      where: { documentId: id }
-    })
+    // No related records to delete for basic Document model
 
     // Delete document
     await prisma.document.delete({
@@ -277,14 +245,13 @@ export async function DELETE(
   }
 }
 
-// POST /api/documents/[id]/review - Add review to document
+// POST /api/documents/[id] - Archive document
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params
-    const body = await request.json()
+    const { id } = await params
 
     if (!id) {
       return NextResponse.json(
@@ -292,9 +259,6 @@ export async function POST(
         { status: 400 }
       )
     }
-
-    // Validate review data
-    const validatedData = documentReviewSchema.parse(body)
 
     // Check if document exists
     const existingDocument = await prisma.document.findUnique({
@@ -308,88 +272,36 @@ export async function POST(
       )
     }
 
-    // Check if reviewer exists
-    const reviewer = await prisma.user.findUnique({
-      where: { id: validatedData.reviewerId }
-    })
-
-    if (!reviewer) {
-      return NextResponse.json(
-        { success: false, error: "Reviewer bulunamadı" },
-        { status: 404 }
-      )
-    }
-
-    // Create document review
-    const review = await prisma.documentReview.create({
+    // Set document as rejected (closest to archive)
+    const rejectedDocument = await prisma.document.update({
+      where: { id },
       data: {
-        documentId: id,
-        reviewerId: validatedData.reviewerId,
-        status: validatedData.status,
-        comment: validatedData.comment,
-        priority: validatedData.priority,
-        reviewedAt: new Date()
+        status: "REJECTED",
+        updatedAt: new Date()
       },
       include: {
-        reviewer: {
+        createdBy: {
           select: {
             id: true,
             name: true,
-            email: true,
-            avatar: true
+            email: true
           }
         }
       }
     })
 
-    // Update document status based on review
-    let documentStatus = existingDocument.status
-    if (validatedData.status === "APPROVED") {
-      documentStatus = "APPROVED"
-    } else if (validatedData.status === "REJECTED") {
-      documentStatus = "REJECTED"
-    } else if (validatedData.status === "NEEDS_REVISION") {
-      documentStatus = "DRAFT"
-    }
-
-    // Update document status if changed
-    if (documentStatus !== existingDocument.status) {
-      await prisma.document.update({
-        where: { id },
-        data: { 
-          status: documentStatus,
-          updatedAt: new Date()
-        }
-      })
-    }
-
     return NextResponse.json({
       success: true,
-      message: "Döküman incelemesi eklendi",
-      data: review
-    }, { status: 201 })
+      message: "Döküman başarıyla reddedildi",
+      data: rejectedDocument
+    })
 
   } catch (error) {
-    console.error("Document review POST error:", error)
-    
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: "Geçersiz veri",
-          details: error.errors.map((e: any) => ({
-            field: e.path.join('.'),
-            message: e.message
-          }))
-        },
-        { status: 400 }
-      )
-    }
-
+    console.error("Document archive POST error:", error)
     return NextResponse.json(
-      { 
-        success: false, 
-        error: "Döküman incelemesi eklenemedi",
+      {
+        success: false,
+        error: "Döküman reddedilemedi",
         details: error instanceof Error ? error.message : "Bilinmeyen hata"
       },
       { status: 500 }

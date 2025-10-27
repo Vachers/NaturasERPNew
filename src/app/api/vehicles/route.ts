@@ -10,33 +10,25 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '20')
     const search = searchParams.get('search') || ''
     const status = searchParams.get('status')
-    const type = searchParams.get('type')
-    const available = searchParams.get('available')
     const sortBy = searchParams.get('sortBy') || 'createdAt'
     const sortOrder = searchParams.get('sortOrder') || 'desc'
     
     // Build where clause
     const where: any = {}
     
-    if (status) {
-      where.status = status
-    }
-    
-    if (type) {
-      where.type = type
-    }
-    
-    if (available !== null && available !== undefined) {
-      where.available = available === 'true'
-    }
-    
     if (search) {
       where.OR = [
         { plate: { contains: search, mode: 'insensitive' } },
         { brand: { contains: search, mode: 'insensitive' } },
-        { model: { contains: search, mode: 'insensitive' } },
-        { registrationNumber: { contains: search, mode: 'insensitive' } }
+        { model: { contains: search, mode: 'insensitive' } }
       ]
+    }
+    
+    // Only filter by isActive if needed
+    if (status === 'active') {
+      where.isActive = true
+    } else if (status === 'inactive') {
+      where.isActive = false
     }
     
     // Execute queries
@@ -44,27 +36,19 @@ export async function GET(request: NextRequest) {
       prisma.vehicle.findMany({
         where,
         include: {
-          driver: {
-            select: {
-              id: true,
-              name: true,
-              phone: true
-            }
-          },
           shipments: {
             where: {
-              status: { in: ['pending', 'in_transit'] }
+              status: { in: ['PLANNED', 'IN_TRANSIT'] }
             },
             select: {
               id: true,
-              shipmentNumber: true,
+              code: true,
               status: true
             }
           },
           _count: {
             select: {
-              shipments: true,
-              maintenances: true
+              shipments: true
             }
           }
         },
@@ -78,12 +62,11 @@ export async function GET(request: NextRequest) {
     ])
     
     // Get statistics
-    const [activeCount, inServiceCount, maintenanceCount, totalCapacity] = await Promise.all([
-      prisma.vehicle.count({ where: { status: 'active' } }),
-      prisma.vehicle.count({ where: { status: 'in_service' } }),
-      prisma.vehicle.count({ where: { status: 'maintenance' } }),
+    const [activeCount, inactiveCount, totalCapacity] = await Promise.all([
+      prisma.vehicle.count({ where: { isActive: true } }),
+      prisma.vehicle.count({ where: { isActive: false } }),
       prisma.vehicle.aggregate({
-        where: { status: 'active' },
+        where: { isActive: true },
         _sum: { capacity: true }
       })
     ])
@@ -100,8 +83,7 @@ export async function GET(request: NextRequest) {
       statistics: {
         total,
         active: activeCount,
-        inService: inServiceCount,
-        maintenance: maintenanceCount,
+        inactive: inactiveCount,
         totalCapacity: totalCapacity._sum.capacity || 0
       }
     })
@@ -119,14 +101,11 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     
     // Validate required fields
-    const requiredFields = ['plate', 'brand', 'model', 'type', 'year', 'capacity']
-    for (const field of requiredFields) {
-      if (!body[field]) {
-        return NextResponse.json(
-          { success: false, error: `${field} is required` },
-          { status: 400 }
-        )
-      }
+    if (!body.plate) {
+      return NextResponse.json(
+        { success: false, error: 'Plate is required' },
+        { status: 400 }
+      )
     }
     
     // Check if plate already exists
@@ -145,32 +124,13 @@ export async function POST(request: NextRequest) {
     const vehicle = await prisma.vehicle.create({
       data: {
         plate: body.plate,
-        brand: body.brand,
-        model: body.model,
-        type: body.type,
-        year: parseInt(body.year),
-        color: body.color,
-        capacity: parseFloat(body.capacity),
-        capacityUnit: body.capacityUnit || 'ton',
-        fuelType: body.fuelType,
-        registrationNumber: body.registrationNumber,
-        chassisNumber: body.chassisNumber,
-        engineNumber: body.engineNumber,
-        registrationDate: body.registrationDate ? new Date(body.registrationDate) : null,
-        insuranceExpiry: body.insuranceExpiry ? new Date(body.insuranceExpiry) : null,
-        inspectionExpiry: body.inspectionExpiry ? new Date(body.inspectionExpiry) : null,
-        status: body.status || 'active',
-        available: body.available !== false,
-        kmReading: body.kmReading ? parseInt(body.kmReading) : 0,
-        lastServiceKm: body.lastServiceKm ? parseInt(body.lastServiceKm) : null,
-        nextServiceKm: body.nextServiceKm ? parseInt(body.nextServiceKm) : null,
-        lastServiceDate: body.lastServiceDate ? new Date(body.lastServiceDate) : null,
-        nextServiceDate: body.nextServiceDate ? new Date(body.nextServiceDate) : null,
-        notes: body.notes,
-        driverId: body.driverId
-      },
-      include: {
-        driver: true
+        brand: body.brand || null,
+        model: body.model || null,
+        year: body.year ? parseInt(body.year) : null,
+        capacity: body.capacity ? parseFloat(body.capacity) : null,
+        driverName: body.driverName || null,
+        driverPhone: body.driverPhone || null,
+        isActive: body.isActive !== false
       }
     })
     
@@ -229,36 +189,18 @@ export async function PUT(request: NextRequest) {
       where: { id: body.id },
       data: {
         plate: body.plate || existingVehicle.plate,
-        brand: body.brand || existingVehicle.brand,
-        model: body.model || existingVehicle.model,
-        type: body.type || existingVehicle.type,
-        year: body.year ? parseInt(body.year) : existingVehicle.year,
-        color: body.color !== undefined ? body.color : existingVehicle.color,
-        capacity: body.capacity ? parseFloat(body.capacity) : existingVehicle.capacity,
-        capacityUnit: body.capacityUnit || existingVehicle.capacityUnit,
-        fuelType: body.fuelType !== undefined ? body.fuelType : existingVehicle.fuelType,
-        registrationNumber: body.registrationNumber !== undefined ? body.registrationNumber : existingVehicle.registrationNumber,
-        chassisNumber: body.chassisNumber !== undefined ? body.chassisNumber : existingVehicle.chassisNumber,
-        engineNumber: body.engineNumber !== undefined ? body.engineNumber : existingVehicle.engineNumber,
-        registrationDate: body.registrationDate !== undefined ? (body.registrationDate ? new Date(body.registrationDate) : null) : existingVehicle.registrationDate,
-        insuranceExpiry: body.insuranceExpiry !== undefined ? (body.insuranceExpiry ? new Date(body.insuranceExpiry) : null) : existingVehicle.insuranceExpiry,
-        inspectionExpiry: body.inspectionExpiry !== undefined ? (body.inspectionExpiry ? new Date(body.inspectionExpiry) : null) : existingVehicle.inspectionExpiry,
-        status: body.status || existingVehicle.status,
-        available: body.available !== undefined ? body.available : existingVehicle.available,
-        kmReading: body.kmReading !== undefined ? parseInt(body.kmReading) : existingVehicle.kmReading,
-        lastServiceKm: body.lastServiceKm !== undefined ? (body.lastServiceKm ? parseInt(body.lastServiceKm) : null) : existingVehicle.lastServiceKm,
-        nextServiceKm: body.nextServiceKm !== undefined ? (body.nextServiceKm ? parseInt(body.nextServiceKm) : null) : existingVehicle.nextServiceKm,
-        lastServiceDate: body.lastServiceDate !== undefined ? (body.lastServiceDate ? new Date(body.lastServiceDate) : null) : existingVehicle.lastServiceDate,
-        nextServiceDate: body.nextServiceDate !== undefined ? (body.nextServiceDate ? new Date(body.nextServiceDate) : null) : existingVehicle.nextServiceDate,
-        notes: body.notes !== undefined ? body.notes : existingVehicle.notes,
-        driverId: body.driverId !== undefined ? body.driverId : existingVehicle.driverId
+        brand: body.brand !== undefined ? body.brand : existingVehicle.brand,
+        model: body.model !== undefined ? body.model : existingVehicle.model,
+        year: body.year !== undefined ? (body.year ? parseInt(body.year) : null) : existingVehicle.year,
+        capacity: body.capacity !== undefined ? (body.capacity ? parseFloat(body.capacity) : null) : existingVehicle.capacity,
+        driverName: body.driverName !== undefined ? body.driverName : existingVehicle.driverName,
+        driverPhone: body.driverPhone !== undefined ? body.driverPhone : existingVehicle.driverPhone,
+        isActive: body.isActive !== undefined ? body.isActive : existingVehicle.isActive
       },
       include: {
-        driver: true,
         _count: {
           select: {
-            shipments: true,
-            maintenances: true
+            shipments: true
           }
         }
       }
@@ -293,7 +235,7 @@ export async function DELETE(request: NextRequest) {
     const activeShipments = await prisma.shipment.count({
       where: {
         vehicleId: id,
-        status: { in: ['pending', 'in_transit', 'loading'] }
+        status: { in: ['PLANNED', 'IN_TRANSIT'] }
       }
     })
     

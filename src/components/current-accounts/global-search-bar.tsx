@@ -178,7 +178,7 @@ export function GlobalSearchBar({
           type: 'account',
           title: account.name,
           description: `${account.code} - ${formatAccountType(account.type)}`,
-          subtitle: account.contactInfo.phone || account.contactInfo.email,
+          subtitle: account.phone || account.email,
           href: `/dashboard/current-accounts/cards/${account.id}`,
           icon: Building2,
           metadata: {
@@ -236,19 +236,23 @@ export function GlobalSearchBar({
     if (account.code.toLowerCase().includes(searchTerm)) score += 10;
     
     // Contact info matches
-    if (account.contactInfo.email?.toLowerCase().includes(searchTerm)) score += 8;
-    if (account.contactInfo.phone?.includes(searchTerm.replace(/\s/g, ''))) score += 8;
+    if (account.email?.toLowerCase().includes(searchTerm)) score += 8;
+    if (account.phone?.includes(searchTerm.replace(/\s/g, ''))) score += 8;
     
     // Tax info matches
-    if (account.taxInfo.taxNumber?.includes(searchTerm)) score += 6;
-    if (account.taxInfo.identityNumber?.includes(searchTerm)) score += 6;
+    if (account.taxNumber?.includes(searchTerm)) score += 6;
+    if (account.identityNumber?.includes(searchTerm)) score += 6;
     
     // Address matches
-    if (account.billingAddress?.city?.toLowerCase().includes(searchTerm)) score += 4;
-    if (account.billingAddress?.fullAddress?.toLowerCase().includes(searchTerm)) score += 3;
+    if (account.billingCity?.toLowerCase().includes(searchTerm)) score += 4;
+    if (account.billingFullAddress?.toLowerCase().includes(searchTerm)) score += 3;
     
     // Tag matches
-    if (account.tags?.some(tag => tag.toLowerCase().includes(searchTerm))) score += 5;
+    if (typeof account.tags === 'string') {
+      if (account.tags.toLowerCase().includes(searchTerm)) score += 5;
+    } else if (Array.isArray(account.tags)) {
+      if (account.tags.some(tag => tag.toLowerCase().includes(searchTerm))) score += 5;
+    }
     
     return score;
   };

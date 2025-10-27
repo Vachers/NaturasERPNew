@@ -108,10 +108,10 @@ async function exportMovements(filters: any, columns: string[], dateRange: any) 
     if (dateRange.to) where.date.lte = new Date(dateRange.to)
   }
   
-  const movements = await prisma.cariHareket.findMany({
+  const movements = await prisma.cari_movements.findMany({
     where,
     include: {
-      cari: {
+      cariler: {
         select: {
           name: true,
           code: true
@@ -127,8 +127,8 @@ async function exportMovements(filters: any, columns: string[], dateRange: any) 
       'Sıra': index + 1,
       'Tarih': movement.date.toLocaleDateString('tr-TR'),
       'Saat': movement.date.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
-      'Cari Kodu': movement.cari.code,
-      'Cari Adı': movement.cari.name,
+      'Cari Kodu': movement.cariler.code,
+      'Cari Adı': movement.cariler.name,
       'Hareket Tipi': movement.type === 'BORC' ? 'Borç' : 'Alacak',
       'Açıklama': movement.description,
       'Tutar': movement.amount,
@@ -165,10 +165,10 @@ async function exportBalanceReport(filters: any, dateRange: any) {
     where.active = filters.status === 'active'
   }
   
-  const accounts = await prisma.cari.findMany({
+  const accounts = await prisma.cariler.findMany({
     where,
     include: {
-      hareketler: true
+      cari_movements: true
     }
   })
   
@@ -182,7 +182,7 @@ async function exportBalanceReport(filters: any, dateRange: any) {
     }
     
     const [debitTotal, creditTotal] = await Promise.all([
-      prisma.cariHareket.aggregate({
+      prisma.cari_movements.aggregate({
         where: {
           cariId: account.id,
           type: 'BORC',
@@ -190,7 +190,7 @@ async function exportBalanceReport(filters: any, dateRange: any) {
         },
         _sum: { amount: true }
       }),
-      prisma.cariHareket.aggregate({
+      prisma.cari_movements.aggregate({
         where: {
           cariId: account.id,
           type: 'ALACAK',
@@ -212,12 +212,12 @@ async function exportBalanceReport(filters: any, dateRange: any) {
       'Alacak Toplamı': credit,
       'Bakiye': balance,
       'Bakiye Durumu': balance > 0 ? 'Alacaklı' : balance < 0 ? 'Borçlu' : 'Dengeli',
-      'Hareket Sayısı': account.hareketler.length,
-      'Durum': account.active ? 'Aktif' : 'Pasif',
+      'Hareket Sayısı': account.cari_movements.length,
+      'Durum': account.isActive ? 'Aktif' : 'Pasif',
       'Telefon': account.phone || '-',
       'E-posta': account.email || '-',
       'Vergi No': account.taxNumber || '-',
-      'Adres': account.address || '-'
+      'Adres': account.billingFullAddress || '-'
     }
   }))
   
@@ -236,12 +236,12 @@ async function exportAgingReport(filters: any) {
   const days60 = new Date(today.getTime() - 60 * 24 * 60 * 60 * 1000)
   const days90 = new Date(today.getTime() - 90 * 24 * 60 * 60 * 1000)
   
-  const accounts = await prisma.cari.findMany({
+  const accounts = await prisma.cariler.findMany({
     where,
     include: {
-      hareketler: {
+      cari_movements: {
         where: {
-          documentType: 'invoice',
+          documentType: 'FATURA',
           isPaid: false,
           type: 'BORC'
         }
@@ -261,7 +261,7 @@ async function exportAgingReport(filters: any) {
       'Toplam': 0
     }
     
-    account.hareketler.forEach(movement => {
+    account.cari_movements.forEach(movement => {
       const dueDate = movement.dueDate || movement.date
       const amount = movement.amount
       
@@ -311,7 +311,7 @@ async function exportAgingReport(filters: any) {
 }
 
 async function exportStatement(accountId: string, dateRange: any) {
-  const account = await prisma.cari.findUnique({
+  const account = await prisma.cariler.findUnique({
     where: { id: accountId },
     select: {
       name: true,
@@ -330,7 +330,7 @@ async function exportStatement(accountId: string, dateRange: any) {
     if (dateRange.to) dateFilter.date.lte = new Date(dateRange.to)
   }
   
-  const movements = await prisma.cariHareket.findMany({
+  const movements = await prisma.cari_movements.findMany({
     where: {
       cariId: accountId,
       ...dateFilter
@@ -351,8 +351,8 @@ async function exportStatement(accountId: string, dateRange: any) {
       'Açıklama': movement.description,
       'Referans': movement.reference || '-',
       'Belge No': movement.documentNumber || '-',
-      'Borç': debit || '',
-      'Alacak': credit || '',
+      'Borç': debit || 0,
+      'Alacak': credit || 0,
       'Bakiye': runningBalance,
       'Vade': movement.dueDate ? movement.dueDate.toLocaleDateString('tr-TR') : '-',
       'Ödeme Durumu': movement.isPaid ? 'Ödendi' : 'Ödenmedi',
@@ -362,15 +362,15 @@ async function exportStatement(accountId: string, dateRange: any) {
   
   // Add header rows
   data.unshift({
-    'Sıra': '',
+    'Sıra': 0,
     'Tarih': 'EKSTRE RAPORU',
     'Saat': '',
     'Açıklama': `${account.code} - ${account.name}`,
     'Referans': '',
     'Belge No': '',
-    'Borç': '',
-    'Alacak': '',
-    'Bakiye': '',
+    'Borç': 0,
+    'Alacak': 0,
+    'Bakiye': 0,
     'Vade': '',
     'Ödeme Durumu': '',
     'Notlar': ''
@@ -385,7 +385,7 @@ async function exportStatement(accountId: string, dateRange: any) {
     .reduce((sum, m) => sum + m.amount, 0)
   
   data.push({
-    'Sıra': '',
+    'Sıra': 0,
     'Tarih': 'TOPLAM',
     'Saat': '',
     'Açıklama': '',
@@ -413,12 +413,12 @@ async function exportAccounts(filters: any) {
     where.active = filters.active
   }
   
-  const accounts = await prisma.cari.findMany({
+  const accounts = await prisma.cariler.findMany({
     where,
     include: {
       _count: {
         select: {
-          hareketler: true
+          cari_movements: true
         }
       }
     },
@@ -433,13 +433,13 @@ async function exportAccounts(filters: any) {
     'Vergi No': account.taxNumber || '-',
     'Telefon': account.phone || '-',
     'E-posta': account.email || '-',
-    'Adres': account.address || '-',
-    'İlçe': account.district || '-',
-    'Şehir': account.city || '-',
-    'Ülke': account.country || 'Türkiye',
-    'Bakiye': account.balance,
-    'Hareket Sayısı': account._count.hareketler,
-    'Durum': account.active ? 'Aktif' : 'Pasif',
+    'Adres': account.billingFullAddress || '-',
+    'İlçe': account.billingDistrict || '-',
+    'Şehir': account.billingCity || '-',
+    'Ülke': account.billingCountry || 'Türkiye',
+    'Bakiye': account.currentBalance,
+    'Hareket Sayısı': account._count.cari_movements,
+    'Durum': account.isActive ? 'Aktif' : 'Pasif',
     'Oluşturulma': account.createdAt.toLocaleDateString('tr-TR')
   }))
 }

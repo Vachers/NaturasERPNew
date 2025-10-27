@@ -17,10 +17,10 @@ const updateProductionSchema = z.object({
 // GET - Belirli bir otomasyon üretimini getir
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params
+    const { id } = await params
 
     const production = await prisma.automationProduction.findUnique({
       where: { id },
@@ -163,10 +163,10 @@ export async function GET(
 // PUT - Otomasyon üretimini güncelle
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params
+    const { id } = await params
     const body = await request.json()
     const validatedData = updateProductionSchema.parse(body)
 
@@ -243,10 +243,10 @@ export async function PUT(
 // DELETE - Otomasyon üretimini sil
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params
+    const { id } = await params
 
     // Check if production exists
     const existingProduction = await prisma.automationProduction.findUnique({

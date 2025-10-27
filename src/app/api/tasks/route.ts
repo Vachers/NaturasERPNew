@@ -6,18 +6,11 @@ import { z } from "zod"
 const taskSchema = z.object({
   title: z.string().min(1, "Başlık gereklidir"),
   description: z.string().optional(),
-  status: z.enum(["TODO", "IN_PROGRESS", "REVIEW", "COMPLETED", "CANCELLED"]).default("TODO"),
+  status: z.enum(["OPEN", "IN_PROGRESS", "REVIEW", "COMPLETED", "CANCELLED"]).default("OPEN"),
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).default("MEDIUM"),
-  type: z.enum(["BUG", "FEATURE", "IMPROVEMENT", "TASK", "RESEARCH"]).default("TASK"),
-  assigneeId: z.string().optional(),
-  reporterId: z.string().min(1, "Reporter ID gereklidir"),
-  projectId: z.string().optional(),
-  departmentId: z.string().optional(),
-  dueDate: z.string().datetime().optional(),
-  estimatedHours: z.number().positive().optional(),
-  actualHours: z.number().positive().optional(),
-  tags: z.array(z.string()).optional(),
-  parentTaskId: z.string().optional()
+  type: z.enum(["TASK", "BUG", "FEATURE"]).default("TASK"),
+  assignedTo: z.string().optional(),
+  dueDate: z.string().datetime().optional()
 })
 
 // GET /api/tasks - Fetch all tasks with filtering and pagination
@@ -30,13 +23,9 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status")
     const priority = searchParams.get("priority")
     const type = searchParams.get("type")
-    const assigneeId = searchParams.get("assigneeId")
-    const reporterId = searchParams.get("reporterId")
-    const projectId = searchParams.get("projectId")
-    const departmentId = searchParams.get("departmentId")
+    const assignedTo = searchParams.get("assignedTo")
     const sortBy = searchParams.get("sortBy") || "createdAt"
     const sortOrder = searchParams.get("sortOrder") || "desc"
-    const includeSubtasks = searchParams.get("includeSubtasks") === "true"
 
     const skip = (page - 1) * limit
 
@@ -46,23 +35,14 @@ export async function GET(request: NextRequest) {
     if (search) {
       where.OR = [
         { title: { contains: search, mode: "insensitive" } },
-        { description: { contains: search, mode: "insensitive" } },
-        { tags: { hasSome: [search] } }
+        { description: { contains: search, mode: "insensitive" } }
       ]
     }
 
     if (status) where.status = status
     if (priority) where.priority = priority
     if (type) where.type = type
-    if (assigneeId) where.assigneeId = assigneeId
-    if (reporterId) where.reporterId = reporterId
-    if (projectId) where.projectId = projectId
-    if (departmentId) where.departmentId = departmentId
-
-    // Only get parent tasks unless includeSubtasks is true
-    if (!includeSubtasks) {
-      where.parentTaskId = null
-    }
+    if (assignedTo) where.assignedTo = assignedTo
 
     // Fetch tasks with relations
     const [tasks, total] = await Promise.all([
@@ -72,76 +52,24 @@ export async function GET(request: NextRequest) {
         take: limit,
         orderBy: { [sortBy]: sortOrder },
         include: {
-          assignee: {
+          assignedToUser: {
             select: {
               id: true,
               name: true,
-              email: true,
-              avatar: true
+              email: true
             }
           },
-          reporter: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              avatar: true
-            }
-          },
-          project: {
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              status: true
-            }
-          },
-          department: {
-            select: {
-              id: true,
-              name: true
-            }
-          },
-          parentTask: {
-            select: {
-              id: true,
-              title: true,
-              status: true
-            }
-          },
-          subtasks: {
-            select: {
-              id: true,
-              title: true,
-              status: true,
-              priority: true,
-              assigneeId: true
-            },
-            orderBy: { createdAt: "asc" }
-          },
-          taskComments: {
+          comments: {
             include: {
-              author: {
+              user: {
                 select: {
                   id: true,
                   name: true,
-                  email: true,
-                  avatar: true
+                  email: true
                 }
               }
             },
             orderBy: { createdAt: "desc" },
-            take: 5
-          },
-          taskTimeEntries: {
-            select: {
-              id: true,
-              hours: true,
-              description: true,
-              date: true,
-              userId: true
-            },
-            orderBy: { date: "desc" },
             take: 5
           }
         }
@@ -156,7 +84,6 @@ export async function GET(request: NextRequest) {
     // Calculate task statistics
     const taskStats = await prisma.task.groupBy({
       by: ['status'],
-      where: projectId ? { projectId } : {},
       _count: true
     })
 
@@ -212,9 +139,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate assignee exists if provided
-    if (taskData.assigneeId) {
+    if (taskData.assignedTo) {
       const assignee = await prisma.user.findUnique({
-        where: { id: taskData.assigneeId }
+        where: { id: taskData.assignedTo }
       })
       if (!assignee) {
         return NextResponse.json(
@@ -224,74 +151,26 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Validate reporter exists
-    const reporter = await prisma.user.findUnique({
-      where: { id: taskData.reporterId }
-    })
-    if (!reporter) {
-      return NextResponse.json(
-        { success: false, error: "Rapor eden kullanıcı bulunamadı" },
-        { status: 400 }
-      )
-    }
-
-    // Validate project exists if provided
-    if (taskData.projectId) {
-      const project = await prisma.project.findUnique({
-        where: { id: taskData.projectId }
-      })
-      if (!project) {
-        return NextResponse.json(
-          { success: false, error: "Proje bulunamadı" },
-          { status: 400 }
-        )
-      }
-    }
-
-    // Validate parent task exists if provided
-    if (taskData.parentTaskId) {
-      const parentTask = await prisma.task.findUnique({
-        where: { id: taskData.parentTaskId }
-      })
-      if (!parentTask) {
-        return NextResponse.json(
-          { success: false, error: "Üst görev bulunamadı" },
-          { status: 400 }
-        )
-      }
-    }
-
     // Create task
     const task = await prisma.task.create({
       data: taskData,
       include: {
-        assignee: {
+        assignedToUser: {
           select: {
             id: true,
             name: true,
-            email: true,
-            avatar: true
+            email: true
           }
         },
-        reporter: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            avatar: true
-          }
-        },
-        project: {
-          select: {
-            id: true,
-            name: true,
-            status: true
-          }
-        },
-        department: {
-          select: {
-            id: true,
-            name: true
+        comments: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            }
           }
         }
       }
@@ -308,10 +187,10 @@ export async function POST(request: NextRequest) {
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { 
-          success: false, 
+        {
+          success: false,
           error: "Geçersiz veri",
-          details: error.errors.map((e: any) => ({
+          details: error.issues.map((e: any) => ({
             field: e.path.join('.'),
             message: e.message
           }))
@@ -345,7 +224,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Validate update data
-    const allowedUpdates = ['status', 'priority', 'assigneeId', 'projectId', 'departmentId', 'tags', 'dueDate']
+    const allowedUpdates = ['status', 'priority', 'assignedTo', 'dueDate']
     const validUpdates: any = {}
     
     for (const [key, value] of Object.entries(updates)) {
@@ -432,14 +311,7 @@ export async function DELETE(request: NextRequest) {
       )
     }
 
-    // Delete related records first
-    await prisma.taskComment.deleteMany({
-      where: { taskId: { in: ids } }
-    })
-
-    await prisma.taskTimeEntry.deleteMany({
-      where: { taskId: { in: ids } }
-    })
+    // Delete related records first (comments will be deleted by cascade)
 
     // Delete tasks
     const deletedTasks = await prisma.task.deleteMany({

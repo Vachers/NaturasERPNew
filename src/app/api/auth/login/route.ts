@@ -25,18 +25,9 @@ export async function POST(request: NextRequest) {
 
     // Check if user exists
     const user = await prisma.user.findUnique({
-      where: { 
+      where: {
         email: email.toLowerCase(),
         isActive: true // Only allow active users
-      },
-      include: {
-        employee: {
-          select: {
-            department: true,
-            position: true,
-            startDate: true
-          }
-        }
       }
     })
 
@@ -71,20 +62,6 @@ export async function POST(request: NextRequest) {
     }
 
     if (!isValidPassword) {
-      // Log failed login attempt
-      try {
-        await prisma.loginAttempt.create({
-          data: {
-            email: email.toLowerCase(),
-            success: false,
-            ipAddress: request.headers.get("x-forwarded-for") || "unknown",
-            userAgent: request.headers.get("user-agent") || "unknown"
-          }
-        })
-      } catch (logError) {
-        console.warn("Failed to log login attempt:", logError)
-      }
-
       return NextResponse.json(
         { success: false, error: "Geçersiz email veya şifre" },
         { status: 401 }
@@ -106,26 +83,11 @@ export async function POST(request: NextRequest) {
     // Update last login
     await prisma.user.update({
       where: { id: user.id },
-      data: { 
-        lastLoginAt: new Date(),
+      data: {
+        lastLogin: new Date(),
         updatedAt: new Date()
       }
     })
-
-    // Log successful login attempt
-    try {
-      await prisma.loginAttempt.create({
-        data: {
-          email: email.toLowerCase(),
-          userId: user.id,
-          success: true,
-          ipAddress: request.headers.get("x-forwarded-for") || "unknown",
-          userAgent: request.headers.get("user-agent") || "unknown"
-        }
-      })
-    } catch (logError) {
-      console.warn("Failed to log successful login:", logError)
-    }
 
     // Prepare user data (exclude sensitive info)
     const userData = {
@@ -133,14 +95,8 @@ export async function POST(request: NextRequest) {
       email: user.email,
       name: user.name,
       role: user.role,
-      avatar: user.avatar,
       isActive: user.isActive,
-      lastLoginAt: user.lastLoginAt,
-      employee: user.employee ? {
-        department: user.employee.department,
-        position: user.employee.position,
-        startDate: user.employee.startDate
-      } : null
+      lastLogin: user.lastLogin
     }
 
     // Set HTTP-only cookie for security
@@ -169,10 +125,10 @@ export async function POST(request: NextRequest) {
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { 
-          success: false, 
+        {
+          success: false,
           error: "Geçersiz veri",
-          details: error.errors.map((e: any) => ({
+          details: error.issues.map((e: any) => ({
             field: e.path.join('.'),
             message: e.message
           }))
@@ -210,18 +166,9 @@ export async function GET(request: NextRequest) {
 
     // Get current user data
     const user = await prisma.user.findUnique({
-      where: { 
+      where: {
         id: decoded.userId,
         isActive: true
-      },
-      include: {
-        employee: {
-          select: {
-            department: true,
-            position: true,
-            startDate: true
-          }
-        }
       }
     })
 
@@ -238,14 +185,8 @@ export async function GET(request: NextRequest) {
       email: user.email,
       name: user.name,
       role: user.role,
-      avatar: user.avatar,
       isActive: user.isActive,
-      lastLoginAt: user.lastLoginAt,
-      employee: user.employee ? {
-        department: user.employee.department,
-        position: user.employee.position,
-        startDate: user.employee.startDate
-      } : null
+      lastLogin: user.lastLogin
     }
 
     return NextResponse.json({

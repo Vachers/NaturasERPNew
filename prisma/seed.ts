@@ -79,7 +79,7 @@ async function main() {
     }
   ]
 
-  const createdWarehouses = []
+  const createdWarehouses: any[] = []
   for (const warehouse of warehouses) {
     const created = await prisma.warehouse.upsert({
       where: { code: warehouse.code },
@@ -144,7 +144,7 @@ async function main() {
     }
   ]
 
-  const createdProducts = []
+  const createdProducts: any[] = []
   for (const product of products) {
     const created = await prisma.product.upsert({
       where: { code: product.code },
@@ -227,7 +227,7 @@ async function main() {
     }
   ]
 
-  const createdEmployees = []
+  const createdEmployees: any[] = []
   for (const employee of employees) {
     const created = await prisma.employee.upsert({
       where: { code: employee.code },
@@ -243,7 +243,7 @@ async function main() {
     {
       code: 'CUST-001',
       name: 'ABC Hayvan Yemi San. Tic. Ltd. Şti.',
-      type: 'MUSTERI',
+      type: 'CUSTOMER' as any,
       phone: '+90 212 555 0001',
       email: 'info@abchayvan.com',
       taxNumber: '1234567890',
@@ -253,9 +253,9 @@ async function main() {
       isActive: true
     },
     {
-      code: 'SUPP-001', 
+      code: 'SUPP-001',
       name: 'XYZ Balık Unu Üreticileri A.Ş.',
-      type: 'TEDARIKCI',
+      type: 'SUPPLIER' as any,
       phone: '+90 232 555 0002',
       email: 'satis@xyzbalik.com',
       taxNumber: '0987654321',
@@ -266,7 +266,7 @@ async function main() {
     }
   ]
 
-  const createdAccounts = []
+  const createdAccounts: any[] = []
   for (const account of accounts) {
     const created = await prisma.cariler.upsert({
       where: { code: account.code },
@@ -276,60 +276,26 @@ async function main() {
     createdAccounts.push(created)
   }
 
-  // 8. Sample Production Records
-  console.log('🏭 Örnek üretim kayıtları oluşturuluyor...')
-  const productions = [
-    {
-      code: 'PROD-001',
-      productId: createdProducts[0].id, // Balık Unu Premium
-      quantity: 1000,
-      plannedDate: new Date('2024-01-15'),
-      startDate: new Date('2024-01-15'),
-      endDate: new Date('2024-01-16'),
-      status: 'COMPLETED',
-      cost: 12000,
-      notes: 'Normal üretim süreci'
-    },
-    {
-      code: 'PROD-002',
-      productId: createdProducts[1].id, // Soya Unu
-      quantity: 1500,
-      plannedDate: new Date('2024-01-20'),
-      startDate: new Date('2024-01-20'),
-      status: 'IN_PROGRESS',
-      cost: 10800,
-      notes: 'Devam eden üretim'
-    }
-  ]
-
-  for (const production of productions) {
-    await prisma.production.upsert({
-      where: { code: production.code },
-      update: {},
-      create: production
-    })
-  }
-
-  // 9. Sample Lab Results
+  // 8. Sample Lab Results
   console.log('🔬 Örnek laboratuvar sonuçları oluşturuluyor...')
   const labResults = [
     {
       code: 'LAB-001',
-      productId: createdProducts[0].id,
       testDate: new Date('2024-01-16'),
       result: 'Protein: %65, Yağ: %8, Nem: %10 - Standartlara uygun',
-      status: 'PASSED',
+      status: 'PASSED' as any,
       testedBy: 'Fatma Demir',
-      notes: 'Tüm parametreler normal aralıkta'
+      notes: 'Tüm parametreler normal aralıkta',
+      product: { connect: { id: createdProducts[0].id } }
     },
     {
       code: 'LAB-002',
-      productId: createdProducts[1].id,
       testDate: new Date('2024-01-21'),
       result: 'Protein: %48, Yağ: %12, Nem: %12 - Tekrar test gerekli',
-      status: 'PENDING',
+      status: 'PENDING' as any,
       testedBy: 'Fatma Demir',
-      notes: 'Nem oranı biraz yüksek, kontrol edilmeli'
+      notes: 'Nem oranı biraz yüksek, kontrol edilmeli',
+      product: { connect: { id: createdProducts[1].id } }
     }
   ]
 
@@ -350,7 +316,6 @@ async function main() {
   console.log(`   - ${stockData.length} stok kaydı`)
   console.log(`   - ${employees.length} çalışan`)
   console.log(`   - ${accounts.length} cari hesap`)
-  console.log(`   - ${productions.length} üretim kaydı`)
   console.log(`   - ${labResults.length} laboratuvar sonucu`)
 }
 

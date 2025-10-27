@@ -159,7 +159,7 @@ export function useFileUpload(config: Partial<FileUploadConfig> = {}) {
   }, [files])
 
   const startUpload = React.useCallback(async (
-    uploadFunction: (file: File, onProgress: (progress: number) => void) => Promise<{ url: string }>
+    uploadFunction: (file: UploadedFile, onProgress: (progress: number) => void) => Promise<{ url: string }>
   ) => {
     const pendingFiles = files.filter(f => f.status === "pending")
     if (pendingFiles.length === 0) return
@@ -170,21 +170,18 @@ export function useFileUpload(config: Partial<FileUploadConfig> = {}) {
       try {
         updateFileStatus(file.id, { status: "uploading", uploadProgress: 0 })
         
-        // Create File object for upload (this is simplified)
-        const fileBlob = new File([file.name], file.name, { type: file.type })
-        
-        const result = await uploadFunction(fileBlob, (progress) => {
+        const result = await uploadFunction(file, (progress) => {
           updateFileStatus(file.id, { uploadProgress: progress })
         })
         
-        updateFileStatus(file.id, { 
-          status: "success", 
+        updateFileStatus(file.id, {
+          status: "success",
           url: result.url,
-          uploadProgress: 100 
+          uploadProgress: 100
         })
       } catch (error) {
-        updateFileStatus(file.id, { 
-          status: "error", 
+        updateFileStatus(file.id, {
+          status: "error",
           error: error instanceof Error ? error.message : "Upload failed"
         })
       }

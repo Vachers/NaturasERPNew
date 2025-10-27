@@ -253,7 +253,7 @@ async function getStatementReport(accountId: string, startDate?: string | null, 
       name: true,
       code: true,
       type: true,
-      currentDebt: true
+      currentBalance: true
     }
   })
   
@@ -356,16 +356,16 @@ async function getSummaryReport(baseWhere: any, startDate?: string | null, endDa
     })
   ])
   
-  // Get top accounts by current debt
+  // Get top accounts by current balance
   const topAccounts = await prisma.cariler.findMany({
     where: baseWhere,
-    orderBy: { currentDebt: 'desc' },
+    orderBy: { currentBalance: 'desc' },
     take: 10,
     select: {
       id: true,
       name: true,
       code: true,
-      currentDebt: true,
+      currentBalance: true,
       type: true
     }
   })

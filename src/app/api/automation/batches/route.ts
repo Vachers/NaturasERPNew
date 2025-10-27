@@ -233,7 +233,7 @@ export async function PUT(request: NextRequest) {
     const body = await request.json()
     const validatedData = bulkUpdateSchema.parse(body)
 
-    const updatedBatches = []
+    const updatedBatches: any[] = []
 
     for (const batchData of validatedData.batches) {
       // Mevcut batch'i bul

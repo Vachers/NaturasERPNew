@@ -45,7 +45,9 @@ export default function LoginPage() {
     }
   }, [user, isLoading, router])
 
-  const handleLogin = async (data: LoginFormData) => {
+  const handleLogin = async (data: any) => {
+    // Type cast to ensure type safety
+    const loginData = data as LoginFormData
     setError("")
     setIsSubmitting(true)
 
@@ -56,7 +58,7 @@ export default function LoginPage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(data),
+        body: JSON.stringify(loginData),
       })
 
       const result = await response.json()

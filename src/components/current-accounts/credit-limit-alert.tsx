@@ -264,11 +264,11 @@ export function CreditLimitAlert({
 
     // Payment history impact
     if (account.overdueAmount && account.overdueAmount > 0) {
-      score += Math.min(30, (account.overdueAmount / account.financialLimits.creditLimit!) * 100);
+      score += Math.min(30, (account.overdueAmount / account.creditLimit!) * 100);
     }
 
     // Current balance impact
-    const balanceRatio = account.currentBalance / (account.financialLimits.creditLimit || 1);
+    const balanceRatio = account.currentBalance / (account.creditLimit || 1);
     score += balanceRatio * 20;
 
     // Risk level impact

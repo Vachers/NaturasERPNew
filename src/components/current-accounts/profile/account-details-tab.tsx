@@ -42,7 +42,7 @@ export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
     return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(amount);
   };
 
-  const formatDate = (date?: Date) => {
+  const formatDate = (date?: Date | string) => {
     if (!date) return 'N/A';
     return new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
   };
@@ -94,12 +94,12 @@ export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
             <CardTitle className="flex items-center gap-2"><Receipt className="h-5 w-5" />Vergi & Finansal Bilgiler</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-            <DetailItem icon={<></>} label="Vergi Numarası" value={<span className="font-mono">{account.taxInfo?.taxNumber}</span>} />
-            <DetailItem icon={<></>} label="Vergi Dairesi" value={account.taxInfo?.taxOffice} />
-            <DetailItem icon={<></>} label="TC Kimlik No" value={<span className="font-mono">{account.taxInfo?.identityNumber}</span>} />
-            <DetailItem icon={<></>} label="Kredi Limiti" value={formatCurrency(account.financialLimits?.creditLimit)} />
-            <DetailItem icon={<></>} label="Risk Limiti" value={formatCurrency(account.financialLimits?.riskLimit)} />
-            <DetailItem icon={<></>} label="Ödeme Vadesi" value={`${account.financialLimits?.paymentTermDays || 0} gün`} />
+            <DetailItem icon={<></>} label="Vergi Numarası" value={<span className="font-mono">{account.taxNumber}</span>} />
+            <DetailItem icon={<></>} label="Vergi Dairesi" value={account.taxOffice} />
+            <DetailItem icon={<></>} label="TC Kimlik No" value={<span className="font-mono">{account.identityNumber}</span>} />
+            <DetailItem icon={<></>} label="Kredi Limiti" value={formatCurrency(account.creditLimit)} />
+            <DetailItem icon={<></>} label="Risk Limiti" value={formatCurrency(account.riskLimit)} />
+            <DetailItem icon={<></>} label="Ödeme Vadesi" value={`${account.paymentTermDays || 0} gün`} />
           </CardContent>
         </Card>
 
@@ -110,9 +110,9 @@ export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
             </CardHeader>
             <CardContent className="space-y-4">
               {account.notes && <p className="text-sm text-muted-foreground p-3 bg-muted/30 rounded-md">{account.notes}</p>}
-              {account.tags && account.tags.length > 0 && (
+              {account.tags && (
                 <div className="flex flex-wrap gap-2">
-                  {account.tags.map((tag, index) => (
+                  {(typeof account.tags === 'string' ? [account.tags] : account.tags).map((tag, index) => (
                     <Badge key={index} variant="outline"><Tag className="h-3 w-3 mr-1" />{tag}</Badge>
                   ))}
                 </div>
@@ -129,14 +129,14 @@ export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
             <CardTitle className="flex items-center gap-2"><Phone className="h-5 w-5" />İletişim</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <DetailItem icon={<Phone className="h-4 w-4" />} label="Telefon" value={account.contactInfo?.phone} />
-            <DetailItem icon={<Mail className="h-4 w-4" />} label="E-posta" value={account.contactInfo?.email} />
-            <DetailItem icon={<Globe className="h-4 w-4" />} label="Website" value={account.contactInfo?.website} />
-            {account.contactInfo?.contactPerson && (
+            <DetailItem icon={<Phone className="h-4 w-4" />} label="Telefon" value={account.phone} />
+            <DetailItem icon={<Mail className="h-4 w-4" />} label="E-posta" value={account.email} />
+            <DetailItem icon={<Globe className="h-4 w-4" />} label="Website" value={account.website} />
+            {account.contactPerson && (
               <>
                 <Separator />
-                <DetailItem icon={<User className="h-4 w-4" />} label="İlgili Kişi" value={`${account.contactInfo.contactPerson} (${account.contactInfo.contactTitle || 'N/A'})`} />
-                <DetailItem icon={<Phone className="h-4 w-4" />} label="Kişi Telefonu" value={account.contactInfo.contactPhone} />
+                <DetailItem icon={<User className="h-4 w-4" />} label="İlgili Kişi" value={`${account.contactPerson} (${account.contactTitle || 'N/A'})`} />
+                <DetailItem icon={<Phone className="h-4 w-4" />} label="Kişi Telefonu" value={account.contactPhone} />
               </>
             )}
           </CardContent>
@@ -147,16 +147,16 @@ export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
             <CardTitle className="flex items-center gap-2"><MapPin className="h-5 w-5" />Adresler</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {account.billingAddress && (
+            {(account.billingFullAddress || account.billingCity) && (
               <div>
                 <p className="text-sm font-medium mb-1">Fatura Adresi</p>
-                <p className="text-sm text-muted-foreground">{account.billingAddress.fullAddress || `${account.billingAddress.street}, ${account.billingAddress.district}, ${account.billingAddress.city}`}</p>
+                <p className="text-sm text-muted-foreground">{account.billingFullAddress || `${account.billingStreet || ''}, ${account.billingDistrict || ''}, ${account.billingCity || ''}`}</p>
               </div>
             )}
-            {account.shippingAddress && (
+            {(account.shippingFullAddress || account.shippingCity) && (
               <div>
                 <p className="text-sm font-medium mb-1">Sevkiyat Adresi</p>
-                <p className="text-sm text-muted-foreground">{account.shippingAddress.fullAddress || `${account.shippingAddress.street}, ${account.shippingAddress.district}, ${account.shippingAddress.city}`}</p>
+                <p className="text-sm text-muted-foreground">{account.shippingFullAddress || `${account.shippingStreet || ''}, ${account.shippingDistrict || ''}, ${account.shippingCity || ''}`}</p>
               </div>
             )}
           </CardContent>

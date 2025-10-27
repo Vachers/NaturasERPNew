@@ -14,10 +14,10 @@ const addTrackingSchema = z.object({
 // GET: Fetch shipment tracking history
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params
+    const { id } = await params
 
     // Check if shipment exists
     const shipment = await prisma.shipment.findUnique({
@@ -105,10 +105,10 @@ export async function GET(
 // POST: Add new tracking record
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params
+    const { id } = await params
     const body = await request.json()
     const validatedData = addTrackingSchema.parse(body)
 
