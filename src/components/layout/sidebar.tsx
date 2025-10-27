@@ -8,19 +8,19 @@ import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { 
-  Building2, 
-  Truck, 
-  Package, 
-  Warehouse, 
-  Settings, 
-  Scale, 
-  FileText, 
-  FlaskConical, 
-  Users, 
-  UserCheck, 
-  ClipboardList, 
-  Lightbulb, 
+import {
+  Building2,
+  Truck,
+  Package,
+  Warehouse,
+  Settings,
+  Scale,
+  FileText,
+  FlaskConical,
+  Users,
+  UserCheck,
+  ClipboardList,
+  Lightbulb,
   Database,
   ChevronLeft,
   ChevronRight,
@@ -38,7 +38,9 @@ import {
   Activity,
   TrendingUp,
   BookOpen,
-  Boxes
+  Boxes,
+  Clock,
+  BarChart2
 } from "lucide-react"
 import { useSidebar } from "@/hooks/use-sidebar"
 
@@ -354,6 +356,28 @@ const sidebarItems: MenuItem[] = [
         title: "Personel Listesi",
         href: "/dashboard/personnel/employees",
         icon: Circle
+      },
+      {
+        title: "Departmanlar",
+        href: "/dashboard/personnel/departments",
+        icon: Circle
+      },
+      {
+        title: "Pozisyonlar",
+        href: "/dashboard/personnel/positions",
+        icon: Circle
+      },
+      {
+        title: "Mesai Yönetimi",
+        href: "/dashboard/personnel/overtime",
+        icon: Clock,
+        badge: "Yeni"
+      },
+      {
+        title: "HR Analiz Paneli",
+        href: "/dashboard/personnel/analytics",
+        icon: TrendingUp,
+        badge: "Yeni"
       },
       {
         title: "Maaş Yönetimi",

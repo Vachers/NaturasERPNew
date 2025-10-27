@@ -347,7 +347,7 @@ export default function LaboratoryPage() {
 
       {/* Quick Access */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Link href="/dashboard/laboratuvar/analizler">
+        <Link href="/dashboard/laboratory/analyses">
           <Card className="hover:shadow-md transition-shadow cursor-pointer">
             <CardContent className="pt-6">
               <div className="text-center">
@@ -364,7 +364,7 @@ export default function LaboratoryPage() {
           </Card>
         </Link>
 
-        <Link href="/dashboard/laboratuvar/numuneler">
+        <Link href="/dashboard/laboratory/samples">
           <Card className="hover:shadow-md transition-shadow cursor-pointer">
             <CardContent className="pt-6">
               <div className="text-center">
@@ -381,7 +381,7 @@ export default function LaboratoryPage() {
           </Card>
         </Link>
 
-        <Link href="/dashboard/laboratuvar/sonuclar">
+        <Link href="/dashboard/laboratory/results">
           <Card className="hover:shadow-md transition-shadow cursor-pointer">
             <CardContent className="pt-6">
               <div className="text-center">

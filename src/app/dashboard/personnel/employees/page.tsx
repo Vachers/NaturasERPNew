@@ -1,788 +1,880 @@
-"use client"
+"use client";
 
-import React, { useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Label } from "@/components/ui/label"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import React, { useState, useEffect } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
 import { 
-  Users,
-  UserPlus,
-  Search,
-  Filter,
-  Download,
-  Upload,
-  Edit,
-  Eye,
-  Trash2,
-  Phone,
-  Mail,
-  MapPin,
-  Calendar,
-  Clock,
-  DollarSign,
-  Briefcase,
-  GraduationCap,
-  Award,
-  Building2,
-  User,
-  UserCheck,
+  Table, 
+  TableBody, 
+  TableCell, 
+  TableHead, 
+  TableHeader, 
+  TableRow 
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { 
+  Plus, 
+  Search, 
+  Users, 
+  UserCheck, 
   UserX,
-  AlertTriangle,
-  CheckCircle,
-  Star
-} from "lucide-react"
-import Link from "next/link"
+  Building2,
+  Briefcase,
+  Edit, 
+  Trash2,
+  Eye,
+  Mail,
+  Phone,
+  Calendar,
+  DollarSign
+} from "lucide-react";
+import { toast } from "sonner";
+import CreateDepartmentModal from "@/components/personnel/create-department-modal";
+import CreatePositionModal from "@/components/personnel/create-position-modal";
+
+interface Department {
+  id: string;
+  name: string;
+  code: string;
+}
+
+interface Position {
+  id: string;
+  title: string;
+  department: Department;
+}
 
 interface Employee {
-  id: string
-  employeeNumber: string
-  firstName: string
-  lastName: string
-  email: string
-  phone: string
-  department: string
-  position: string
-  manager: string
-  startDate: string
-  employmentType: "full_time" | "part_time" | "contract" | "intern"
-  status: "active" | "inactive" | "suspended" | "terminated"
-  salary: number
-  currency: string
-  address: string
-  city: string
-  birthDate: string
-  nationalId: string
-  emergencyContact: string
-  emergencyPhone: string
-  skills: string[]
-  education: string
-  experience: number
-  performanceRating: number
-  lastReview: string
-  notes?: string
-  avatar?: string
+  id: string;
+  code: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  email?: string;
+  phone?: string;
+  mobile?: string;
+  hireDate: string;
+  baseSalary?: number;
+  currency: string;
+  isActive: boolean;
+  department?: Department;
+  position?: Position;
 }
 
-const mockEmployees: Employee[] = [
-  {
-    id: "EMP-001",
-    employeeNumber: "2024001",
-    firstName: "Ahmet",
-    lastName: "Yılmaz",
-    email: "ahmet.yilmaz@company.com",
-    phone: "+90 555 123 4567",
-    department: "Mühendislik",
-    position: "Yazılım Geliştirici",
-    manager: "Mehmet Özkan",
-    startDate: "2023-03-15",
-    employmentType: "full_time",
-    status: "active",
-    salary: 45000,
-    currency: "TRY",
-    address: "Atatürk Mah. Cumhuriyet Cad. No:123",
-    city: "İstanbul",
-    birthDate: "1992-08-20",
-    nationalId: "12345678901",
-    emergencyContact: "Fatma Yılmaz",
-    emergencyPhone: "+90 555 234 5678",
-    skills: ["JavaScript", "React", "Node.js", "TypeScript", "PostgreSQL"],
-    education: "Bilgisayar Mühendisliği - İTÜ",
-    experience: 4,
-    performanceRating: 4.5,
-    lastReview: "2024-01-15",
-    notes: "Proaktif ve başarılı geliştirici"
-  },
-  {
-    id: "EMP-002", 
-    employeeNumber: "2024002",
-    firstName: "Ayşe",
-    lastName: "Kaya",
-    email: "ayse.kaya@company.com",
-    phone: "+90 555 234 5678",
-    department: "İnsan Kaynakları",
-    position: "İK Uzmanı",
-    manager: "Zeynep Demir",
-    startDate: "2022-11-01",
-    employmentType: "full_time",
-    status: "active",
-    salary: 35000,
-    currency: "TRY",
-    address: "Beşiktaş Mah. Barbaros Bulvarı No:456",
-    city: "İstanbul",
-    birthDate: "1989-12-10",
-    nationalId: "98765432109",
-    emergencyContact: "Ali Kaya",
-    emergencyPhone: "+90 555 345 6789",
-    skills: ["Recruitment", "Performance Management", "Training", "HRIS"],
-    education: "İşletme - Boğaziçi Üniversitesi",
-    experience: 6,
-    performanceRating: 4.2,
-    lastReview: "2024-01-20",
-    notes: "Takım çalışmasında çok başarılı"
-  },
-  {
-    id: "EMP-003",
-    employeeNumber: "2024003", 
-    firstName: "Mehmet",
-    lastName: "Özkan",
-    email: "mehmet.ozkan@company.com",
-    phone: "+90 555 345 6789",
-    department: "Mühendislik",
-    position: "Kıdemli Yazılım Geliştirici",
-    manager: "Ahmet Şahin",
-    startDate: "2020-07-20",
-    employmentType: "full_time",
-    status: "active",
-    salary: 65000,
-    currency: "TRY",
-    address: "Kadıköy Mah. Bağdat Cad. No:789",
-    city: "İstanbul",
-    birthDate: "1985-05-15",
-    nationalId: "11223344556",
-    emergencyContact: "Elif Özkan",
-    emergencyPhone: "+90 555 456 7890",
-    skills: ["Java", "Spring Boot", "Microservices", "Docker", "Kubernetes"],
-    education: "Bilgisayar Mühendisliği - ODTÜ",
-    experience: 8,
-    performanceRating: 4.8,
-    lastReview: "2023-12-15",
-    notes: "Teknik lider, mentorluk yapıyor"
-  },
-  {
-    id: "EMP-004",
-    employeeNumber: "2024004",
-    firstName: "Fatma",
-    lastName: "Demir",
-    email: "fatma.demir@company.com", 
-    phone: "+90 555 456 7890",
-    department: "Pazarlama",
-    position: "Dijital Pazarlama Uzmanı",
-    manager: "Kemal Yıldız",
-    startDate: "2023-09-01",
-    employmentType: "full_time",
-    status: "active",
-    salary: 38000,
-    currency: "TRY",
-    address: "Şişli Mah. Nişantaşı Cad. No:321",
-    city: "İstanbul",
-    birthDate: "1994-03-25",
-    nationalId: "33445566778",
-    emergencyContact: "Hasan Demir",
-    emergencyPhone: "+90 555 567 8901",
-    skills: ["Google Ads", "Facebook Ads", "SEO", "Content Marketing", "Analytics"],
-    education: "İletişim - Galatasaray Üniversitesi",
-    experience: 3,
-    performanceRating: 4.0,
-    lastReview: "2024-01-10",
-    notes: "Yaratıcı kampanyalar geliştiriyor"
-  },
-  {
-    id: "EMP-005",
-    employeeNumber: "2024005",
-    firstName: "Can",
-    lastName: "Öztürk",
-    email: "can.ozturk@company.com",
-    phone: "+90 555 567 8901", 
-    department: "Finans",
-    position: "Mali İşler Uzmanı",
-    manager: "Sibel Korkmaz",
-    startDate: "2022-01-15",
-    employmentType: "part_time",
-    status: "active",
-    salary: 28000,
-    currency: "TRY",
-    address: "Levent Mah. Büyükdere Cad. No:654",
-    city: "İstanbul",
-    birthDate: "1991-11-08",
-    nationalId: "55667788990",
-    emergencyContact: "Meryem Öztürk",
-    emergencyPhone: "+90 555 678 9012",
-    skills: ["Excel", "SAP", "Financial Analysis", "Reporting", "Budget Planning"],
-    education: "İktisat - İstanbul Üniversitesi",
-    experience: 5,
-    performanceRating: 3.8,
-    lastReview: "2023-12-20",
-    notes: "Part-time çalışan, güvenilir"
-  },
-  {
-    id: "EMP-006",
-    employeeNumber: "2024006",
-    firstName: "Zeynep",
-    lastName: "Arslan",
-    email: "zeynep.arslan@company.com",
-    phone: "+90 555 678 9012",
-    department: "Satış",
-    position: "Satış Temsilcisi", 
-    manager: "Erhan Kılıç",
-    startDate: "2023-05-10",
-    employmentType: "contract",
-    status: "inactive",
-    salary: 32000,
-    currency: "TRY", 
-    address: "Etiler Mah. Nispetiye Cad. No:987",
-    city: "İstanbul",
-    birthDate: "1993-07-18",
-    nationalId: "77889900112",
-    emergencyContact: "Oğuz Arslan",
-    emergencyPhone: "+90 555 789 0123",
-    skills: ["B2B Sales", "CRM", "Negotiation", "Presentation", "Customer Relations"],
-    education: "İşletme - Marmara Üniversitesi",
-    experience: 2,
-    performanceRating: 3.5,
-    lastReview: "2023-11-30",
-    notes: "Geçici olarak izinli"
-  }
-]
-
-const getStatusIcon = (status: string) => {
-  switch (status) {
-    case "active": return <UserCheck className="h-4 w-4 text-green-600" />
-    case "inactive": return <UserX className="h-4 w-4 text-gray-600" />
-    case "suspended": return <AlertTriangle className="h-4 w-4 text-yellow-600" />
-    case "terminated": return <UserX className="h-4 w-4 text-red-600" />
-    default: return <User className="h-4 w-4" />
-  }
+interface EmployeeForm {
+  code: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  mobile: string;
+  positionId: string;
+  departmentId: string;
+  hireDate: string;
+  baseSalary: string;
+  currency: string;
+  notes: string;
 }
 
-const getStatusBadge = (status: string) => {
-  const variants = {
-    active: "default",
-    inactive: "secondary",
-    suspended: "secondary",
-    terminated: "destructive"
-  } as const
-  
-  const labels = {
-    active: "Aktif",
-    inactive: "Pasif", 
-    suspended: "Askıda",
-    terminated: "Ayrılmış"
-  }
-  
-  return (
-    <Badge variant={variants[status as keyof typeof variants] || "outline"}>
-      {labels[status as keyof typeof labels] || status}
-    </Badge>
-  )
-}
+const EmployeesPage = () => {
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterDepartment, setFilterDepartment] = useState('all');
+  const [filterActive, setFilterActive] = useState('all');
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const [formData, setFormData] = useState<EmployeeForm>({
+    code: '',
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    mobile: '',
+    positionId: '',
+    departmentId: '',
+    hireDate: '',
+    baseSalary: '',
+    currency: 'TRY',
+    notes: ''
+  });
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [isCreateDepartmentModalOpen, setIsCreateDepartmentModalOpen] = useState(false);
+  const [isCreatePositionModalOpen, setIsCreatePositionModalOpen] = useState(false);
 
-const getEmploymentTypeBadge = (type: string) => {
-  const labels = {
-    full_time: "Tam Zamanlı",
-    part_time: "Yarı Zamanlı", 
-    contract: "Sözleşmeli",
-    intern: "Stajyer"
-  }
-  
-  const colors = {
-    full_time: "bg-green-100 text-green-800",
-    part_time: "bg-blue-100 text-blue-800",
-    contract: "bg-orange-100 text-orange-800",
-    intern: "bg-purple-100 text-purple-800"
-  }
-  
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[type as keyof typeof colors]}`}>
-      {labels[type as keyof typeof labels] || type}
-    </span>
-  )
-}
+  // Statistics
+  const [stats, setStats] = useState({
+    total: 0,
+    active: 0,
+    inactive: 0,
+    newThisMonth: 0
+  });
 
-const getPerformanceStars = (rating: number) => {
-  const stars: React.ReactElement[] = []
-  for (let i = 1; i <= 5; i++) {
-    stars.push(
-      <Star
-        key={i}
-        className={`h-3 w-3 ${i <= rating ? 'text-yellow-400 fill-current' : 'text-gray-300'}`}
-      />
-    )
-  }
-  return <div className="flex">{stars}</div>
-}
+  useEffect(() => {
+    fetchEmployees();
+    fetchDepartments();
+    fetchPositions();
+  }, []);
 
-export default function EmployeesPage() {
-  const [searchQuery, setSearchQuery] = useState("")
-  const [selectedDepartment, setSelectedDepartment] = useState<string>("all")
-  const [selectedStatus, setSelectedStatus] = useState<string>("all")
-  const [selectedType, setSelectedType] = useState<string>("all")
-  const [isNewEmployeeOpen, setIsNewEmployeeOpen] = useState(false)
+  const fetchEmployees = async () => {
+    try {
+      setLoading(true);
+      const response = await fetch('/api/personnel/employees');
+      const result = await response.json();
+      
+      if (result.success) {
+        setEmployees(result.data);
+        calculateStats(result.data);
+      } else {
+        toast.error('Çalışan listesi yüklenirken hata oluştu');
+      }
+    } catch (error) {
+      toast.error('Çalışan listesi yüklenirken hata oluştu');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const filteredEmployees = mockEmployees.filter(employee => {
-    const matchesSearch = employee.firstName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         employee.lastName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         employee.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         employee.employeeNumber.includes(searchQuery) ||
-                         employee.position.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesDepartment = selectedDepartment === "all" || employee.department === selectedDepartment
-    const matchesStatus = selectedStatus === "all" || employee.status === selectedStatus
-    const matchesType = selectedType === "all" || employee.employmentType === selectedType
+  const fetchDepartments = async () => {
+    try {
+      const response = await fetch('/api/personnel/departments');
+      const result = await response.json();
+      
+      if (result.success) {
+        setDepartments(result.data);
+      }
+    } catch (error) {
+      console.error('Departman listesi alınamadı:', error);
+    }
+  };
+
+  const fetchPositions = async () => {
+    try {
+      const response = await fetch('/api/personnel/positions');
+      const result = await response.json();
+      
+      if (result.success) {
+        setPositions(result.data);
+      }
+    } catch (error) {
+      console.error('Pozisyon listesi alınamadı:', error);
+    }
+  };
+
+  const calculateStats = (emps: Employee[]) => {
+    const total = emps.length;
+    const active = emps.filter(e => e.isActive).length;
+    const inactive = total - active;
     
-    return matchesSearch && matchesDepartment && matchesStatus && matchesType
-  })
+    // Calculate new employees this month
+    const currentMonth = new Date().getMonth();
+    const currentYear = new Date().getFullYear();
+    const newThisMonth = emps.filter(e => {
+      const hireDate = new Date(e.hireDate);
+      return hireDate.getMonth() === currentMonth && hireDate.getFullYear() === currentYear;
+    }).length;
+    
+    setStats({ total, active, inactive, newThisMonth });
+  };
 
-  const departments = Array.from(new Set(mockEmployees.map(e => e.department))).sort()
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    try {
+      const url = selectedEmployee 
+        ? `/api/personnel/employees/${selectedEmployee.id}`
+        : '/api/personnel/employees';
+      const method = selectedEmployee ? 'PUT' : 'POST';
+      
+      const response = await fetch(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(formData),
+      });
+      
+      const result = await response.json();
+      
+      if (result.success) {
+        toast.success(selectedEmployee ? 'Çalışan güncellendi' : 'Çalışan oluşturuldu');
+        fetchEmployees();
+        resetForm();
+        setIsCreateModalOpen(false);
+        setIsEditModalOpen(false);
+      } else {
+        toast.error(result.error || 'İşlem başarısız');
+      }
+    } catch (error) {
+      toast.error('İşlem sırasında hata oluştu');
+    }
+  };
 
-  const employeeStats = {
-    total: mockEmployees.length,
-    active: mockEmployees.filter(e => e.status === "active").length,
-    inactive: mockEmployees.filter(e => e.status === "inactive").length,
-    newHires: mockEmployees.filter(e => {
-      const startDate = new Date(e.startDate)
-      const threeMonthsAgo = new Date()
-      threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3)
-      return startDate > threeMonthsAgo
-    }).length,
-    avgSalary: Math.round(mockEmployees.reduce((acc, e) => acc + e.salary, 0) / mockEmployees.length),
-    avgPerformance: (mockEmployees.reduce((acc, e) => acc + e.performanceRating, 0) / mockEmployees.length).toFixed(1)
-  }
+  const handleDelete = async (id: string) => {
+    if (!confirm('Bu çalışanı pasif duruma getirmek istediğinizden emin misiniz?')) return;
+    
+    try {
+      const response = await fetch(`/api/personnel/employees/${id}`, {
+        method: 'DELETE',
+      });
+      
+      const result = await response.json();
+      
+      if (result.success) {
+        toast.success('Çalışan pasif duruma getirildi');
+        fetchEmployees();
+      } else {
+        toast.error(result.error || 'Silme işlemi başarısız');
+      }
+    } catch (error) {
+      toast.error('Silme işlemi sırasında hata oluştu');
+    }
+  };
+
+  const resetForm = () => {
+    setFormData({
+      code: '',
+      firstName: '',
+      lastName: '',
+      email: '',
+      phone: '',
+      mobile: '',
+      positionId: '',
+      departmentId: '',
+      hireDate: '',
+      baseSalary: '',
+      currency: 'TRY',
+      notes: ''
+    });
+    setSelectedEmployee(null);
+  };
+
+  const handleDepartmentCreated = (newDepartment: Department) => {
+    // Add new department to list and select it
+    setDepartments(prev => [...prev, newDepartment]);
+    setFormData(prev => ({ ...prev, departmentId: newDepartment.id }));
+    // Refresh positions for the new department
+    fetchPositions();
+  };
+
+  const handlePositionCreated = (newPosition: Position) => {
+    // Add new position to list and select it
+    setPositions(prev => [...prev, newPosition]);
+    setFormData(prev => ({ ...prev, positionId: newPosition.id, departmentId: newPosition.department.id }));
+  };
+
+  const openEditModal = (employee: Employee) => {
+    setSelectedEmployee(employee);
+    setFormData({
+      code: employee.code,
+      firstName: employee.firstName,
+      lastName: employee.lastName,
+      email: employee.email || '',
+      phone: employee.phone || '',
+      mobile: employee.mobile || '',
+      positionId: employee.position?.id || '',
+      departmentId: employee.department?.id || '',
+      hireDate: employee.hireDate ? new Date(employee.hireDate).toISOString().split('T')[0] : '',
+      baseSalary: employee.baseSalary?.toString() || '',
+      currency: employee.currency || 'TRY',
+      notes: ''
+    });
+    setIsEditModalOpen(true);
+  };
+
+  const filteredEmployees = employees.filter(emp => {
+    const matchesSearch = emp.fullName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         emp.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         (emp.email && emp.email.toLowerCase().includes(searchTerm.toLowerCase()));
+    const matchesDepartment = filterDepartment === 'all' || emp.department?.id === filterDepartment;
+    const matchesFilter = filterActive === 'all' || 
+                         (filterActive === 'active' && emp.isActive) ||
+                         (filterActive === 'inactive' && !emp.isActive);
+    
+    return matchesSearch && matchesDepartment && matchesFilter;
+  });
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+    <div className="container mx-auto p-6">
+      <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Personel</h1>
-          <p className="text-gray-600 mt-1">
-            Çalışan bilgilerini yönetin ve takip edin
-          </p>
+          <h1 className="text-3xl font-bold">Çalışan Yönetimi</h1>
+          <p className="text-muted-foreground">Çalışan bilgilerini görüntüleyin ve yönetin</p>
         </div>
-        <div className="flex items-center gap-3">
-          <Button variant="outline">
-            <Upload className="h-4 w-4 mr-2" />
-            İçe Aktar
-          </Button>
-          <Button variant="outline">
-            <Download className="h-4 w-4 mr-2" />
-            Dışa Aktar
-          </Button>
-          <Dialog open={isNewEmployeeOpen} onOpenChange={setIsNewEmployeeOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <UserPlus className="h-4 w-4 mr-2" />
-                Yeni Personel
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Yeni Personel Kaydı</DialogTitle>
-                <DialogDescription>
-                  Yeni çalışan bilgilerini girin ve personel kaydını oluşturun.
-                </DialogDescription>
-              </DialogHeader>
-              
-              <Tabs defaultValue="basic" className="w-full">
-                <TabsList className="grid w-full grid-cols-4">
-                  <TabsTrigger value="basic">Temel Bilgiler</TabsTrigger>
-                  <TabsTrigger value="contact">İletişim</TabsTrigger>
-                  <TabsTrigger value="employment">İş Bilgileri</TabsTrigger>
-                  <TabsTrigger value="other">Diğer</TabsTrigger>
-                </TabsList>
-                
-                <TabsContent value="basic" className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="firstName">Ad</Label>
-                      <Input id="firstName" placeholder="Ad..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="lastName">Soyad</Label>
-                      <Input id="lastName" placeholder="Soyad..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="employeeNumber">Personel Numarası</Label>
-                      <Input id="employeeNumber" placeholder="Personel numarası..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="nationalId">TC Kimlik No</Label>
-                      <Input id="nationalId" placeholder="TC Kimlik No..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="birthDate">Doğum Tarihi</Label>
-                      <Input id="birthDate" type="date" />
-                    </div>
-                    <div>
-                      <Label htmlFor="education">Eğitim</Label>
-                      <Input id="education" placeholder="Eğitim durumu..." />
-                    </div>
+        <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={resetForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Yeni Çalışan
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Yeni Çalışan Ekle</DialogTitle>
+              <DialogDescription>
+                Yeni çalışan bilgilerini girin
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium">Çalışan Kodu</label>
+                  <Input
+                    value={formData.code}
+                    onChange={(e) => setFormData({...formData, code: e.target.value})}
+                    placeholder="EMP001 (Boş bırakılırsa otomatik)"
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">İşe Başlama Tarihi *</label>
+                  <Input
+                    type="date"
+                    value={formData.hireDate}
+                    onChange={(e) => setFormData({...formData, hireDate: e.target.value})}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium">Ad *</label>
+                  <Input
+                    value={formData.firstName}
+                    onChange={(e) => setFormData({...formData, firstName: e.target.value})}
+                    placeholder="Ahmet"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Soyad *</label>
+                  <Input
+                    value={formData.lastName}
+                    onChange={(e) => setFormData({...formData, lastName: e.target.value})}
+                    placeholder="Yılmaz"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium">E-posta *</label>
+                  <Input
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData({...formData, email: e.target.value})}
+                    placeholder="ahmet@sirket.com"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Telefon</label>
+                  <Input
+                    value={formData.phone}
+                    onChange={(e) => setFormData({...formData, phone: e.target.value})}
+                    placeholder="(212) 555 0123"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium">Cep Telefonu</label>
+                  <Input
+                    value={formData.mobile}
+                    onChange={(e) => setFormData({...formData, mobile: e.target.value})}
+                    placeholder="(555) 123 4567"
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Departman</label>
+                  <div className="flex space-x-2">
+                    <Select
+                      value={formData.departmentId}
+                      onValueChange={(value) => setFormData({...formData, departmentId: value})}
+                    >
+                      <SelectTrigger className="flex-1">
+                        <SelectValue placeholder="Departman seçin" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {departments.map(dept => (
+                          <SelectItem key={dept.id} value={dept.id}>
+                            {dept.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setIsCreateDepartmentModalOpen(true)}
+                      title="Yeni departman oluştur"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
                   </div>
-                </TabsContent>
-                
-                <TabsContent value="contact" className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="email">E-posta</Label>
-                      <Input id="email" type="email" placeholder="E-posta adresi..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="phone">Telefon</Label>
-                      <Input id="phone" placeholder="Telefon numarası..." />
-                    </div>
-                    <div className="col-span-2">
-                      <Label htmlFor="address">Adres</Label>
-                      <Input id="address" placeholder="Ev adresi..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="city">Şehir</Label>
-                      <Input id="city" placeholder="Şehir..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="emergencyContact">Acil Durum İletişim</Label>
-                      <Input id="emergencyContact" placeholder="Acil durum kişisi..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="emergencyPhone">Acil Durum Telefon</Label>
-                      <Input id="emergencyPhone" placeholder="Acil durum telefonu..." />
-                    </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium">Pozisyon</label>
+                  <div className="flex space-x-2">
+                    <Select
+                      value={formData.positionId}
+                      onValueChange={(value) => setFormData({...formData, positionId: value})}
+                    >
+                      <SelectTrigger className="flex-1">
+                        <SelectValue placeholder="Pozisyon seçin" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {positions
+                          .filter(pos => !formData.departmentId || pos.department.id === formData.departmentId)
+                          .map(pos => (
+                          <SelectItem key={pos.id} value={pos.id}>
+                            {pos.title} - {pos.department.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setIsCreatePositionModalOpen(true)}
+                      title="Yeni pozisyon oluştur"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
                   </div>
-                </TabsContent>
-                
-                <TabsContent value="employment" className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="department">Departman</Label>
-                      <Select>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Departman seçin..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="muhendislik">Mühendislik</SelectItem>
-                          <SelectItem value="insan_kaynaklari">İnsan Kaynakları</SelectItem>
-                          <SelectItem value="pazarlama">Pazarlama</SelectItem>
-                          <SelectItem value="satis">Satış</SelectItem>
-                          <SelectItem value="finans">Finans</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div>
-                      <Label htmlFor="position">Pozisyon</Label>
-                      <Input id="position" placeholder="Pozisyon..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="manager">Yönetici</Label>
-                      <Input id="manager" placeholder="Yönetici adı..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="startDate">İşe Başlama Tarihi</Label>
-                      <Input id="startDate" type="date" />
-                    </div>
-                    <div>
-                      <Label htmlFor="employmentType">İstihdam Türü</Label>
-                      <Select>
-                        <SelectTrigger>
-                          <SelectValue placeholder="İstihdam türü..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="full_time">Tam Zamanlı</SelectItem>
-                          <SelectItem value="part_time">Yarı Zamanlı</SelectItem>
-                          <SelectItem value="contract">Sözleşmeli</SelectItem>
-                          <SelectItem value="intern">Stajyer</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div>
-                      <Label htmlFor="salary">Maaş</Label>
-                      <Input id="salary" type="number" placeholder="Maaş..." />
-                    </div>
-                  </div>
-                </TabsContent>
-                
-                <TabsContent value="other" className="space-y-4">
-                  <div className="grid grid-cols-1 gap-4">
-                    <div>
-                      <Label htmlFor="skills">Yetenekler</Label>
-                      <Input id="skills" placeholder="Yetenekler (virgül ile ayırın)..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="experience">Deneyim (yıl)</Label>
-                      <Input id="experience" type="number" placeholder="Deneyim yılı..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="notes">Notlar</Label>
-                      <Textarea id="notes" placeholder="Ek notlar..." />
-                    </div>
-                  </div>
-                </TabsContent>
-              </Tabs>
-              
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsNewEmployeeOpen(false)}>
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Maaş</label>
+                  <Input
+                    type="number"
+                    value={formData.baseSalary}
+                    onChange={(e) => setFormData({...formData, baseSalary: e.target.value})}
+                    placeholder="15000"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-sm font-medium">Notlar</label>
+                <Textarea
+                  value={formData.notes}
+                  onChange={(e) => setFormData({...formData, notes: e.target.value})}
+                  placeholder="Ek notlar..."
+                  rows={3}
+                />
+              </div>
+
+              <div className="flex justify-end space-x-2 pt-4">
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setIsCreateModalOpen(false)}
+                >
                   İptal
                 </Button>
-                <Button onClick={() => setIsNewEmployeeOpen(false)}>
-                  Personel Kaydet
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </div>
+                <Button type="submit">Oluştur</Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
+      {/* Statistics Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
         <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Toplam</p>
-                <p className="text-2xl font-bold text-gray-900">{employeeStats.total}</p>
-                <p className="text-xs text-gray-500 mt-1">Personel</p>
-              </div>
-              <Users className="h-8 w-8 text-blue-600" />
-            </div>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Toplam Çalışan</CardTitle>
+            <Users className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.total}</div>
+            <p className="text-xs text-muted-foreground">
+              Kayıtlı çalışan sayısı
+            </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Aktif</p>
-                <p className="text-2xl font-bold text-green-600">{employeeStats.active}</p>
-                <p className="text-xs text-gray-500 mt-1">Çalışan</p>
-              </div>
-              <UserCheck className="h-8 w-8 text-green-600" />
-            </div>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Aktif Çalışan</CardTitle>
+            <UserCheck className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.active}</div>
+            <p className="text-xs text-muted-foreground">
+              Şu anda aktif
+            </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Pasif</p>
-                <p className="text-2xl font-bold text-gray-600">{employeeStats.inactive}</p>
-                <p className="text-xs text-gray-500 mt-1">Personel</p>
-              </div>
-              <UserX className="h-8 w-8 text-gray-600" />
-            </div>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Pasif Çalışan</CardTitle>
+            <UserX className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.inactive}</div>
+            <p className="text-xs text-muted-foreground">
+              İşten ayrılmış
+            </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Yeni İşe Alım</p>
-                <p className="text-2xl font-bold text-purple-600">{employeeStats.newHires}</p>
-                <p className="text-xs text-gray-500 mt-1">Son 3 ay</p>
-              </div>
-              <UserPlus className="h-8 w-8 text-purple-600" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Ort. Maaş</p>
-                <p className="text-2xl font-bold text-orange-600">{employeeStats.avgSalary.toLocaleString()}</p>
-                <p className="text-xs text-gray-500 mt-1">TRY</p>
-              </div>
-              <DollarSign className="h-8 w-8 text-orange-600" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Ort. Performans</p>
-                <p className="text-2xl font-bold text-yellow-600">{employeeStats.avgPerformance}</p>
-                <p className="text-xs text-gray-500 mt-1">5 üzerinden</p>
-              </div>
-              <Award className="h-8 w-8 text-yellow-600" />
-            </div>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Bu Ay Yeni</CardTitle>
+            <Calendar className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.newThisMonth}</div>
+            <p className="text-xs text-muted-foreground">
+              Yeni başlayan
+            </p>
           </CardContent>
         </Card>
       </div>
 
       {/* Filters */}
-      <Card>
+      <Card className="mb-6">
         <CardContent className="pt-6">
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-2">
-              <Search className="h-4 w-4 text-gray-500" />
-              <Input
-                placeholder="İsim, e-posta, pozisyon ara..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-64"
-              />
+          <div className="flex items-center space-x-4">
+            <div className="flex-1">
+              <div className="relative">
+                <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Çalışan ara..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-8"
+                />
+              </div>
             </div>
-            
-            <Select value={selectedDepartment} onValueChange={setSelectedDepartment}>
+            <Select value={filterDepartment} onValueChange={setFilterDepartment}>
               <SelectTrigger className="w-48">
                 <SelectValue placeholder="Departman" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Tüm Departmanlar</SelectItem>
-                {departments.map(department => (
-                  <SelectItem key={department} value={department}>{department}</SelectItem>
+                {departments.map(dept => (
+                  <SelectItem key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-
-            <Select value={selectedStatus} onValueChange={setSelectedStatus}>
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="Durum" />
+            <Select value={filterActive} onValueChange={setFilterActive}>
+              <SelectTrigger className="w-32">
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Tüm Durumlar</SelectItem>
+                <SelectItem value="all">Tümü</SelectItem>
                 <SelectItem value="active">Aktif</SelectItem>
                 <SelectItem value="inactive">Pasif</SelectItem>
-                <SelectItem value="suspended">Askıda</SelectItem>
-                <SelectItem value="terminated">Ayrılmış</SelectItem>
               </SelectContent>
             </Select>
-
-            <Select value={selectedType} onValueChange={setSelectedType}>
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="İstihdam Türü" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Tüm Türler</SelectItem>
-                <SelectItem value="full_time">Tam Zamanlı</SelectItem>
-                <SelectItem value="part_time">Yarı Zamanlı</SelectItem>
-                <SelectItem value="contract">Sözleşmeli</SelectItem>
-                <SelectItem value="intern">Stajyer</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Button variant="outline" size="sm">
-              <Filter className="h-4 w-4 mr-2" />
-              Filtrele
-            </Button>
           </div>
         </CardContent>
       </Card>
 
-      {/* Employee List */}
-      <div className="space-y-4">
-        {filteredEmployees.map((employee) => (
-          <Card key={employee.id} className="hover:shadow-md transition-shadow">
-            <CardContent className="pt-6">
-              <div className="flex items-start justify-between">
-                <div className="flex items-start gap-4 flex-1">
-                  <div className="w-12 h-12 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold text-lg">
-                    {employee.firstName[0]}{employee.lastName[0]}
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-2">
-                      <h3 className="font-semibold text-lg text-gray-900">
-                        {employee.firstName} {employee.lastName}
-                      </h3>
-                      {getStatusBadge(employee.status)}
-                      {getEmploymentTypeBadge(employee.employmentType)}
-                      <div className="flex items-center gap-1">
-                        {getPerformanceStars(employee.performanceRating)}
-                        <span className="text-sm text-gray-500 ml-1">{employee.performanceRating}</span>
+      {/* Employees Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Çalışan Listesi</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="text-center py-8">Yükleniyor...</div>
+          ) : filteredEmployees.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              Çalışan bulunamadı
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Çalışan</TableHead>
+                  <TableHead>İletişim</TableHead>
+                  <TableHead>Departman/Pozisyon</TableHead>
+                  <TableHead>İşe Başlama</TableHead>
+                  <TableHead>Maaş</TableHead>
+                  <TableHead>Durum</TableHead>
+                  <TableHead className="text-right">İşlemler</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredEmployees.map((employee) => (
+                  <TableRow key={employee.id} className="hover:bg-muted/50">
+                    <TableCell>
+                      <div>
+                        <div className="font-medium">{employee.fullName}</div>
+                        <div className="text-sm text-muted-foreground">{employee.code}</div>
                       </div>
-                    </div>
-                    
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-gray-600 mb-3">
-                      <div className="flex items-center gap-1">
-                        <User className="h-3 w-3" />
-                        {employee.employeeNumber}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Briefcase className="h-3 w-3" />
-                        {employee.position}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Building2 className="h-3 w-3" />
-                        {employee.department}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Calendar className="h-3 w-3" />
-                        {new Date(employee.startDate).toLocaleDateString('tr-TR')}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-gray-600 mb-3">
-                      <div className="flex items-center gap-1">
-                        <Mail className="h-3 w-3" />
-                        {employee.email}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Phone className="h-3 w-3" />
-                        {employee.phone}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <MapPin className="h-3 w-3" />
-                        {employee.city}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <DollarSign className="h-3 w-3" />
-                        {employee.salary.toLocaleString()} {employee.currency}
-                      </div>
-                    </div>
-
-                    <div className="text-sm text-gray-600 mb-3">
-                      <span className="font-medium">Yetenekler:</span>
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {employee.skills.slice(0, 5).map((skill, index) => (
-                          <Badge key={index} variant="outline" className="text-xs">
-                            {skill}
-                          </Badge>
-                        ))}
-                        {employee.skills.length > 5 && (
-                          <Badge variant="outline" className="text-xs">
-                            +{employee.skills.length - 5} daha
-                          </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="text-sm space-y-1">
+                        {employee.email && (
+                          <div className="flex items-center">
+                            <Mail className="h-3 w-3 mr-1" />
+                            {employee.email}
+                          </div>
+                        )}
+                        {employee.phone && (
+                          <div className="flex items-center">
+                            <Phone className="h-3 w-3 mr-1" />
+                            {employee.phone}
+                          </div>
                         )}
                       </div>
-                    </div>
-
-                    {employee.notes && (
-                      <div className="text-sm text-gray-600">
-                        <span className="font-medium">Notlar:</span> {employee.notes}
+                    </TableCell>
+                    <TableCell>
+                      <div className="text-sm">
+                        {employee.department && (
+                          <div className="flex items-center mb-1">
+                            <Building2 className="h-3 w-3 mr-1" />
+                            {employee.department.name}
+                          </div>
+                        )}
+                        {employee.position && (
+                          <div className="flex items-center text-muted-foreground">
+                            <Briefcase className="h-3 w-3 mr-1" />
+                            {employee.position.title}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                </div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="text-sm">
+                        {new Date(employee.hireDate).toLocaleDateString('tr-TR')}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      {employee.baseSalary ? (
+                        <div className="flex items-center text-sm">
+                          <DollarSign className="h-3 w-3 mr-1" />
+                          ₺{employee.baseSalary.toLocaleString()}
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">-</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={employee.isActive ? "default" : "secondary"}>
+                        {employee.isActive ? "Aktif" : "Pasif"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center space-x-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setSelectedEmployee(employee);
+                            setIsViewModalOpen(true);
+                          }}
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEditModal(employee)}
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDelete(employee.id)}
+                          className="text-red-600 hover:text-red-800"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
-                <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm">
-                    <Eye className="h-4 w-4 mr-2" />
-                    Detay
-                  </Button>
-                  <Button variant="outline" size="sm">
-                    <Edit className="h-4 w-4 mr-2" />
-                    Düzenle
-                  </Button>
-                  <Button variant="outline" size="sm">
-                    <Mail className="h-4 w-4 mr-2" />
-                    İletişim
-                  </Button>
+      {/* Edit Modal - Similar structure to Create Modal */}
+      <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Çalışan Düzenle</DialogTitle>
+            <DialogDescription>
+              Çalışan bilgilerini güncelleyin
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm font-medium">Çalışan Kodu</label>
+                <Input
+                  value={formData.code}
+                  onChange={(e) => setFormData({...formData, code: e.target.value})}
+                  placeholder="EMP001"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium">İşe Başlama Tarihi *</label>
+                <Input
+                  type="date"
+                  value={formData.hireDate}
+                  onChange={(e) => setFormData({...formData, hireDate: e.target.value})}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm font-medium">Ad *</label>
+                <Input
+                  value={formData.firstName}
+                  onChange={(e) => setFormData({...formData, firstName: e.target.value})}
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium">Soyad *</label>
+                <Input
+                  value={formData.lastName}
+                  onChange={(e) => setFormData({...formData, lastName: e.target.value})}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm font-medium">E-posta *</label>
+                <Input
+                  type="email"
+                  value={formData.email}
+                  onChange={(e) => setFormData({...formData, email: e.target.value})}
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium">Telefon</label>
+                <Input
+                  value={formData.phone}
+                  onChange={(e) => setFormData({...formData, phone: e.target.value})}
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-2 pt-4">
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={() => setIsEditModalOpen(false)}
+              >
+                İptal
+              </Button>
+              <Button type="submit">Güncelle</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* View Modal */}
+      <Dialog open={isViewModalOpen} onOpenChange={setIsViewModalOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Çalışan Detayları</DialogTitle>
+          </DialogHeader>
+          {selectedEmployee && (
+            <div className="space-y-4">
+              <div className="text-center py-4 border-b">
+                <h3 className="text-xl font-semibold">{selectedEmployee.fullName}</h3>
+                <p className="text-muted-foreground">{selectedEmployee.code}</p>
+                <Badge variant={selectedEmployee.isActive ? "default" : "secondary"} className="mt-2">
+                  {selectedEmployee.isActive ? "Aktif Çalışan" : "Pasif Çalışan"}
+                </Badge>
+              </div>
+              
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <label className="font-medium text-muted-foreground">E-posta</label>
+                  <p>{selectedEmployee.email || 'Belirtilmemiş'}</p>
+                </div>
+                <div>
+                  <label className="font-medium text-muted-foreground">Telefon</label>
+                  <p>{selectedEmployee.phone || 'Belirtilmemiş'}</p>
+                </div>
+                <div>
+                  <label className="font-medium text-muted-foreground">Departman</label>
+                  <p>{selectedEmployee.department?.name || 'Belirtilmemiş'}</p>
+                </div>
+                <div>
+                  <label className="font-medium text-muted-foreground">Pozisyon</label>
+                  <p>{selectedEmployee.position?.title || 'Belirtilmemiş'}</p>
+                </div>
+                <div>
+                  <label className="font-medium text-muted-foreground">İşe Başlama</label>
+                  <p>{new Date(selectedEmployee.hireDate).toLocaleDateString('tr-TR')}</p>
+                </div>
+                <div>
+                  <label className="font-medium text-muted-foreground">Maaş</label>
+                  <p>
+                    {selectedEmployee.baseSalary 
+                      ? `₺${selectedEmployee.baseSalary.toLocaleString()}` 
+                      : 'Belirtilmemiş'}
+                  </p>
                 </div>
               </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {filteredEmployees.length === 0 && (
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center py-8">
-              <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <p className="text-lg font-medium text-gray-900 mb-2">Personel bulunamadı</p>
-              <p className="text-gray-600">
-                Arama kriterlerinizi değiştirin veya yeni personel kaydedin.
-              </p>
             </div>
-          </CardContent>
-        </Card>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Department Modal */}
+      <CreateDepartmentModal
+        isOpen={isCreateDepartmentModalOpen}
+        onClose={() => setIsCreateDepartmentModalOpen(false)}
+        onDepartmentCreated={handleDepartmentCreated}
+      />
+
+      {/* Create Position Modal */}
+      <CreatePositionModal
+        isOpen={isCreatePositionModalOpen}
+        onClose={() => setIsCreatePositionModalOpen(false)}
+        onPositionCreated={handlePositionCreated}
+        selectedDepartmentId={formData.departmentId}
+      />
     </div>
-  )
-}
+  );
+};
+
+export default EmployeesPage;

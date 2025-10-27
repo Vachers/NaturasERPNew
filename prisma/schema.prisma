@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
@@ -324,23 +324,96 @@ model LabResult {
 }
 
 model Employee {
-  id          String       @id @default(cuid())
-  code        String       @unique
-  name        String
-  email       String?
-  phone       String?
-  position    String?
-  department  String?
-  salary      Float?
-  hireDate    DateTime
-  endDate     DateTime?
-  isActive    Boolean      @default(true)
-  address     String?
-  notes       String?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  attendances Attendance[]
-  salaries    Salary[]
+  id                    String                    @id @default(cuid())
+  code                  String                    @unique
+  
+  // Basic Information (Enhanced)
+  firstName             String
+  lastName              String
+  fullName              String                    // Computed from firstName + lastName
+  email                 String?                   @unique
+  phone                 String?
+  mobile                String?
+  
+  // Employment Information
+  departmentId          String?
+  positionId            String?
+  employeeNumber        String?                   @unique
+  hireDate              DateTime
+  endDate               DateTime?
+  employmentType        EmploymentType           @default(FULL_TIME)
+  workLocation          WorkLocation             @default(OFFICE)
+  contractType          ContractType             @default(PERMANENT)
+  probationEndDate      DateTime?
+  isActive              Boolean                  @default(true)
+  
+  // Personal Information
+  dateOfBirth           DateTime?
+  nationalId            String?                  @unique
+  maritalStatus         MaritalStatus            @default(SINGLE)
+  gender                Gender?
+  nationality           String?                  @default("Turkish")
+  bloodType             BloodType?
+  
+  // Address Information
+  homeAddress           String?
+  homeCity              String?
+  homePostalCode        String?
+  homeCountry           String?                  @default("Türkiye")
+  workAddress           String?
+  workCity              String?
+  workPostalCode        String?
+  
+  // Financial Information
+  baseSalary            Float?
+  currency              String                   @default("TRY")
+  bankAccountNumber     String?
+  bankName              String?
+  bankBranch            String?
+  iban                  String?
+  
+  // Benefits & Compensation
+  healthInsurance       Boolean                  @default(false)
+  lifeInsurance         Boolean                  @default(false)
+  transportAllowance    Float?                   @default(0)
+  mealAllowance         Float?                   @default(0)
+  phoneAllowance        Float?                   @default(0)
+  
+  // Performance & Career
+  performanceRating     PerformanceRating?
+  lastPromotionDate     DateTime?
+  nextReviewDate        DateTime?
+  careerLevel           CareerLevel              @default(JUNIOR)
+  
+  // System Information
+  notes                 String?
+  tags                  String?                  // JSON array
+  profilePicture        String?                  // File path
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+  createdBy             String?
+  updatedBy             String?
+  
+  // Relations
+  department            Department?              @relation(fields: [departmentId], references: [id])
+  position              Position?                @relation(fields: [positionId], references: [id])
+  
+  // Existing Relations
+  attendances           Attendance[]
+  salaries              Salary[]
+  
+  // New HR Relations
+  skills                EmployeeSkill[]
+  documents             EmployeeDocument[]
+  emergencyContacts     EmployeeEmergencyContact[]
+  benefits              EmployeeBenefit[]
+  overtimeRequests      OvertimeRequest[]
+  approvedOvertimes     OvertimeRequest[]        @relation("ApprovedBy")
+  performanceReviews    PerformanceReview[]
+  trainingRecords       TrainingRecord[]
+  disciplinaryActions   DisciplinaryAction[]
+  leaveRequests         LeaveRequest[]
+  approvedLeaves        LeaveRequest[]           @relation("ApprovedBy")
 
   @@map("employees")
 }
@@ -1465,4 +1538,665 @@ enum AutomationProductionStatus {
   IN_PROGRESS  // Devam Ediyor
   COMPLETED    // Tamamlandı
   CANCELLED    // İptal Edildi
+}
+
+
+// ===================================================================
+// HR SYSTEM MODERNIZATION - NEW MODELS
+// ===================================================================
+
+// Department Management System
+model Department {
+  id                    String                @id @default(cuid())
+  code                  String                @unique
+  name                  String
+  description           String?
+  parentDepartmentId    String?
+  managerId             String?
+  costCenter            String?
+  budget                Float?
+  location              String?
+  isActive              Boolean               @default(true)
+  
+  // Hierarchy Information
+  level                 Int                   @default(1)
+  path                  String?               // For tree queries
+  
+  // System Information
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  createdBy             String?
+  
+  // Relations
+  parentDepartment      Department?           @relation("DepartmentHierarchy", fields: [parentDepartmentId], references: [id])
+  subDepartments        Department[]          @relation("DepartmentHierarchy")
+  positions             Position[]
+  employees             Employee[]
+  overtimeRates         OvertimeRate[]
+  
+  @@map("departments")
+}
+
+model Position {
+  id                    String                @id @default(cuid())
+  code                  String                @unique
+  title                 String
+  description           String?
+  departmentId          String
+  
+  // Job Information
+  jobGrade              String?
+  jobFamily             String?
+  minSalary             Float?
+  maxSalary             Float?
+  currency              String                @default("TRY")
+  
+  // Requirements
+  requiredExperience    Int?                  // Years
+  requiredEducation     EducationLevel?
+  requiredSkills        String?               // JSON array
+  
+  // Status
+  isActive              Boolean               @default(true)
+  
+  // System Information
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  // Relations
+  department            Department            @relation(fields: [departmentId], references: [id])
+  employees             Employee[]
+  overtimeRates         OvertimeRate[]
+  
+  @@map("positions")
+}
+
+// Employee Skills Management
+model EmployeeSkill {
+  id                    String                @id @default(cuid())
+  employeeId            String
+  skillName             String
+  skillCategory         SkillCategory         @default(TECHNICAL)
+  proficiencyLevel      ProficiencyLevel      @default(BEGINNER)
+  yearsOfExperience     Int?                  @default(0)
+  lastUsed              DateTime?
+  certificationNumber   String?
+  certificationDate     DateTime?
+  expiryDate            DateTime?
+  notes                 String?
+  
+  // System Information
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  // Relations
+  employee              Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  
+  @@unique([employeeId, skillName])
+  @@map("employee_skills")
+}
+
+// Employee Documents Management
+model EmployeeDocument {
+  id                    String                @id @default(cuid())
+  employeeId            String
+  
+  // Document Information
+  documentType          HRDocumentType
+  title                 String
+  fileName              String
+  originalFileName      String
+  filePath              String
+  fileSize              Int
+  mimeType              String?
+  
+  // Document Details
+  documentNumber        String?
+  issueDate             DateTime?
+  expiryDate            DateTime?
+  issuingAuthority      String?
+  
+  // Status & Security
+  isConfidential        Boolean               @default(false)
+  isExpired             Boolean               @default(false)
+  requiresRenewal       Boolean               @default(false)
+  renewalDueDate        DateTime?
+  
+  // System Information
+  uploadedBy            String
+  uploadedAt            DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  downloadCount         Int                   @default(0)
+  lastDownloaded        DateTime?
+  
+  // Relations
+  employee              Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  
+  @@map("employee_documents")
+}
+
+// Emergency Contacts
+model EmployeeEmergencyContact {
+  id                    String                @id @default(cuid())
+  employeeId            String
+  
+  // Contact Information
+  firstName             String
+  lastName              String
+  relationship          ContactRelationship
+  phone                 String
+  mobile                String?
+  email                 String?
+  address               String?
+  
+  // Priority
+  priority              ContactPriority       @default(PRIMARY)
+  isActive              Boolean               @default(true)
+  
+  // System Information
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  // Relations
+  employee              Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  
+  @@map("employee_emergency_contacts")
+}
+
+// Overtime Management System
+model OvertimeRequest {
+  id                    String                @id @default(cuid())
+  requestNumber         String                @unique
+  employeeId            String
+  
+  // Overtime Information
+  startDateTime         DateTime
+  endDateTime           DateTime
+  totalHours            Float
+  overtimeType          OvertimeType          @default(WEEKDAY)
+  reason                String
+  description           String?
+  
+  // Approval Workflow
+  status                OvertimeStatus        @default(PENDING)
+  requestedAt           DateTime              @default(now())
+  approvedBy            String?
+  approvedAt            DateTime?
+  rejectionReason       String?
+  
+  // Rate & Calculation
+  hourlyRate            Float?
+  multiplier            Float                 @default(1.5)
+  totalPayment          Float?
+  currency              String                @default("TRY")
+  
+  // System Information
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  // Relations
+  employee              Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  approver              Employee?             @relation("ApprovedBy", fields: [approvedBy], references: [id])
+  
+  @@map("overtime_requests")
+}
+
+// Overtime Rates Configuration
+model OvertimeRate {
+  id                    String                @id @default(cuid())
+  
+  // Rate Configuration
+  overtimeType          OvertimeType
+  multiplier            Float                 @default(1.5)
+  currency              String                @default("TRY")
+  
+  // Applicability
+  departmentId          String?
+  positionId            String?
+  employeeType          EmploymentType?
+  
+  // Date Range
+  effectiveFrom         DateTime
+  effectiveTo           DateTime?
+  isActive              Boolean               @default(true)
+  
+  // System Information
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  createdBy             String?
+  
+  // Relations
+  department            Department?           @relation(fields: [departmentId], references: [id])
+  position              Position?             @relation(fields: [positionId], references: [id])
+  
+  @@map("overtime_rates")
+}
+
+// Employee Benefits System
+model BenefitType {
+  id                    String                @id @default(cuid())
+  code                  String                @unique
+  name                  String
+  description           String?
+  category              BenefitCategory       @default(HEALTH)
+  
+  // Benefit Details
+  isMonetary            Boolean               @default(false)
+  taxable               Boolean               @default(false)
+  currency              String?               @default("TRY")
+  
+  // Eligibility
+  minimumTenure         Int?                  // Months
+  eligiblePositions     String?               // JSON array
+  eligibleDepartments   String?               // JSON array
+  
+  // System Information
+  isActive              Boolean               @default(true)
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  // Relations
+  employeeBenefits      EmployeeBenefit[]
+  
+  @@map("benefit_types")
+}
+
+model EmployeeBenefit {
+  id                    String                @id @default(cuid())
+  employeeId            String
+  benefitTypeId         String
+  
+  // Benefit Assignment
+  startDate             DateTime
+  endDate               DateTime?
+  amount                Float?
+  currency              String?               @default("TRY")
+  
+  // Status
+  status                BenefitStatus         @default(ACTIVE)
+  notes                 String?
+  
+  // System Information
+  assignedBy            String
+  assignedAt            DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  // Relations
+  employee              Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  benefitType           BenefitType           @relation(fields: [benefitTypeId], references: [id])
+  
+  @@unique([employeeId, benefitTypeId, startDate])
+  @@map("employee_benefits")
+}
+
+// Performance Management
+model PerformanceReview {
+  id                    String                @id @default(cuid())
+  employeeId            String
+  
+  // Review Information
+  reviewPeriodStart     DateTime
+  reviewPeriodEnd       DateTime
+  overallRating         PerformanceRating
+  
+  // Ratings
+  technicalSkills       Int?                  // 1-5 scale
+  communicationSkills   Int?                  // 1-5 scale
+  teamwork              Int?                  // 1-5 scale
+  leadership            Int?                  // 1-5 scale
+  problemSolving        Int?                  // 1-5 scale
+  
+  // Feedback
+  strengths             String?
+  areasForImprovement   String?
+  goals                 String?
+  developmentPlan       String?
+  managerComments       String?
+  employeeComments      String?
+  
+  // Status
+  status                ReviewStatus          @default(DRAFT)
+  
+  // System Information
+  reviewerId            String
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  // Relations
+  employee              Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  
+  @@map("performance_reviews")
+}
+
+// Training & Development
+model TrainingRecord {
+  id                    String                @id @default(cuid())
+  employeeId            String
+  
+  // Training Information
+  title                 String
+  description           String?
+  trainingType          TrainingType          @default(INTERNAL)
+  provider              String?
+  location              String?
+  
+  // Schedule
+  startDate             DateTime
+  endDate               DateTime?
+  duration              Int?                  // Hours
+  
+  // Status & Results
+  status                TrainingStatus        @default(PLANNED)
+  completionRate        Float?                @default(0)
+  grade                 String?
+  certificateNumber     String?
+  certificateUrl        String?
+  
+  // Cost
+  cost                  Float?
+  currency              String                @default("TRY")
+  
+  // System Information
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  // Relations
+  employee              Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  
+  @@map("training_records")
+}
+
+// Disciplinary Actions
+model DisciplinaryAction {
+  id                    String                @id @default(cuid())
+  employeeId            String
+  
+  // Action Information
+  actionType            DisciplinaryType      @default(VERBAL_WARNING)
+  reason                String
+  description           String
+  incidentDate          DateTime
+  
+  // Action Details
+  actionTaken           String
+  severity              DisciplinarySeverity  @default(LOW)
+  
+  // Status
+  status                DisciplinaryStatus    @default(ACTIVE)
+  expiryDate            DateTime?
+  
+  // System Information
+  issuedBy              String
+  issuedAt              DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  // Relations
+  employee              Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  
+  @@map("disciplinary_actions")
+}
+
+// Leave Management
+model LeaveRequest {
+  id                    String                @id @default(cuid())
+  requestNumber         String                @unique
+  employeeId            String
+  
+  // Leave Information
+  leaveType             LeaveType
+  startDate             DateTime
+  endDate               DateTime
+  totalDays             Int
+  reason                String?
+  description           String?
+  
+  // Approval Workflow
+  status                LeaveStatus           @default(PENDING)
+  requestedAt           DateTime              @default(now())
+  approvedBy            String?
+  approvedAt            DateTime?
+  rejectionReason       String?
+  
+  // System Information
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  // Relations
+  employee              Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  approver              Employee?             @relation("ApprovedBy", fields: [approvedBy], references: [id])
+  
+  @@map("leave_requests")
+}
+
+// ===================================================================
+// HR SYSTEM - NEW ENUMS
+// ===================================================================
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERN
+  CONSULTANT
+  TEMPORARY
+}
+
+enum WorkLocation {
+  OFFICE
+  REMOTE
+  HYBRID
+  FIELD
+}
+
+enum ContractType {
+  PERMANENT
+  TEMPORARY
+  FIXED_TERM
+  PROJECT_BASED
+}
+
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
+  SEPARATED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum BloodType {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+}
+
+enum PerformanceRating {
+  OUTSTANDING
+  EXCEEDS_EXPECTATIONS
+  MEETS_EXPECTATIONS
+  BELOW_EXPECTATIONS
+  UNSATISFACTORY
+}
+
+enum CareerLevel {
+  INTERN
+  JUNIOR
+  MID_LEVEL
+  SENIOR
+  LEAD
+  MANAGER
+  DIRECTOR
+  EXECUTIVE
+}
+
+enum EducationLevel {
+  HIGH_SCHOOL
+  ASSOCIATE
+  BACHELOR
+  MASTER
+  DOCTORATE
+  PROFESSIONAL
+}
+
+enum SkillCategory {
+  TECHNICAL
+  SOFT_SKILLS
+  MANAGEMENT
+  LANGUAGE
+  CERTIFICATION
+  TOOLS
+}
+
+enum ProficiencyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+  MASTER
+}
+
+enum HRDocumentType {
+  CONTRACT
+  ID_COPY
+  CV_RESUME
+  DIPLOMA
+  CERTIFICATE
+  MEDICAL_REPORT
+  BACKGROUND_CHECK
+  REFERENCE_LETTER
+  PERFORMANCE_REVIEW
+  DISCIPLINARY_ACTION
+  TRAINING_CERTIFICATE
+  OTHER
+}
+
+enum ContactRelationship {
+  SPOUSE
+  PARENT
+  SIBLING
+  CHILD
+  FRIEND
+  COLLEAGUE
+  NEIGHBOR
+  OTHER
+}
+
+enum ContactPriority {
+  PRIMARY
+  SECONDARY
+  TERTIARY
+}
+
+enum OvertimeType {
+  WEEKDAY
+  WEEKEND
+  HOLIDAY
+  NIGHT_SHIFT
+  EMERGENCY
+}
+
+enum OvertimeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+  CANCELLED
+}
+
+enum BenefitCategory {
+  HEALTH
+  INSURANCE
+  RETIREMENT
+  TRANSPORTATION
+  MEAL
+  PHONE
+  EDUCATION
+  WELLNESS
+  OTHER
+}
+
+enum BenefitStatus {
+  ACTIVE
+  INACTIVE
+  PENDING
+  EXPIRED
+  CANCELLED
+}
+
+enum ReviewStatus {
+  DRAFT
+  IN_PROGRESS
+  COMPLETED
+  APPROVED
+  ARCHIVED
+}
+
+enum TrainingType {
+  INTERNAL
+  EXTERNAL
+  ONLINE
+  ON_JOB
+  WORKSHOP
+  CERTIFICATION
+}
+
+enum TrainingStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  POSTPONED
+}
+
+enum DisciplinaryType {
+  VERBAL_WARNING
+  WRITTEN_WARNING
+  FINAL_WARNING
+  SUSPENSION
+  TERMINATION
+  DEMOTION
+}
+
+enum DisciplinarySeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum DisciplinaryStatus {
+  ACTIVE
+  RESOLVED
+  EXPIRED
+  APPEALED
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  MATERNITY
+  PATERNITY
+  PERSONAL
+  BEREAVEMENT
+  EMERGENCY
+  UNPAID
+  SABBATICAL
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  TAKEN
 }
