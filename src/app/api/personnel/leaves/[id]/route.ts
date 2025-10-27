@@ -20,10 +20,10 @@ const updateLeaveRequestSchema = z.object({
 // GET - Get Leave Request by ID
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
 
     const leaveRequest = await prisma.leaveRequest.findUnique({
       where: { id },
@@ -70,10 +70,10 @@ export async function GET(
 // PUT - Update Leave Request
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
     const body = await request.json();
     const data = updateLeaveRequestSchema.parse(body);
 
@@ -173,10 +173,10 @@ export async function PUT(
 // DELETE - Delete Leave Request
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
 
     // Check if leave request exists
     const existingRequest = await prisma.leaveRequest.findUnique({

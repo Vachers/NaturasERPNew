@@ -4,10 +4,10 @@ import prisma from "@/lib/prisma";
 // GET /api/personnel/positions/[id] - Belirli pozisyonu getir
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
 
     const position = await prisma.position.findUnique({
       where: { id },
@@ -68,10 +68,10 @@ export async function GET(
 // PUT /api/personnel/positions/[id] - Pozisyonu güncelle
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
     const body = await req.json();
     const { 
       code,
@@ -179,10 +179,10 @@ export async function PUT(
 // DELETE /api/personnel/positions/[id] - Pozisyonu sil
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
 
     // Pozisyon varlık kontrolü
     const existingPosition = await prisma.position.findUnique({

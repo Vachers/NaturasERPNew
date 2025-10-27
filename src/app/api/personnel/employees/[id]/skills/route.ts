@@ -20,10 +20,10 @@ const updateEmployeeSkillSchema = createEmployeeSkillSchema.partial();
 // GET - List Employee Skills
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id: employeeId } = params;
+    const { id: employeeId } = await params;
     const { searchParams } = new URL(request.url);
     const category = searchParams.get('category');
 
@@ -114,10 +114,10 @@ export async function GET(
 // POST - Add Employee Skill
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id: employeeId } = params;
+    const { id: employeeId } = await params;
     const body = await request.json();
     const data = createEmployeeSkillSchema.parse(body);
 
@@ -184,10 +184,10 @@ export async function POST(
 // PUT - Bulk Update Employee Skills
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id: employeeId } = params;
+    const { id: employeeId } = await params;
     const body = await request.json();
     
     // Expect an array of skills with id and update data
@@ -247,10 +247,10 @@ export async function PUT(
 // DELETE - Remove Employee Skill
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id: employeeId } = params;
+    const { id: employeeId } = await params;
     const { searchParams } = new URL(request.url);
     const skillId = searchParams.get('skillId');
     const skillIds = searchParams.get('skillIds'); // For bulk delete

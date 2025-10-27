@@ -18,16 +18,17 @@ export async function GET(req: NextRequest) {
     
     if (search) {
       where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
+        { fullName: { contains: search, mode: 'insensitive' } },
+        { firstName: { contains: search, mode: 'insensitive' } },
+        { lastName: { contains: search, mode: 'insensitive' } },
         { code: { contains: search, mode: 'insensitive' } },
         { email: { contains: search, mode: 'insensitive' } },
-        { phone: { contains: search } },
-        { position: { contains: search, mode: 'insensitive' } }
+        { phone: { contains: search } }
       ];
     }
     
     if (department !== "all") {
-      where.department = department;
+      where.departmentId = department;
     }
     
     if (isActive !== "all") {
@@ -75,16 +76,18 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { 
+    const {
       code,
-      name,
+      firstName,
+      lastName,
       email,
       phone,
-      position,
-      department,
-      salary,
+      mobile,
+      positionId,
+      departmentId,
+      baseSalary,
       hireDate,
-      address,
+      homeAddress,
       notes
     } = body;
 
@@ -117,14 +120,17 @@ export async function POST(req: NextRequest) {
     const employee = await prisma.employee.create({
       data: {
         code: code || `EMP-${Date.now()}`,
-        name,
+        firstName,
+        lastName,
+        fullName: `${firstName} ${lastName}`,
         email,
         phone,
-        position,
-        department,
-        salary: salary ? parseFloat(salary) : null,
+        mobile,
+        positionId,
+        departmentId,
+        baseSalary: baseSalary ? parseFloat(baseSalary) : null,
         hireDate: new Date(hireDate),
-        address,
+        homeAddress,
         notes,
         isActive: true
       },

@@ -57,18 +57,20 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await req.json();
-    const { 
+    const {
       code,
-      name,
+      firstName,
+      lastName,
       email,
       phone,
-      position,
-      department,
-      salary,
+      mobile,
+      positionId,
+      departmentId,
+      baseSalary,
       hireDate,
       endDate,
       isActive,
-      address,
+      homeAddress,
       notes
     } = body;
 
@@ -114,16 +116,19 @@ export async function PUT(
       where: { id },
       data: {
         code: code || existingEmployee.code,
-        name: name || existingEmployee.name,
+        firstName: firstName || existingEmployee.firstName,
+        lastName: lastName || existingEmployee.lastName,
+        fullName: (firstName && lastName) ? `${firstName} ${lastName}` : existingEmployee.fullName,
         email: email !== undefined ? email : existingEmployee.email,
         phone: phone !== undefined ? phone : existingEmployee.phone,
-        position: position !== undefined ? position : existingEmployee.position,
-        department: department !== undefined ? department : existingEmployee.department,
-        salary: salary !== undefined ? (salary ? parseFloat(salary) : null) : existingEmployee.salary,
+        mobile: mobile !== undefined ? mobile : existingEmployee.mobile,
+        positionId: positionId !== undefined ? positionId : existingEmployee.positionId,
+        departmentId: departmentId !== undefined ? departmentId : existingEmployee.departmentId,
+        baseSalary: baseSalary !== undefined ? (baseSalary ? parseFloat(baseSalary) : null) : existingEmployee.baseSalary,
         hireDate: hireDate ? new Date(hireDate) : existingEmployee.hireDate,
         endDate: endDate ? new Date(endDate) : (endDate === null ? null : existingEmployee.endDate),
         isActive: isActive !== undefined ? isActive : existingEmployee.isActive,
-        address: address !== undefined ? address : existingEmployee.address,
+        homeAddress: homeAddress !== undefined ? homeAddress : existingEmployee.homeAddress,
         notes: notes !== undefined ? notes : existingEmployee.notes
       },
       include: {

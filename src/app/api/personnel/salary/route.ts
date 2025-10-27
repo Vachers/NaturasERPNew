@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
         where,
         include: {
           employee: {
-            select: { code: true, name: true, department: true, position: true }
+            select: { code: true, fullName: true, departmentId: true, positionId: true }
           }
         },
         orderBy: [{ year: 'desc' }, { month: 'desc' }],
@@ -152,7 +152,7 @@ export async function POST(req: NextRequest) {
       },
       include: {
         employee: {
-          select: { code: true, name: true, department: true, position: true }
+          select: { code: true, fullName: true, departmentId: true, positionId: true }
         }
       }
     });

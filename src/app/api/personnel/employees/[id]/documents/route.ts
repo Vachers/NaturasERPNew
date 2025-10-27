@@ -6,10 +6,10 @@ import { join } from 'path';
 // GET - Employee Documents
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const employeeId = params.id;
+    const { id: employeeId } = await params;
 
     const documents = await prisma.employeeDocument.findMany({
       where: {
@@ -37,10 +37,10 @@ export async function GET(
 // POST - Upload Employee Document
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const employeeId = params.id;
+    const { id: employeeId } = await params;
     const formData = await req.formData();
     
     const file = formData.get('file') as File;
@@ -126,10 +126,10 @@ export async function POST(
 // DELETE - Delete Employee Document
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const employeeId = params.id;
+    const { id: employeeId } = await params;
     const { searchParams } = new URL(req.url);
     const documentId = searchParams.get('documentId');
 

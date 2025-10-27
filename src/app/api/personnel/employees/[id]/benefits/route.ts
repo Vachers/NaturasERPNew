@@ -4,10 +4,10 @@ import { prisma } from '@/lib/prisma';
 // GET - Employee Benefits
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const employeeId = params.id;
+    const { id: employeeId } = await params;
 
     const benefits = await prisma.employeeBenefit.findMany({
       where: {
@@ -38,10 +38,10 @@ export async function GET(
 // POST - Add Employee Benefit
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const employeeId = params.id;
+    const { id: employeeId } = await params;
     const body = await req.json();
     
     const { benefitTypeId, value, startDate, endDate, notes } = body;
@@ -101,10 +101,10 @@ export async function POST(
 // PUT - Update Employee Benefit Status
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const employeeId = params.id;
+    const { id: employeeId } = await params;
     const body = await req.json();
     
     const { benefitId, status, endDate } = body;
@@ -149,10 +149,10 @@ export async function PUT(
 // DELETE - Remove Employee Benefit
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const employeeId = params.id;
+    const { id: employeeId } = await params;
     const { searchParams } = new URL(req.url);
     const benefitId = searchParams.get('benefitId');
 

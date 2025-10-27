@@ -6,11 +6,10 @@ import { join } from 'path';
 // DELETE - Delete Employee Document
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string; documentId: string } }
+  { params }: { params: Promise<{ id: string; documentId: string }> }
 ) {
   try {
-    const employeeId = params.id;
-    const documentId = params.documentId;
+    const { id: employeeId, documentId } = await params;
 
     // Get document info first
     const document = await prisma.employeeDocument.findFirst({
@@ -58,11 +57,10 @@ export async function DELETE(
 // PUT - Update Employee Document
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string; documentId: string } }
+  { params }: { params: Promise<{ id: string; documentId: string }> }
 ) {
   try {
-    const employeeId = params.id;
-    const documentId = params.documentId;
+    const { id: employeeId, documentId } = await params;
     const body = await req.json();
 
     const { title, documentType, isConfidential, expiryDate, notes } = body;
@@ -82,16 +80,18 @@ export async function PUT(
       }, { status: 404 });
     }
 
-    // Update document
+    // Update document - only update provided fields
+    const updateData: any = {};
+    
+    if (title) updateData.title = title;
+    if (documentType) updateData.documentType = documentType;
+    if (isConfidential !== undefined) updateData.isConfidential = isConfidential;
+    if (expiryDate) updateData.expiryDate = new Date(expiryDate);
+    if (notes !== undefined) updateData.notes = notes;
+
     const updatedDocument = await prisma.employeeDocument.update({
       where: { id: documentId },
-      data: {
-        title: title || existingDocument.title,
-        documentType: documentType || existingDocument.documentType,
-        isConfidential: isConfidential !== undefined ? isConfidential : existingDocument.isConfidential,
-        expiryDate: expiryDate ? new Date(expiryDate) : existingDocument.expiryDate,
-        notes: notes !== undefined ? notes : existingDocument.notes
-      }
+      data: updateData
     });
 
     return NextResponse.json({

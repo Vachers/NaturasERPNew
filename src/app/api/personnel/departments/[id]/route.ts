@@ -4,10 +4,10 @@ import prisma from "@/lib/prisma";
 // GET /api/personnel/departments/[id] - Belirli departmanı getir
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
 
     const department = await prisma.department.findUnique({
       where: { id },
@@ -84,10 +84,10 @@ export async function GET(
 // PUT /api/personnel/departments/[id] - Departmanı güncelle
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
     const body = await req.json();
     const { 
       code,
@@ -224,10 +224,10 @@ export async function PUT(
 // DELETE /api/personnel/departments/[id] - Departmanı sil
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
 
     // Departman varlık kontrolü
     const existingDepartment = await prisma.department.findUnique({

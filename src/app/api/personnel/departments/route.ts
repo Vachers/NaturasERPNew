@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
       where.isActive = isActive === "true";
     }
 
-    const include = {
+    const include: any = {
       parentDepartment: {
         select: {
           id: true,

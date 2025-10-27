@@ -20,10 +20,10 @@ const updateEmergencyContactSchema = createEmergencyContactSchema.partial();
 // GET - List Employee Emergency Contacts
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id: employeeId } = params;
+    const { id: employeeId } = await params;
     const { searchParams } = new URL(request.url);
     const priority = searchParams.get('priority');
     const activeOnly = searchParams.get('activeOnly') === 'true';
@@ -116,10 +116,10 @@ export async function GET(
 // POST - Add Emergency Contact
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id: employeeId } = params;
+    const { id: employeeId } = await params;
     const body = await request.json();
     const data = createEmergencyContactSchema.parse(body);
 
@@ -187,10 +187,10 @@ export async function POST(
 // PUT - Bulk Update Emergency Contacts
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id: employeeId } = params;
+    const { id: employeeId } = await params;
     const body = await request.json();
     
     // Expect an array of contacts with id and update data
@@ -278,10 +278,10 @@ export async function PUT(
 // DELETE - Remove Emergency Contact
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id: employeeId } = params;
+    const { id: employeeId } = await params;
     const { searchParams } = new URL(request.url);
     const contactId = searchParams.get('contactId');
     const contactIds = searchParams.get('contactIds'); // For bulk delete

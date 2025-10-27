@@ -6,11 +6,10 @@ import { join } from 'path';
 // GET - Download Employee Document
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string; documentId: string } }
+  { params }: { params: Promise<{ id: string; documentId: string }> }
 ) {
   try {
-    const employeeId = params.id;
-    const documentId = params.documentId;
+    const { id: employeeId, documentId } = await params;
 
     // Get document info
     const document = await prisma.employeeDocument.findFirst({
