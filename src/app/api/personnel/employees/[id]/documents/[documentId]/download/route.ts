@@ -1,68 +1,80 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { PrismaClient } from '@prisma/client';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
+import { existsSync } from 'fs';
 
-// GET - Download Employee Document
+const prisma = new PrismaClient();
+
+// GET - Download employee document
 export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string; documentId: string }> }
+  request: NextRequest,
+  { params }: { params: { id: string; documentId: string } }
 ) {
   try {
-    const { id: employeeId, documentId } = await params;
+    const { id: employeeId, documentId } = params;
 
-    // Get document info
+    // Verify employee exists
+    const employee = await prisma.employee.findUnique({
+      where: { id: employeeId },
+    });
+
+    if (!employee) {
+      return NextResponse.json(
+        { success: false, message: 'Çalışan bulunamadı' },
+        { status: 404 }
+      );
+    }
+
+    // Find the document
     const document = await prisma.employeeDocument.findFirst({
       where: {
         id: documentId,
-        employeeId // Ensure the document belongs to this employee
-      }
+        employeeId,
+      },
     });
 
     if (!document) {
-      return NextResponse.json({
-        success: false,
-        message: 'Belge bulunamadı'
-      }, { status: 404 });
+      return NextResponse.json(
+        { success: false, message: 'Belge bulunamadı' },
+        { status: 404 }
+      );
     }
 
-    // Read file from disk
-    try {
-      const fullPath = join(process.cwd(), 'uploads', document.filePath);
-      const fileBuffer = await readFile(fullPath);
-
-      // Update download count
-      await prisma.employeeDocument.update({
-        where: { id: documentId },
-        data: {
-          downloadCount: { increment: 1 },
-          lastDownloaded: new Date()
-        }
-      });
-
-      // Return file with proper headers
-      return new NextResponse(fileBuffer, {
-        status: 200,
-        headers: {
-          'Content-Type': document.mimeType || 'application/octet-stream',
-          'Content-Disposition': `attachment; filename="${document.originalFileName}"`,
-          'Content-Length': document.fileSize.toString(),
-        }
-      });
-
-    } catch (fileError) {
-      console.error('File read error:', fileError);
-      return NextResponse.json({
-        success: false,
-        message: 'Dosya okunamadı'
-      }, { status: 500 });
+    // Check if physical file exists
+    const filePath = join(process.cwd(), document.filePath);
+    if (!existsSync(filePath)) {
+      return NextResponse.json(
+        { success: false, message: 'Dosya bulunamadı' },
+        { status: 404 }
+      );
     }
+
+    // Read file
+    const fileBuffer = await readFile(filePath);
+
+    // Update download count and last downloaded timestamp
+    await prisma.employeeDocument.update({
+      where: { id: documentId },
+      data: {
+        downloadCount: (document.downloadCount || 0) + 1,
+        lastDownloaded: new Date(),
+      },
+    });
+
+    // Return file with appropriate headers
+    const response = new NextResponse(fileBuffer);
+    response.headers.set('Content-Type', document.mimeType || 'application/octet-stream');
+    response.headers.set('Content-Disposition', `attachment; filename="${document.originalFileName}"`);
+    response.headers.set('Content-Length', document.fileSize.toString());
+
+    return response;
 
   } catch (error) {
-    console.error('Document download error:', error);
-    return NextResponse.json({
-      success: false,
-      message: 'Belge indirilemedi'
-    }, { status: 500 });
+    console.error('Error downloading document:', error);
+    return NextResponse.json(
+      { success: false, message: 'Dosya indirilemedi' },
+      { status: 500 }
+    );
   }
 }

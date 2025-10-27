@@ -40,7 +40,10 @@ import {
   BookOpen,
   Boxes,
   Clock,
-  BarChart2
+  BarChart2,
+  Briefcase,
+  DollarSign,
+  Calendar
 } from "lucide-react"
 import { useSidebar } from "@/hooks/use-sidebar"
 
@@ -355,17 +358,22 @@ const sidebarItems: MenuItem[] = [
       {
         title: "Personel Listesi",
         href: "/dashboard/personnel/employees",
-        icon: Circle
+        icon: Users
       },
       {
         title: "Departmanlar",
         href: "/dashboard/personnel/departments",
-        icon: Circle
+        icon: Building2
       },
       {
         title: "Pozisyonlar",
         href: "/dashboard/personnel/positions",
-        icon: Circle
+        icon: Briefcase
+      },
+      {
+        separator: true,
+        title: "Mesai Yönetimi",
+        href: "#",
       },
       {
         title: "Mesai Yönetimi",
@@ -374,25 +382,36 @@ const sidebarItems: MenuItem[] = [
         badge: "Yeni"
       },
       {
+        title: "Benim Mesailerim",
+        href: "/dashboard/personnel/overtime/my",
+        icon: UserCheck,
+        badge: "Kişisel"
+      },
+      {
+        separator: true,
+        title: "İK Modülleri",
+        href: "#",
+      },
+      {
         title: "HR Analiz Paneli",
         href: "/dashboard/personnel/analytics",
-        icon: TrendingUp,
+        icon: BarChart2,
         badge: "Yeni"
       },
       {
         title: "Maaş Yönetimi",
         href: "/dashboard/personnel/salary",
-        icon: Circle
+        icon: DollarSign
       },
       {
-        title: "Mesai Takibi",
+        title: "Devam Takibi",
         href: "/dashboard/personnel/attendance",
-        icon: Circle
+        icon: Activity
       },
       {
-        title: "İzinler",
+        title: "İzin Yönetimi",
         href: "/dashboard/personnel/leave",
-        icon: Circle
+        icon: Calendar
       },
     ],
   },

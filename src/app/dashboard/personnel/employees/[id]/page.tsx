@@ -428,143 +428,101 @@ const EmployeeDetailPage = () => {
   };
 
   const fetchActivityLogs = async () => {
-    // Mock activity logs for now
-    setActivityLogs([
-      {
-        id: '1',
-        type: 'Çalışan Oluşturuldu',
-        description: 'Çalışan sisteme eklendi',
-        date: '2024-01-15T09:00:00Z',
-        user: 'Admin'
-      },
-      {
-        id: '2',
-        type: 'Departman Değişikliği',
-        description: 'IT Departmanından İnsan Kaynakları Departmanına transfer edildi',
-        date: '2024-02-01T14:30:00Z',
-        user: 'İK Manager'
-      },
-      {
-        id: '3',
-        type: 'Maaş Güncellemesi',
-        description: 'Maaş ₺15,000\'dan ₺18,000\'a yükseltildi',
-        date: '2024-03-01T11:15:00Z',
-        user: 'İK Manager'
+    try {
+      const response = await fetch(`/api/personnel/employees/${employeeId}/activity`);
+      const result = await response.json();
+      
+      if (result.success) {
+        const transformedLogs = result.data.map((activity: any) => ({
+          id: activity.id,
+          type: activity.title,
+          description: activity.description,
+          date: activity.date,
+          user: activity.metadata?.approver || 'Sistem'
+        }));
+        setActivityLogs(transformedLogs);
+      } else {
+        console.error('Failed to fetch activity logs:', result.message);
+        setActivityLogs([]);
       }
-    ]);
+    } catch (error) {
+      console.error('Error fetching activity logs:', error);
+      setActivityLogs([]);
+    }
   };
 
   const fetchLeaveRecords = async () => {
-    // Mock leave records for now
-    setLeaveRecords([
-      {
-        id: '1',
-        type: 'Yıllık İzin',
-        startDate: '2024-07-15T00:00:00Z',
-        endDate: '2024-07-25T00:00:00Z',
-        totalDays: 10,
-        status: 'approved',
-        reason: 'Yaz tatili',
-        approvedBy: 'İK Manager',
-        approvedAt: '2024-07-10T09:00:00Z'
-      },
-      {
-        id: '2',
-        type: 'Hastalık İzni',
-        startDate: '2024-08-20T00:00:00Z',
-        endDate: '2024-08-22T00:00:00Z',
-        totalDays: 3,
-        status: 'approved',
-        reason: 'Grip',
-        approvedBy: 'İK Manager',
-        approvedAt: '2024-08-20T08:30:00Z'
-      },
-      {
-        id: '3',
-        type: 'Mazeret İzni',
-        startDate: '2024-09-10T00:00:00Z',
-        endDate: '2024-09-10T00:00:00Z',
-        totalDays: 1,
-        status: 'pending',
-        reason: 'Kişisel işler'
+    try {
+      const response = await fetch(`/api/personnel/employees/${employeeId}/leaves`);
+      const result = await response.json();
+      
+      if (result.success) {
+        const transformedRecords = result.data.map((leave: any) => ({
+          id: leave.id,
+          type: getLeaveTypeName(leave.leaveType),
+          startDate: leave.startDate,
+          endDate: leave.endDate,
+          totalDays: leave.totalDays,
+          status: leave.status.toLowerCase(),
+          reason: leave.reason,
+          approvedBy: leave.approver ? `${leave.approver.firstName} ${leave.approver.lastName}` : null,
+          approvedAt: leave.approvedAt
+        }));
+        setLeaveRecords(transformedRecords);
+      } else {
+        console.error('Failed to fetch leave records:', result.message);
+        setLeaveRecords([]);
       }
-    ]);
+    } catch (error) {
+      console.error('Error fetching leave records:', error);
+      setLeaveRecords([]);
+    }
   };
 
   const fetchOvertimeRecords = async () => {
-    // Mock overtime records for now
-    setOvertimeRecords([
-      {
-        id: '1',
-        date: '2024-10-01T00:00:00Z',
-        startTime: '18:00',
-        endTime: '21:00',
-        totalHours: 3,
-        rate: 1.5,
-        totalAmount: 450,
-        status: 'approved',
-        description: 'Proje bitiş çalışması',
-        approvedBy: 'Departman Müdürü'
-      },
-      {
-        id: '2',
-        date: '2024-10-05T00:00:00Z',
-        startTime: '17:30',
-        endTime: '20:30',
-        totalHours: 3,
-        rate: 1.5,
-        totalAmount: 450,
-        status: 'approved',
-        description: 'Acil bakım çalışması'
-      },
-      {
-        id: '3',
-        date: '2024-10-15T00:00:00Z',
-        startTime: '19:00',
-        endTime: '22:00',
-        totalHours: 3,
-        rate: 1.5,
-        totalAmount: 450,
-        status: 'pending',
-        description: 'Envanter çalışması'
+    try {
+      const response = await fetch(`/api/personnel/employees/${employeeId}/overtime`);
+      const result = await response.json();
+      
+      if (result.success) {
+        const transformedRecords = result.data.map((overtime: any) => ({
+          id: overtime.id,
+          date: overtime.startDateTime,
+          startTime: new Date(overtime.startDateTime).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
+          endTime: new Date(overtime.endDateTime).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
+          totalHours: overtime.totalHours,
+          rate: overtime.multiplier,
+          totalAmount: overtime.totalPayment || 0,
+          status: overtime.status.toLowerCase(),
+          description: overtime.description || overtime.reason,
+          approvedBy: overtime.approver ? `${overtime.approver.firstName} ${overtime.approver.lastName}` : null
+        }));
+        setOvertimeRecords(transformedRecords);
+      } else {
+        console.error('Failed to fetch overtime records:', result.message);
+        setOvertimeRecords([]);
       }
-    ]);
+    } catch (error) {
+      console.error('Error fetching overtime records:', error);
+      setOvertimeRecords([]);
+    }
   };
 
   const fetchPayrollRecords = async () => {
-    // Mock payroll records for now
-    setPayrollRecords([
-      {
-        id: '1',
-        period: '2024-10',
-        baseSalary: 18000,
-        overtime: 1350,
-        bonuses: 2000,
-        deductions: 3200,
-        netSalary: 18150,
-        paidAt: '2024-10-30T00:00:00Z'
-      },
-      {
-        id: '2',
-        period: '2024-09',
-        baseSalary: 18000,
-        overtime: 900,
-        bonuses: 0,
-        deductions: 3100,
-        netSalary: 15800,
-        paidAt: '2024-09-30T00:00:00Z'
-      },
-      {
-        id: '3',
-        period: '2024-08',
-        baseSalary: 18000,
-        overtime: 600,
-        bonuses: 1500,
-        deductions: 3150,
-        netSalary: 16950,
-        paidAt: '2024-08-30T00:00:00Z'
+    try {
+      const response = await fetch(`/api/personnel/employees/${employeeId}/payroll`);
+      const result = await response.json();
+      
+      if (result.success) {
+        setPayrollRecords(result.data);
+      } else {
+        console.error('Failed to fetch payroll records:', result.message);
+        setPayrollRecords([]);
       }
-    ]);
+    } catch (error) {
+      console.error('Error fetching payroll records:', error);
+      setPayrollRecords([]);
+    }
   };
 
   const fetchEmployeeBenefits = async () => {
@@ -842,6 +800,20 @@ const EmployeeDetailPage = () => {
     const monthNames = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
                        'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
     return `${monthNames[parseInt(month) - 1]} ${year}`;
+  };
+
+  const getLeaveTypeName = (leaveType: string) => {
+    switch (leaveType.toUpperCase()) {
+      case 'ANNUAL': return 'Yıllık İzin';
+      case 'SICK': return 'Hastalık İzni';
+      case 'PERSONAL': return 'Mazeret İzni';
+      case 'MATERNITY': return 'Doğum İzni';
+      case 'PATERNITY': return 'Babalık İzni';
+      case 'COMPASSIONATE': return 'Acil Hal İzni';
+      case 'STUDY': return 'Eğitim İzni';
+      case 'UNPAID': return 'Ücretsiz İzin';
+      default: return leaveType;
+    }
   };
 
   if (loading) {
