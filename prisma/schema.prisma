@@ -258,6 +258,9 @@ model Product {
   automationBunker2 AutomationProduction[] @relation("Bunker2Product")
   automationBunker3 AutomationProduction[] @relation("Bunker3Product")
   automationBunker4 AutomationProduction[] @relation("Bunker4Product")
+  
+  // Advanced Dosage System Relations
+  bunkerConfigs     AdvancedBunkerConfig[]  @relation("BunkerProduct")
 
   @@map("products")
 }
@@ -286,6 +289,619 @@ model DosageItem {
 
   @@map("dosage_items")
 }
+// ===================================================================
+// ADVANCED DOSAGE SYSTEM - 4-BUNKER DYNAMIC ARCHITECTURE
+// ===================================================================
+
+// 1. Advanced Bunker Configuration
+model AdvancedBunkerConfig {
+  id                    String                  @id @default(cuid())
+  bunkerNumber          Int                     @unique // 1, 2, 3, 4
+  name                  String
+  productId             String?
+  capacity              Float
+  unit                  String                  @default("kg")
+  isActive              Boolean                 @default(true)
+  
+  // Physical Properties
+  location              String?
+  dimensions            String?                 // JSON: {width, height, depth}
+  materialType          String?
+  
+  // Operational Settings
+  minLevel              Float?                  @default(0)
+  maxLevel              Float?
+  optimalLevel          Float?
+  fillRate              Float?                  // kg/min
+  dischargeRate         Float?                  // kg/min
+  
+  // Quality Parameters
+  temperatureRange      String?                 // JSON: {min, max}
+  humidityRange         String?                 // JSON: {min, max}
+  
+  // Integration Settings
+  plcAddress            String?
+  sensorIds             String?                 // JSON array of sensor IDs
+  
+  // System Information
+  lastMaintenanceDate   DateTime?
+  nextMaintenanceDate   DateTime?
+  calibrationDate       DateTime?
+  
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  createdBy             String?
+  
+  // Relations
+  product               Product?                @relation("BunkerProduct", fields: [productId], references: [id])
+  recipeItems           DosageRecipeItem[]
+  executionItems        DosageExecutionItem[]
+  maintenanceRecords    BunkerMaintenanceRecord[]
+  alerts                DosageAlert[]
+  
+  @@map("advanced_bunker_configs")
+}
+
+// 2. Dosage Recipe Management
+model DosageRecipe {
+  id                    String                  @id @default(cuid())
+  code                  String                  @unique
+  name                  String
+  description           String?
+  version               String                  @default("1.0")
+  
+  // Recipe Type & Category
+  recipeType            DosageRecipeType        @default(STANDARD)
+  category              String?
+  targetProduct         String?
+  
+  // Quality Targets
+  targetProtein         Float?
+  targetFat             Float?
+  targetMoisture        Float?
+  targetAsh             Float?
+  toleranceProtein      Float?                  @default(0.5)
+  toleranceFat          Float?                  @default(0.3)
+  toleranceMoisture     Float?                  @default(1.0)
+  toleranceAsh          Float?                  @default(0.2)
+  
+  // Production Settings
+  batchSize             Float
+  unit                  String                  @default("kg")
+  productionTime        Float?                  // minutes
+  
+  // Algorithm Settings
+  optimizationAlgorithm OptimizationAlgorithm   @default(WEIGHTED_AVERAGE)
+  calculationMethod     CalculationMethod       @default(LEAST_COST)
+  
+  // Status & Lifecycle
+  status                RecipeStatus            @default(DRAFT)
+  isActive              Boolean                 @default(true)
+  isApproved            Boolean                 @default(false)
+  approvedAt            DateTime?
+  approvedBy            String?
+  
+  // Usage Statistics
+  timesUsed             Int                     @default(0)
+  lastUsedAt            DateTime?
+  successRate           Float?                  @default(0)
+  
+  // System Information
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  createdBy             String?
+  
+  // Relations
+  items                 DosageRecipeItem[]
+  executions            DosageExecution[]
+  qualityChecks         QualityControlCheck[]
+  calculationLogs       DosageCalculationLog[]
+  optimizations         DosageOptimization[]
+  
+  @@map("dosage_recipes")
+}
+
+// 3. Recipe Item Configuration
+model DosageRecipeItem {
+  id                    String                  @id @default(cuid())
+  recipeId              String
+  bunkerConfigId        String
+  
+  // Dosage Configuration
+  minPercentage         Float
+  maxPercentage         Float
+  targetPercentage      Float
+  priority              Int                     @default(1)
+  
+  // Quality Constraints
+  proteinContribution   Float?
+  fatContribution       Float?
+  moistureContribution  Float?
+  ashContribution       Float?
+  
+  // Cost & Optimization
+  costPerKg             Float?
+  availabilityFactor    Float                   @default(1.0)
+  qualityFactor         Float                   @default(1.0)
+  
+  // Operational Constraints
+  minBatchSize          Float?
+  maxBatchSize          Float?
+  dischargeDuration     Float?                  // seconds
+  
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  // Relations
+  recipe                DosageRecipe            @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  bunkerConfig          AdvancedBunkerConfig    @relation(fields: [bunkerConfigId], references: [id])
+  
+  @@unique([recipeId, bunkerConfigId])
+  @@map("dosage_recipe_items")
+}
+
+// 4. Dosage Execution Tracking
+model DosageExecution {
+  id                    String                  @id @default(cuid())
+  executionCode         String                  @unique
+  recipeId              String
+  batchNumber           String
+  
+  // Execution Information
+  plannedStartTime      DateTime
+  actualStartTime       DateTime?
+  plannedEndTime        DateTime?
+  actualEndTime         DateTime?
+  
+  // Status & Progress
+  status                ExecutionStatus         @default(PLANNED)
+  progress              Float                   @default(0)
+  currentPhase          ExecutionPhase?
+  
+  // Production Details
+  plannedBatchSize      Float
+  actualBatchSize       Float?
+  unit                  String                  @default("kg")
+  
+  // Quality Results
+  actualProtein         Float?
+  actualFat             Float?
+  actualMoisture        Float?
+  actualAsh             Float?
+  qualityScore          Float?
+  
+  // Performance Metrics
+  efficiency            Float?
+  accuracy              Float?
+  wastePercentage       Float?                  @default(0)
+  
+  // Environmental Conditions
+  temperature           Float?
+  humidity              Float?
+  pressure              Float?
+  
+  // Operator Information
+  operatorId            String?
+  operatorName          String?
+  shiftId               String?
+  
+  // System Information
+  errorCount            Int                     @default(0)
+  warningCount          Int                     @default(0)
+  lastErrorMessage      String?
+  
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  // Relations
+  recipe                DosageRecipe            @relation(fields: [recipeId], references: [id])
+  items                 DosageExecutionItem[]
+  qualityChecks         QualityControlCheck[]
+  calculationLogs       DosageCalculationLog[]
+  alerts                DosageAlert[]
+  auditLogs             DosageAuditLog[]
+  
+  @@map("dosage_executions")
+}
+
+// 5. Execution Item Details
+model DosageExecutionItem {
+  id                    String                  @id @default(cuid())
+  executionId           String
+  bunkerConfigId        String
+  
+  // Planned vs Actual
+  plannedAmount         Float
+  actualAmount          Float?
+  plannedPercentage     Float
+  actualPercentage      Float?
+  
+  // Timing
+  startTime             DateTime?
+  endTime               DateTime?
+  duration              Float?                  // seconds
+  
+  // Quality Data
+  materialQuality       String?                 // JSON of quality parameters
+  dischargeBehavior     String?                 // JSON of discharge characteristics
+  
+  // Performance
+  accuracy              Float?                  // % accuracy
+  efficiency            Float?                  // % efficiency
+  
+  // Status
+  status                ItemExecutionStatus     @default(PENDING)
+  errorMessage          String?
+  
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  // Relations
+  execution             DosageExecution         @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  bunkerConfig          AdvancedBunkerConfig    @relation(fields: [bunkerConfigId], references: [id])
+  
+  @@unique([executionId, bunkerConfigId])
+  @@map("dosage_execution_items")
+}
+
+// 6. Quality Control System
+model QualityControlCheck {
+  id                    String                  @id @default(cuid())
+  recipeId              String?
+  executionId           String?
+  
+  // Check Information
+  checkType             QualityCheckType
+  checkPhase            QualityCheckPhase
+  sampleId              String?
+  
+  // Quality Parameters
+  protein               Float?
+  fat                   Float?
+  moisture              Float?
+  ash                   Float?
+  digestibility         Float?
+  ffa                   Float?
+  peroxide              Float?
+  tvbn                  Float?
+  
+  // Test Results
+  result                QualityResult
+  score                 Float?                  // 0-100
+  deviationFromTarget   Float?
+  
+  // Laboratory Information
+  testedBy              String?
+  testMethod            String?
+  equipment             String?
+  
+  // Status & Approval
+  status                QualityStatus           @default(PENDING)
+  approvedBy            String?
+  approvedAt            DateTime?
+  
+  // Additional Data
+  notes                 String?
+  images                String?                 // JSON array of image URLs
+  certificateUrl        String?
+  
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  // Relations
+  recipe                DosageRecipe?           @relation(fields: [recipeId], references: [id])
+  execution             DosageExecution?        @relation(fields: [executionId], references: [id])
+  
+  @@map("quality_control_checks")
+}
+
+// 7. Calculation & Algorithm Logging
+model DosageCalculationLog {
+  id                    String                  @id @default(cuid())
+  recipeId              String?
+  executionId           String?
+  
+  // Calculation Information
+  calculationType       CalculationType
+  algorithm             OptimizationAlgorithm
+  inputParameters       String                  // JSON of input parameters
+  
+  // Results
+  outputParameters      String                  // JSON of calculated values
+  iterations            Int?
+  convergenceScore      Float?
+  executionTime         Float?                  // milliseconds
+  
+  // Performance Metrics
+  accuracy              Float?
+  efficiency            Float?
+  cpuUsage              Float?
+  memoryUsage           Float?
+  
+  // Status
+  status                CalculationStatus       @default(SUCCESS)
+  errorMessage          String?
+  warningMessages       String?                 // JSON array
+  
+  // System Information
+  version               String?
+  environment           String?                 @default("production")
+  
+  createdAt             DateTime                @default(now())
+  
+  // Relations
+  recipe                DosageRecipe?           @relation(fields: [recipeId], references: [id])
+  execution             DosageExecution?        @relation(fields: [executionId], references: [id])
+  
+  @@map("dosage_calculation_logs")
+}
+
+// 8. Bunker Maintenance System
+model BunkerMaintenanceRecord {
+  id                    String                  @id @default(cuid())
+  bunkerConfigId        String
+  
+  // Maintenance Information
+  maintenanceType       MaintenanceType
+  description           String
+  scheduledDate         DateTime
+  completedDate         DateTime?
+  
+  // Details
+  workOrder             String?
+  technician            String?
+  duration              Float?                  // hours
+  cost                  Float?
+  currency              String                  @default("TRY")
+  
+  // Parts & Materials
+  partsUsed             String?                 // JSON array of parts
+  materialsUsed         String?                 // JSON array of materials
+  
+  // Results
+  status                MaintenanceStatus       @default(SCHEDULED)
+  qualityRating         Int?                    // 1-5 scale
+  notes                 String?
+  
+  // Next Maintenance
+  nextMaintenanceDate   DateTime?
+  nextMaintenanceType   MaintenanceType?
+  
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  createdBy             String?
+  
+  // Relations
+  bunkerConfig          AdvancedBunkerConfig    @relation(fields: [bunkerConfigId], references: [id])
+  
+  @@map("bunker_maintenance_records")
+}
+
+// 9. Alert & Notification System
+model DosageAlert {
+  id                    String                  @id @default(cuid())
+  bunkerConfigId        String?
+  executionId           String?
+  
+  // Alert Information
+  alertType             AlertType
+  severity              AlertSeverity           @default(MEDIUM)
+  title                 String
+  message               String
+  code                  String?                 // Alert code for categorization
+  
+  // Context
+  source                AlertSource
+  category              AlertCategory           @default(OPERATIONAL)
+  
+  // Status & Resolution
+  status                AlertStatus             @default(ACTIVE)
+  acknowledgedBy        String?
+  acknowledgedAt        DateTime?
+  resolvedBy            String?
+  resolvedAt            DateTime?
+  resolution            String?
+  
+  // Escalation
+  escalationLevel       Int                     @default(1)
+  escalatedAt           DateTime?
+  escalatedTo           String?
+  
+  // Additional Data
+  data                  String?                 // JSON of additional alert data
+  affectedSystems       String?                 // JSON array of affected systems
+  
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  // Relations
+  bunkerConfig          AdvancedBunkerConfig?   @relation(fields: [bunkerConfigId], references: [id])
+  execution             DosageExecution?        @relation(fields: [executionId], references: [id])
+  
+  @@map("dosage_alerts")
+}
+
+// 10. System Settings & Configuration
+model DosageSystemSettings {
+  id                    String                  @id @default(cuid())
+  category              SettingCategory
+  key                   String
+  value                 String
+  dataType              SettingDataType         @default(STRING)
+  
+  // Metadata
+  description           String?
+  unit                  String?
+  minValue              Float?
+  maxValue              Float?
+  defaultValue          String?
+  
+  // Constraints
+  isReadonly            Boolean                 @default(false)
+  requiresRestart       Boolean                 @default(false)
+  validationRule        String?                 // JSON schema or regex
+  
+  // Environment
+  environment           String                  @default("production")
+  version               String?
+  
+  // System Information
+  lastModifiedBy        String?
+  lastModifiedAt        DateTime?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  @@unique([category, key, environment])
+  @@map("dosage_system_settings")
+}
+
+// 11. AI/ML Optimization System
+model DosageOptimization {
+  id                    String                  @id @default(cuid())
+  recipeId              String
+  
+  // Optimization Session
+  sessionId             String                  @unique
+  optimizationType      OptimizationType
+  algorithm             OptimizationAlgorithm
+  
+  // Input Parameters
+  constraints           String                  // JSON of constraints
+  objectives            String                  // JSON of optimization objectives
+  historicalData        String?                 // JSON of historical performance data
+  
+  // Results
+  optimizedParameters   String                  // JSON of optimized values
+  improvementScore      Float?
+  confidenceLevel       Float?
+  expectedSavings       Float?
+  
+  // Performance Metrics
+  executionTime         Float?                  // seconds
+  iterations            Int?
+  convergenceRate       Float?
+  
+  // Validation
+  backtestResults       String?                 // JSON of backtest performance
+  validationScore       Float?
+  
+  // Status
+  status                OptimizationStatus      @default(RUNNING)
+  startedAt             DateTime                @default(now())
+  completedAt           DateTime?
+  errorMessage          String?
+  
+  // Implementation
+  isImplemented         Boolean                 @default(false)
+  implementedAt         DateTime?
+  implementedBy         String?
+  
+  // System Information
+  modelVersion          String?
+  environment           String                  @default("production")
+  
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  // Relations
+  recipe                DosageRecipe            @relation(fields: [recipeId], references: [id])
+  
+  @@map("dosage_optimizations")
+}
+
+// 12. Comprehensive Audit System
+model DosageAuditLog {
+  id                    String                  @id @default(cuid())
+  executionId           String?
+  
+  // Audit Information
+  action                AuditAction
+  entity                AuditEntity
+  entityId              String?
+  
+  // Change Details
+  oldValues             String?                 // JSON of old values
+  newValues             String?                 // JSON of new values
+  changeSet             String?                 // JSON of specific changes
+  
+  // User Context
+  userId                String
+  userName              String
+  userRole              String?
+  ipAddress             String?
+  userAgent             String?
+  
+  // Business Context
+  businessReason        String?
+  approvalRequired      Boolean                 @default(false)
+  approvedBy            String?
+  approvedAt            DateTime?
+  
+  // System Context
+  sessionId             String?
+  transactionId         String?
+  correlationId         String?
+  
+  // Compliance
+  regulatoryFlag        Boolean                 @default(false)
+  retentionPeriod       Int?                    // days
+  
+  // Performance
+  executionTime         Float?                  // milliseconds
+  
+  createdAt             DateTime                @default(now())
+  
+  // Relations
+  execution             DosageExecution?        @relation(fields: [executionId], references: [id])
+  
+  @@map("dosage_audit_logs")
+}
+
+// 13. System Integration Management
+model DosageSystemIntegration {
+  id                    String                  @id @default(cuid())
+  integrationName       String                  @unique
+  integrationType       IntegrationType
+  
+  // Connection Details
+  endpoint              String?
+  protocol              IntegrationProtocol     @default(HTTP)
+  authentication        String?                 // JSON of auth configuration
+  
+  // Configuration
+  configuration         String                  // JSON of integration settings
+  mapping               String?                 // JSON of data mapping rules
+  
+  // Status & Health
+  status                IntegrationStatus       @default(INACTIVE)
+  isHealthy             Boolean                 @default(false)
+  lastHealthCheck       DateTime?
+  healthCheckInterval   Int                     @default(300) // seconds
+  
+  // Performance Metrics
+  successCount          Int                     @default(0)
+  errorCount            Int                     @default(0)
+  avgResponseTime       Float?                  // milliseconds
+  uptimePercentage      Float?
+  
+  // Error Handling
+  retryPolicy           String?                 // JSON of retry configuration
+  lastError             String?
+  lastErrorAt           DateTime?
+  
+  // Data Sync
+  lastSyncAt            DateTime?
+  nextSyncAt            DateTime?
+  syncInterval          Int?                    // seconds
+  dataVersion           String?
+  
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  createdBy             String?
+  
+  @@map("dosage_system_integrations")
+}
+
 
 model Document {
   id          String         @id @default(cuid())
@@ -2202,4 +2818,268 @@ enum LeaveStatus {
   REJECTED
   CANCELLED
   TAKEN
+}
+
+// ===================================================================
+// ADVANCED DOSAGE SYSTEM - ENUMS
+// ===================================================================
+
+enum DosageRecipeType {
+  STANDARD
+  PREMIUM
+  CUSTOM
+  EXPERIMENTAL
+  TEMPLATE
+}
+
+enum OptimizationAlgorithm {
+  WEIGHTED_AVERAGE
+  LINEAR_PROGRAMMING
+  GENETIC_ALGORITHM
+  FUZZY_LOGIC
+  NEURAL_NETWORK
+  MONTE_CARLO
+  PARTICLE_SWARM
+}
+
+enum CalculationMethod {
+  LEAST_COST
+  BEST_QUALITY
+  BALANCED
+  CUSTOM
+}
+
+enum RecipeStatus {
+  DRAFT
+  REVIEW
+  APPROVED
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum ExecutionStatus {
+  PLANNED
+  READY
+  RUNNING
+  PAUSED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ExecutionPhase {
+  PREPARATION
+  MATERIAL_LOADING
+  MIXING
+  QUALITY_CHECK
+  DISCHARGE
+  CLEANUP
+}
+
+enum ItemExecutionStatus {
+  PENDING
+  LOADING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum QualityCheckType {
+  PRE_PRODUCTION
+  IN_PROCESS
+  POST_PRODUCTION
+  BATCH_RELEASE
+  STABILITY
+}
+
+enum QualityCheckPhase {
+  RAW_MATERIAL
+  INTERMEDIATE
+  FINAL_PRODUCT
+  PACKAGING
+}
+
+enum QualityResult {
+  PASS
+  FAIL
+  WARNING
+  PENDING
+}
+
+enum QualityStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  APPROVED
+  REJECTED
+}
+
+enum CalculationType {
+  RECIPE_OPTIMIZATION
+  BATCH_CALCULATION
+  QUALITY_PREDICTION
+  COST_ANALYSIS
+  PERFORMANCE_ANALYSIS
+}
+
+enum CalculationStatus {
+  SUCCESS
+  PARTIAL_SUCCESS
+  FAILED
+  TIMEOUT
+  CANCELLED
+}
+
+enum MaintenanceType {
+  PREVENTIVE
+  CORRECTIVE
+  PREDICTIVE
+  EMERGENCY
+  CALIBRATION
+  CLEANING
+}
+
+enum MaintenanceStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  OVERDUE
+}
+
+enum AlertType {
+  SYSTEM_ERROR
+  QUALITY_DEVIATION
+  MAINTENANCE_DUE
+  CAPACITY_WARNING
+  TEMPERATURE_ALARM
+  PRESSURE_ALARM
+  INVENTORY_LOW
+  CALIBRATION_REQUIRED
+}
+
+enum AlertSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+  EMERGENCY
+}
+
+enum AlertSource {
+  BUNKER_SYSTEM
+  QUALITY_SYSTEM
+  CALCULATION_ENGINE
+  MAINTENANCE_SYSTEM
+  INTEGRATION_SYSTEM
+  USER_ACTION
+}
+
+enum AlertCategory {
+  OPERATIONAL
+  QUALITY
+  MAINTENANCE
+  SAFETY
+  COMPLIANCE
+  PERFORMANCE
+}
+
+enum AlertStatus {
+  ACTIVE
+  ACKNOWLEDGED
+  RESOLVED
+  EXPIRED
+  SUPPRESSED
+}
+
+enum SettingCategory {
+  BUNKER_CONFIG
+  CALCULATION_ENGINE
+  QUALITY_CONTROL
+  ALERTS
+  INTEGRATION
+  SYSTEM
+  UI_PREFERENCES
+}
+
+enum SettingDataType {
+  STRING
+  INTEGER
+  FLOAT
+  BOOLEAN
+  JSON
+  ARRAY
+}
+
+enum OptimizationType {
+  COST_OPTIMIZATION
+  QUALITY_OPTIMIZATION
+  EFFICIENCY_OPTIMIZATION
+  SUSTAINABILITY_OPTIMIZATION
+  MULTI_OBJECTIVE
+}
+
+enum OptimizationStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+  TIMEOUT
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  VIEW
+  EXECUTE
+  APPROVE
+  REJECT
+  CALCULATE
+  OPTIMIZE
+  SYNC
+}
+
+enum AuditEntity {
+  RECIPE
+  EXECUTION
+  BUNKER_CONFIG
+  QUALITY_CHECK
+  MAINTENANCE
+  ALERT
+  SETTING
+  OPTIMIZATION
+  INTEGRATION
+}
+
+enum IntegrationType {
+  PLC_GATEWAY
+  ERP_SYSTEM
+  QUALITY_SYSTEM
+  MAINTENANCE_SYSTEM
+  INVENTORY_SYSTEM
+  REPORTING_SYSTEM
+  IOT_PLATFORM
+  CLOUD_SERVICE
+}
+
+enum IntegrationProtocol {
+  HTTP
+  HTTPS
+  MQTT
+  OPC_UA
+  MODBUS
+  REST_API
+  SOAP
+  WEBSOCKET
+}
+
+enum IntegrationStatus {
+  ACTIVE
+  INACTIVE
+  ERROR
+  MAINTENANCE
+  TESTING
 }
