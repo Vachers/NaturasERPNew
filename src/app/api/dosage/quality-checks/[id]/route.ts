@@ -3,8 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 
 const UpdateQualityCheckSchema = z.object({
-  result: z.number().optional(),
-  resultText: z.string().optional(),
+  result: z.enum(['PASS', 'WARNING', 'FAIL']).optional(),
   status: z.enum(['PENDING', 'IN_PROGRESS', 'COMPLETED', 'FAILED', 'CANCELLED']).optional(),
   score: z.number().min(0).max(100).optional(),
   deviationFromTarget: z.number().optional(),
@@ -22,11 +21,12 @@ const UpdateQualityCheckSchema = z.object({
 // GET /api/dosage/quality-checks/[id] - Get specific quality check
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const qualityCheck = await prisma.dosageQualityCheck.findUnique({
-      where: { id: params.id },
+    const { id } = await params
+    const qualityCheck = await prisma.qualityControlCheck.findUnique({
+      where: { id },
       include: {
         execution: {
           include: {
@@ -44,17 +44,16 @@ export async function GET(
                 targetAsh: true,
               }
             },
-            details: {
+            items: {
               select: {
                 id: true,
-                bunkerNumber: true,
-                targetPercentage: true,
                 actualPercentage: true,
                 status: true,
                 bunkerConfig: {
                   select: {
                     id: true,
                     name: true,
+                    bunkerNumber: true,
                     product: {
                       select: {
                         id: true,
@@ -65,23 +64,8 @@ export async function GET(
                   }
                 }
               },
-              orderBy: { bunkerNumber: 'asc' }
+              orderBy: { bunkerConfig: { bunkerNumber: 'asc' } }
             }
-          }
-        },
-        laboratoryResult: {
-          select: {
-            id: true,
-            sampleCode: true,
-            proteinResult: true,
-            fatResult: true,
-            moistureResult: true,
-            ashResult: true,
-            status: true,
-            testDate: true,
-            testMethod: true,
-            technician: true,
-            notes: true,
           }
         }
       }
@@ -102,24 +86,28 @@ export async function GET(
       riskLevel: 'LOW'
     }
 
-    if (qualityCheck.result !== null && qualityCheck.expectedValue !== null) {
-      const deviation = Math.abs(qualityCheck.result - qualityCheck.expectedValue)
-      const tolerance = qualityCheck.tolerance || 0
+    // Calculate quality metrics based on result and score
+    if (qualityCheck.result && qualityCheck.score !== null) {
+      const score = qualityCheck.score || 0
       
-      qualityMetrics.targetDeviation = deviation
-      qualityMetrics.complianceStatus = deviation <= tolerance ? 'COMPLIANT' : 'NON_COMPLIANT'
+      qualityMetrics.complianceStatus = qualityCheck.result === 'PASS' ? 'COMPLIANT' : 'NON_COMPLIANT'
       
-      // Quality grading
-      if (deviation <= tolerance * 0.5) {
+      // Quality grading based on score
+      if (score >= 90) {
         qualityMetrics.qualityGrade = 'EXCELLENT'
-      } else if (deviation <= tolerance) {
+      } else if (score >= 75) {
         qualityMetrics.qualityGrade = 'GOOD'
-      } else if (deviation <= tolerance * 1.5) {
+      } else if (score >= 60) {
         qualityMetrics.qualityGrade = 'FAIR'
         qualityMetrics.riskLevel = 'MEDIUM'
       } else {
         qualityMetrics.qualityGrade = 'POOR'
         qualityMetrics.riskLevel = 'HIGH'
+      }
+      
+      // Set target deviation if available
+      if (qualityCheck.deviationFromTarget !== null) {
+        qualityMetrics.targetDeviation = qualityCheck.deviationFromTarget
       }
     }
 
@@ -139,15 +127,16 @@ export async function GET(
 // PUT /api/dosage/quality-checks/[id] - Update quality check
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     const body = await request.json()
     const validatedData = UpdateQualityCheckSchema.parse(body)
 
     // Check if quality check exists
-    const existingCheck = await prisma.dosageQualityCheck.findUnique({
-      where: { id: params.id },
+    const existingCheck = await prisma.qualityControlCheck.findUnique({
+      where: { id },
       include: {
         execution: {
           select: { id: true, status: true }
@@ -162,16 +151,21 @@ export async function PUT(
       )
     }
 
-    // Auto-calculate score and deviation if result is provided
+    // Auto-calculate score based on result if provided
     let calculatedScore = validatedData.score
-    let calculatedDeviation = validatedData.deviationFromTarget
-
-    if (validatedData.result !== undefined && existingCheck.expectedValue !== null) {
-      calculatedDeviation = Math.abs(validatedData.result - existingCheck.expectedValue)
-      
-      if (existingCheck.tolerance !== null && existingCheck.tolerance > 0) {
-        const deviationRatio = calculatedDeviation / existingCheck.tolerance
-        calculatedScore = Math.max(0, Math.round((1 - deviationRatio) * 100))
+    
+    if (validatedData.result && !calculatedScore) {
+      // Simple score calculation based on result
+      switch (validatedData.result) {
+        case 'PASS':
+          calculatedScore = 100
+          break
+        case 'WARNING':
+          calculatedScore = 75
+          break
+        case 'FAIL':
+          calculatedScore = 25
+          break
       }
     }
 
@@ -181,15 +175,22 @@ export async function PUT(
       completedAt = new Date()
     }
 
-    const updatedCheck = await prisma.dosageQualityCheck.update({
-      where: { id: params.id },
-      data: {
-        ...validatedData,
-        score: calculatedScore,
-        deviationFromTarget: calculatedDeviation,
-        completedAt,
-        updatedAt: new Date(),
-      },
+    const updateData: any = {
+      ...validatedData,
+      updatedAt: new Date(),
+    }
+
+    if (calculatedScore !== undefined) {
+      updateData.score = calculatedScore
+    }
+
+    if (completedAt) {
+      updateData.completedAt = completedAt
+    }
+
+    const updatedCheck = await prisma.qualityControlCheck.update({
+      where: { id },
+      data: updateData,
       include: {
         execution: {
           select: {
@@ -204,17 +205,6 @@ export async function PUT(
               }
             }
           }
-        },
-        laboratoryResult: {
-          select: {
-            id: true,
-            sampleCode: true,
-            proteinResult: true,
-            fatResult: true,
-            moistureResult: true,
-            ashResult: true,
-            status: true,
-          }
         }
       }
     })
@@ -225,7 +215,7 @@ export async function PUT(
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Validation error', details: error.errors },
+        { error: 'Validation error', details: error.issues },
         { status: 400 }
       )
     }
@@ -240,12 +230,13 @@ export async function PUT(
 // DELETE /api/dosage/quality-checks/[id] - Delete quality check
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     // Check if quality check exists
-    const existingCheck = await prisma.dosageQualityCheck.findUnique({
-      where: { id: params.id },
+    const existingCheck = await prisma.qualityControlCheck.findUnique({
+      where: { id },
       include: {
         execution: {
           select: { status: true }
@@ -272,8 +263,8 @@ export async function DELETE(
     }
 
     // Delete quality check
-    await prisma.dosageQualityCheck.delete({
-      where: { id: params.id }
+    await prisma.qualityControlCheck.delete({
+      where: { id }
     })
 
     return NextResponse.json(

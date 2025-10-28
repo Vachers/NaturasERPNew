@@ -5,32 +5,22 @@ import { z } from 'zod'
 const CreateQualityCheckSchema = z.object({
   executionId: z.string().min(1),
   checkType: z.enum([
-    'PRE_PRODUCTION', 'DURING_PRODUCTION', 'POST_PRODUCTION', 
-    'FINAL_PRODUCT', 'NUTRITIONAL_ANALYSIS', 'PHYSICAL_PROPERTIES',
-    'CONTAMINATION_CHECK', 'MOISTURE_CHECK', 'DENSITY_CHECK'
+    'PRE_PRODUCTION', 'IN_PROCESS', 'POST_PRODUCTION',
+    'BATCH_RELEASE', 'STABILITY'
   ]),
-  checkDescription: z.string().min(1),
-  expectedValue: z.number().optional(),
-  tolerance: z.number().optional(),
-  unit: z.string().optional(),
-  samplingMethod: z.string().optional(),
-  checkLocation: z.string().optional(),
-  operatorName: z.string().min(1),
-  notes: z.string().optional(),
-  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).default('MEDIUM'),
+  checkPhase: z.enum(['RAW_MATERIAL', 'INTERMEDIATE', 'FINAL_PRODUCT', 'PACKAGING']).default('FINAL_PRODUCT'),
+  result: z.enum(['PASS', 'FAIL', 'WARNING', 'PENDING']).default('PENDING'),
 })
 
 const UpdateQualityCheckSchema = z.object({
-  result: z.number().optional(),
-  resultText: z.string().optional(),
+  result: z.enum(['PASS', 'WARNING', 'FAIL']).optional(),
   status: z.enum(['PENDING', 'IN_PROGRESS', 'COMPLETED', 'FAILED', 'CANCELLED']).optional(),
   score: z.number().min(0).max(100).optional(),
   deviationFromTarget: z.number().optional(),
-  laboratoryResultId: z.string().optional(),
   completedAt: z.string().datetime().optional(),
   reviewedBy: z.string().optional(),
   reviewNotes: z.string().optional(),
-  corrective_action: z.string().optional(),
+  correctiveAction: z.string().optional(),
   notes: z.string().optional(),
 })
 
@@ -92,7 +82,7 @@ export async function GET(request: NextRequest) {
     }
 
     const [qualityChecks, totalCount] = await Promise.all([
-      prisma.dosageQualityCheck.findMany({
+      prisma.qualityControlCheck.findMany({
         where,
         include: {
           execution: {
@@ -111,41 +101,30 @@ export async function GET(request: NextRequest) {
               }
             }
           },
-          laboratoryResult: {
-            select: {
-              id: true,
-              sampleCode: true,
-              proteinResult: true,
-              fatResult: true,
-              moistureResult: true,
-              ashResult: true,
-              status: true,
-              testDate: true,
-            }
-          }
         },
         orderBy: { [sortBy]: sortOrder },
         skip: offset,
         take: limit,
       }),
-      prisma.dosageQualityCheck.count({ where })
+      prisma.qualityControlCheck.count({ where })
     ])
 
     // Calculate summary statistics
-    const stats = await prisma.dosageQualityCheck.aggregate({
+    const stats = await prisma.qualityControlCheck.aggregate({
       where,
       _avg: {
         score: true,
-        result: true,
+        protein: true,
+        fat: true,
+        moisture: true,
+        ash: true,
         deviationFromTarget: true,
       },
-      _count: {
-        _all: true,
-      }
+      _count: true
     })
 
     // Status distribution
-    const statusDistribution = await prisma.dosageQualityCheck.groupBy({
+    const statusDistribution = await prisma.qualityControlCheck.groupBy({
       by: ['status'],
       where,
       _count: {
@@ -164,10 +143,13 @@ export async function GET(request: NextRequest) {
         hasPrev: page > 1,
       },
       stats: {
-        averageScore: stats._avg.score || 0,
-        averageResult: stats._avg.result || 0,
-        averageDeviation: stats._avg.deviationFromTarget || 0,
-        totalChecks: stats._count._all,
+        averageScore: stats._avg?.score || 0,
+        averageProtein: stats._avg?.protein || 0,
+        averageFat: stats._avg?.fat || 0,
+        averageMoisture: stats._avg?.moisture || 0,
+        averageAsh: stats._avg?.ash || 0,
+        averageDeviation: stats._avg?.deviationFromTarget || 0,
+        totalChecks: stats._count || 0,
         statusDistribution: statusDistribution.reduce((acc, item) => {
           acc[item.status] = item._count._all
           return acc
@@ -214,9 +196,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Create quality check
-    const qualityCheck = await prisma.dosageQualityCheck.create({
+    const qualityCheck = await prisma.qualityControlCheck.create({
       data: {
-        ...validatedData,
+        executionId: validatedData.executionId,
+        checkType: validatedData.checkType,
+        checkPhase: validatedData.checkPhase,
+        result: validatedData.result,
         status: 'PENDING',
       },
       include: {
@@ -244,7 +229,7 @@ export async function POST(request: NextRequest) {
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Validation error', details: error.errors },
+        { error: 'Validation error', details: error.issues },
         { status: 400 }
       )
     }

@@ -70,11 +70,8 @@ export async function POST(request: NextRequest) {
             id: true,
             code: true,
             name: true,
-            proteinContent: true,
-            fatContent: true,
-            moistureContent: true,
-            ashContent: true,
-            density: true,
+            unit: true,
+            category: true,
           }
         }
       }
@@ -96,7 +93,7 @@ export async function POST(request: NextRequest) {
         bunkerNumber: config.bunkerNumber,
         name: config.name || `Bunker ${config.bunkerNumber}`,
         capacity: config.capacity,
-        currentLevel: config.currentLevel,
+        currentLevel: config.optimalLevel || config.maxLevel || 0,
         minPercentage: userConfig.minPercentage,
         maxPercentage: userConfig.maxPercentage,
         targetPercentage: userConfig.targetPercentage || ((userConfig.minPercentage + userConfig.maxPercentage) / 2),
@@ -125,14 +122,26 @@ export async function POST(request: NextRequest) {
       await prisma.dosageOptimization.create({
         data: {
           recipeId: validatedData.recipeId,
-          optimizationType: 'RECIPE_OPTIMIZATION',
+          sessionId: `calc_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+          optimizationType: 'COST_OPTIMIZATION',
           algorithm: validatedData.algorithm,
-          inputParameters: JSON.stringify({
+          constraints: JSON.stringify({
             bunkerCount: bunkerItems.length,
             batchSize: validatedData.constraints.batchSize,
             calculationMethod: validatedData.calculationMethod,
           }),
-          outputResults: JSON.stringify({
+          objectives: JSON.stringify({
+            primary: validatedData.calculationMethod,
+            targets: {
+              protein: validatedData.constraints.targetProtein,
+              fat: validatedData.constraints.targetFat,
+              moisture: validatedData.constraints.targetMoisture,
+              ash: validatedData.constraints.targetAsh,
+              maxCost: validatedData.constraints.maxCost,
+              minQuality: validatedData.constraints.minQuality,
+            },
+          }),
+          optimizedParameters: JSON.stringify({
             optimizedPercentages: result.optimizedPercentages,
             nutritionalValues: result.nutritionalValues,
             totalCost: result.totalCost,
@@ -142,8 +151,8 @@ export async function POST(request: NextRequest) {
           confidenceLevel: result.confidenceLevel,
           executionTime: result.executionTime,
           isImplemented: false,
-          status: result.success ? 'SUCCESS' : 'FAILED',
-          metadata: JSON.stringify(result.metadata || {}),
+          status: result.success ? 'COMPLETED' : 'FAILED',
+          backtestResults: JSON.stringify(result.metadata || {}),
         }
       })
     }
@@ -169,7 +178,7 @@ export async function POST(request: NextRequest) {
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Validation error', details: error.errors },
+        { error: 'Validation error', details: error.issues },
         { status: 400 }
       )
     }
@@ -211,7 +220,7 @@ export async function PUT(request: NextRequest) {
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Validation error', details: error.errors },
+        { error: 'Validation error', details: error.issues },
         { status: 400 }
       )
     }

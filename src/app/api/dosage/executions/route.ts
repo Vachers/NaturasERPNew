@@ -114,7 +114,7 @@ export async function GET(request: NextRequest) {
               unit: true,
             }
           },
-          details: {
+          items: {
             include: {
               bunkerConfig: {
                 select: {
@@ -131,7 +131,7 @@ export async function GET(request: NextRequest) {
                 }
               }
             },
-            orderBy: { bunkerNumber: 'asc' }
+            orderBy: { bunkerConfig: { bunkerNumber: 'asc' } }
           },
           qualityChecks: {
             select: {
@@ -147,7 +147,7 @@ export async function GET(request: NextRequest) {
           },
           _count: {
             select: {
-              details: true,
+              items: true,
               qualityChecks: true,
             }
           }
@@ -166,11 +166,10 @@ export async function GET(request: NextRequest) {
         efficiency: true,
         accuracy: true,
         qualityScore: true,
-        actualDuration: true,
       },
       _sum: {
         actualBatchSize: true,
-        wastageAmount: true,
+        wastePercentage: true,
       },
       _count: {
         _all: true,
@@ -188,13 +187,12 @@ export async function GET(request: NextRequest) {
         hasPrev: page > 1,
       },
       stats: {
-        averageEfficiency: stats._avg.efficiency || 0,
-        averageAccuracy: stats._avg.accuracy || 0,
-        averageQualityScore: stats._avg.qualityScore || 0,
-        averageDuration: stats._avg.actualDuration || 0,
-        totalBatchSize: stats._sum.actualBatchSize || 0,
-        totalWastage: stats._sum.wastageAmount || 0,
-        totalExecutions: stats._count._all,
+        averageEfficiency: stats._avg?.efficiency || 0,
+        averageAccuracy: stats._avg?.accuracy || 0,
+        averageQualityScore: stats._avg?.qualityScore || 0,
+        totalBatchSize: stats._sum?.actualBatchSize || 0,
+        totalWastage: stats._sum?.wastePercentage || 0,
+        totalExecutions: stats._count?._all || 0,
       }
     })
   } catch (error) {
@@ -223,7 +221,7 @@ export async function POST(request: NextRequest) {
                 id: true,
                 bunkerNumber: true,
                 isActive: true,
-                currentLevel: true,
+                optimalLevel: true,
                 capacity: true,
                 product: {
                   select: {
@@ -259,7 +257,7 @@ export async function POST(request: NextRequest) {
       if (!bunker.isActive) return true
       
       const requiredAmount = (validatedData.plannedBatchSize * item.targetPercentage) / 100
-      const availableAmount = (bunker.currentLevel / 100) * bunker.capacity
+      const availableAmount = (bunker.optimalLevel || 0) / 100 * bunker.capacity
       
       return availableAmount < requiredAmount
     })
@@ -272,7 +270,7 @@ export async function POST(request: NextRequest) {
             bunkerNumber: item.bunkerConfig.bunkerNumber,
             product: item.bunkerConfig.product?.name,
             required: (validatedData.plannedBatchSize * item.targetPercentage) / 100,
-            available: (item.bunkerConfig.currentLevel / 100) * item.bunkerConfig.capacity
+            available: ((item.bunkerConfig.optimalLevel || 0) / 100) * item.bunkerConfig.capacity
           }))
         },
         { status: 400 }
@@ -288,17 +286,14 @@ export async function POST(request: NextRequest) {
       // Create execution
       const newExecution = await tx.dosageExecution.create({
         data: {
-          ...validatedData,
+          recipeId: validatedData.recipeId,
           executionCode,
-          status: 'PLANNED',
-          targetProtein: validatedData.targetProtein || recipe.targetProtein,
-          targetFat: validatedData.targetFat || recipe.targetFat,
-          targetMoisture: validatedData.targetMoisture || recipe.targetMoisture,
-          targetAsh: validatedData.targetAsh || recipe.targetAsh,
-          toleranceProtein: validatedData.toleranceProtein || recipe.toleranceProtein,
-          toleranceFat: validatedData.toleranceFat || recipe.toleranceFat,
-          toleranceMoisture: validatedData.toleranceMoisture || recipe.toleranceMoisture,
-          toleranceAsh: validatedData.toleranceAsh || recipe.toleranceAsh,
+          batchNumber: `BATCH-${Date.now().toString().slice(-6)}`,
+          operatorName: validatedData.operatorName,
+          shiftId: validatedData.shiftInfo,
+          plannedBatchSize: validatedData.plannedBatchSize,
+          plannedStartTime: new Date(),
+          status: 'PLANNED' as any,
         },
         include: {
           recipe: {
@@ -313,28 +308,23 @@ export async function POST(request: NextRequest) {
       })
 
       // Create execution details for each recipe item
-      const executionDetails = await Promise.all(
+      const executionItems = await Promise.all(
         recipe.items.map(async (item) => {
           const plannedAmount = (validatedData.plannedBatchSize * item.targetPercentage) / 100
           
-          return await tx.dosageExecutionDetail.create({
+          return await tx.dosageExecutionItem.create({
             data: {
               executionId: newExecution.id,
               bunkerConfigId: item.bunkerConfigId,
-              bunkerNumber: item.bunkerConfig.bunkerNumber,
               plannedPercentage: item.targetPercentage,
               plannedAmount,
-              targetPercentage: item.targetPercentage,
-              minPercentage: item.minPercentage,
-              maxPercentage: item.maxPercentage,
-              status: 'WAITING',
-              priority: item.priority,
+              status: 'PENDING' as any,
             }
           })
         })
       )
 
-      return { ...newExecution, details: executionDetails }
+      return { ...newExecution, items: executionItems }
     })
 
     return NextResponse.json(execution, { status: 201 })
@@ -343,7 +333,7 @@ export async function POST(request: NextRequest) {
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Validation error', details: error.errors },
+        { error: 'Validation error', details: error.issues },
         { status: 400 }
       )
     }

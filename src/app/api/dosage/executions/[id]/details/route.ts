@@ -7,7 +7,7 @@ const ExecutionDetailUpdateSchema = z.object({
   actualPercentage: z.number().min(0).max(100).optional(),
   actualAmount: z.number().optional(),
   dischargeDuration: z.number().optional(),
-  status: z.enum(['WAITING', 'READY', 'DISCHARGING', 'COMPLETED', 'FAILED', 'SKIPPED']).optional(),
+  status: z.enum(['PENDING', 'LOADING', 'COMPLETED', 'FAILED', 'SKIPPED']).optional(),
   startTime: z.string().datetime().optional(),
   endTime: z.string().datetime().optional(),
   notes: z.string().optional(),
@@ -25,12 +25,13 @@ const UpdateMultipleDetailsSchema = z.object({
 // GET /api/dosage/executions/[id]/details - Get execution details
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     // Verify execution exists
     const execution = await prisma.dosageExecution.findUnique({
-      where: { id: params.id },
+      where: { id },
       select: { id: true, status: true, executionCode: true }
     })
 
@@ -41,8 +42,8 @@ export async function GET(
       )
     }
 
-    const details = await prisma.dosageExecutionDetail.findMany({
-      where: { executionId: params.id },
+    const details = await prisma.dosageExecutionItem.findMany({
+      where: { executionId: id },
       include: {
         bunkerConfig: {
           select: {
@@ -50,7 +51,7 @@ export async function GET(
             bunkerNumber: true,
             name: true,
             capacity: true,
-            currentLevel: true,
+            optimalLevel: true,
             unit: true,
             isActive: true,
             minLevel: true,
@@ -62,23 +63,18 @@ export async function GET(
                 name: true,
                 unit: true,
                 category: true,
-                proteinContent: true,
-                fatContent: true,
-                moistureContent: true,
-                ashContent: true,
-                density: true,
               }
             }
           }
         }
       },
-      orderBy: { bunkerNumber: 'asc' }
+      orderBy: { bunkerConfig: { bunkerNumber: 'asc' } }
     })
 
     // Calculate real-time metrics for each detail
     const enrichedDetails = details.map(detail => {
       const bunker = detail.bunkerConfig
-      const availableAmount = bunker ? (bunker.currentLevel / 100) * bunker.capacity : 0
+      const availableAmount = bunker ? ((bunker.optimalLevel || 0) / 100) * bunker.capacity : 0
       const requiredAmount = (detail.plannedAmount || 0)
       
       return {
@@ -88,18 +84,18 @@ export async function GET(
           requiredAmount,
           availabilityStatus: availableAmount >= requiredAmount ? 'SUFFICIENT' : 'INSUFFICIENT',
           availabilityPercentage: requiredAmount > 0 ? Math.min((availableAmount / requiredAmount) * 100, 100) : 100,
-          variance: detail.actualPercentage ? 
-            Math.abs(detail.actualPercentage - detail.targetPercentage) : 0,
-          compliance: detail.actualPercentage ? 
-            Math.max(0, 100 - Math.abs(detail.actualPercentage - detail.targetPercentage)) : 0,
-          dischargeEfficiency: detail.dischargeDuration && detail.actualAmount ? 
-            (detail.actualAmount / detail.dischargeDuration) : 0
+          variance: detail.actualPercentage ?
+            Math.abs(detail.actualPercentage - detail.plannedPercentage) : 0,
+          compliance: detail.actualPercentage ?
+            Math.max(0, 100 - Math.abs(detail.actualPercentage - detail.plannedPercentage)) : 0,
+          dischargeEfficiency: detail.duration && detail.actualAmount ?
+            (detail.actualAmount / detail.duration) : 0
         }
       }
     })
 
     return NextResponse.json({
-      executionId: params.id,
+      executionId: id,
       executionCode: execution.executionCode,
       status: execution.status,
       details: enrichedDetails,
@@ -111,8 +107,8 @@ export async function GET(
         totalActualAmount: details.reduce((sum, d) => sum + (d.actualAmount || 0), 0),
         overallCompliance: details.length > 0 ? 
           details.reduce((sum, d) => {
-            const variance = d.actualPercentage ? 
-              Math.abs(d.actualPercentage - d.targetPercentage) : 100
+            const variance = d.actualPercentage ?
+              Math.abs(d.actualPercentage - d.plannedPercentage) : 100
             return sum + Math.max(0, 100 - variance)
           }, 0) / details.length : 0
       }
@@ -129,17 +125,18 @@ export async function GET(
 // PUT /api/dosage/executions/[id]/details - Update multiple execution details
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     const body = await request.json()
     const validatedData = UpdateMultipleDetailsSchema.parse(body)
 
     // Verify execution exists and is in valid state
     const execution = await prisma.dosageExecution.findUnique({
-      where: { id: params.id },
-      include: { 
-        details: { select: { id: true, status: true } }
+      where: { id },
+      include: {
+        items: { select: { id: true, status: true } }
       }
     })
 
@@ -159,7 +156,7 @@ export async function PUT(
 
     // Validate all detail IDs belong to this execution
     const detailIds = validatedData.details.map(d => d.detailId)
-    const executionDetailIds = execution.details.map(d => d.id)
+    const executionDetailIds = execution.items.map(d => d.id)
     const invalidIds = detailIds.filter(id => !executionDetailIds.includes(id))
     
     if (invalidIds.length > 0) {
@@ -171,7 +168,7 @@ export async function PUT(
 
     // Update details in transaction
     const updatedDetails = await prisma.$transaction(async (tx) => {
-      const results = []
+      const results: any[] = []
 
       for (const detailUpdate of validatedData.details) {
         // Auto-calculate duration if start/end times are provided
@@ -182,21 +179,15 @@ export async function PUT(
           calculatedDuration = Math.round((end.getTime() - start.getTime()) / 1000) // seconds
         }
 
-        const updated = await tx.dosageExecutionDetail.update({
+        const updated = await tx.dosageExecutionItem.update({
           where: { id: detailUpdate.detailId },
           data: {
             actualPercentage: detailUpdate.actualPercentage,
             actualAmount: detailUpdate.actualAmount,
-            dischargeDuration: calculatedDuration,
+            duration: calculatedDuration,
             status: detailUpdate.status,
             startTime: detailUpdate.startTime ? new Date(detailUpdate.startTime) : undefined,
             endTime: detailUpdate.endTime ? new Date(detailUpdate.endTime) : undefined,
-            notes: detailUpdate.notes,
-            dischargeRate: detailUpdate.dischargeRate,
-            temperatureBefore: detailUpdate.temperatureBefore,
-            temperatureAfter: detailUpdate.temperatureAfter,
-            vibrationLevel: detailUpdate.vibrationLevel,
-            pressureLevel: detailUpdate.pressureLevel,
             updatedAt: new Date(),
           },
           include: {
@@ -224,28 +215,28 @@ export async function PUT(
     })
 
     // Check if all details are completed to auto-update execution status
-    const allDetails = await prisma.dosageExecutionDetail.findMany({
-      where: { executionId: params.id },
+    const allDetails = await prisma.dosageExecutionItem.findMany({
+      where: { executionId: id },
       select: { status: true }
     })
 
     const completedCount = allDetails.filter(d => d.status === 'COMPLETED').length
     const failedCount = allDetails.filter(d => d.status === 'FAILED').length
     
-    let newExecutionStatus = execution.status
+    let newExecutionStatus = execution.status as any
     if (completedCount === allDetails.length) {
-      newExecutionStatus = 'COMPLETED'
-    } else if (failedCount > 0 && execution.status === 'EXECUTING') {
-      newExecutionStatus = 'FAILED'
+      newExecutionStatus = 'COMPLETED' as any
+    } else if (failedCount > 0 && execution.status === 'RUNNING') {
+      newExecutionStatus = 'CANCELLED' as any
     }
 
     // Update execution status if needed
     if (newExecutionStatus !== execution.status) {
       await prisma.dosageExecution.update({
-        where: { id: params.id },
+        where: { id },
         data: { 
           status: newExecutionStatus,
-          endTime: newExecutionStatus === 'COMPLETED' ? new Date() : undefined
+          actualEndTime: newExecutionStatus === 'COMPLETED' ? new Date() : undefined
         }
       })
     }
@@ -266,7 +257,7 @@ export async function PUT(
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Validation error', details: error.errors },
+        { error: 'Validation error', details: error.issues },
         { status: 400 }
       )
     }

@@ -26,11 +26,12 @@ const UpdateBunkerSchema = z.object({
 // GET /api/dosage/bunkers/[id] - Get specific bunker configuration
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     const bunker = await prisma.advancedBunkerConfig.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         product: {
           select: {
@@ -108,15 +109,16 @@ export async function GET(
 // PUT /api/dosage/bunkers/[id] - Update bunker configuration
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     const body = await request.json()
     const validatedData = UpdateBunkerSchema.parse(body)
 
     // Check if bunker exists
     const existingBunker = await prisma.advancedBunkerConfig.findUnique({
-      where: { id: params.id }
+      where: { id }
     })
 
     if (!existingBunker) {
@@ -154,7 +156,7 @@ export async function PUT(
     }
 
     const updatedBunker = await prisma.advancedBunkerConfig.update({
-      where: { id: params.id },
+      where: { id },
       data: validatedData,
       include: {
         product: {
@@ -174,7 +176,7 @@ export async function PUT(
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Validation error', details: error.errors },
+        { error: 'Validation error', details: error.issues },
         { status: 400 }
       )
     }
@@ -189,12 +191,13 @@ export async function PUT(
 // DELETE /api/dosage/bunkers/[id] - Delete bunker configuration
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     // Check if bunker exists
     const existingBunker = await prisma.advancedBunkerConfig.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         _count: {
           select: {
@@ -227,7 +230,7 @@ export async function DELETE(
     }
 
     await prisma.advancedBunkerConfig.delete({
-      where: { id: params.id }
+      where: { id }
     })
 
     return NextResponse.json(

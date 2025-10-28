@@ -51,11 +51,12 @@ const UpdateRecipeSchema = z.object({
 // GET /api/dosage/recipes/[id] - Get specific recipe
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     const recipe = await prisma.dosageRecipe.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         items: {
           include: {
@@ -168,15 +169,16 @@ export async function GET(
 // PUT /api/dosage/recipes/[id] - Update recipe
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     const body = await request.json()
     const validatedData = UpdateRecipeSchema.parse(body)
 
     // Check if recipe exists
     const existingRecipe = await prisma.dosageRecipe.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: { items: true }
     })
 
@@ -238,21 +240,21 @@ export async function PUT(
       if (items) {
         // Delete existing items
         await tx.dosageRecipeItem.deleteMany({
-          where: { recipeId: params.id }
+          where: { recipeId: id }
         })
 
         // Create new items
         await tx.dosageRecipeItem.createMany({
           data: items.map(item => ({
             ...item,
-            recipeId: params.id
+            recipeId: id
           }))
         })
       }
 
       // Update recipe
       return await tx.dosageRecipe.update({
-        where: { id: params.id },
+        where: { id },
         data: recipeData,
         include: {
           items: {
@@ -285,7 +287,7 @@ export async function PUT(
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Validation error', details: error.errors },
+        { error: 'Validation error', details: error.issues },
         { status: 400 }
       )
     }
@@ -300,12 +302,13 @@ export async function PUT(
 // DELETE /api/dosage/recipes/[id] - Delete recipe
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     // Check if recipe exists
     const existingRecipe = await prisma.dosageRecipe.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         _count: {
           select: {
@@ -337,7 +340,7 @@ export async function DELETE(
 
     // Delete recipe (items will be deleted due to cascade)
     await prisma.dosageRecipe.delete({
-      where: { id: params.id }
+      where: { id }
     })
 
     return NextResponse.json(

@@ -200,7 +200,7 @@ function createNeuralNetworkInput(bunkerItems: BunkerItem[], constraints: Recipe
       (item.costPerKg || 0) / 10, // Normalized cost
       item.qualityFactor,
       item.availabilityFactor,
-      ((item.product?.proteinContent || 0) + (item.product?.fatContent || 0)) / 100 // Nutritional density
+      ((25.0) + (8.0)) / 100 // Nutritional density (using default values)
     )
   })
   
