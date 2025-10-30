@@ -18,36 +18,81 @@ export async function GET(request: NextRequest) {
 
     console.log('Query parameters:', { page, limit, search, status, visibility, userId });
 
-    // Test database connection first
+    // Environment variables debug
+    console.log('Environment debug:', {
+      NODE_ENV: process.env.NODE_ENV,
+      POSTGRES_URL: !!process.env.POSTGRES_URL ? 'present' : 'missing',
+      DATABASE_URL: !!process.env.DATABASE_URL ? 'present' : 'missing',
+      POSTGRES_PRISMA_URL: !!process.env.POSTGRES_PRISMA_URL ? 'present' : 'missing',
+      POSTGRES_URL_NON_POOLING: !!process.env.POSTGRES_URL_NON_POOLING ? 'present' : 'missing',
+      VERCEL_ENV: process.env.VERCEL_ENV,
+      VERCEL: process.env.VERCEL
+    });
+
+    // Database URL resolution debug
+    const databaseUrl = process.env.POSTGRES_URL ||
+                       process.env.DATABASE_URL ||
+                       process.env.POSTGRES_PRISMA_URL ||
+                       process.env.POSTGRES_URL_NON_POOLING;
+    
+    console.log('Resolved database URL:', databaseUrl ? `${databaseUrl.substring(0, 20)}...` : 'NOT_FOUND');
+
+    // Test database connection with timeout
     try {
-      await prisma.$connect();
-      console.log('Database connection successful');
+      console.log('Testing database connection...');
+      await Promise.race([
+        prisma.$connect(),
+        new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Connection timeout after 10 seconds')), 10000)
+        )
+      ]);
+      console.log('✅ Database connection successful');
     } catch (dbError) {
-      console.error('Database connection failed:', dbError);
+      console.error('❌ Database connection failed:', dbError);
       return NextResponse.json(
         { 
           success: false, 
           error: 'Database bağlantı hatası',
-          details: dbError instanceof Error ? dbError.message : 'Bilinmeyen database hatası'
+          details: dbError instanceof Error ? dbError.message : 'Bilinmeyen database hatası',
+          environmentInfo: {
+            NODE_ENV: process.env.NODE_ENV,
+            hasPostgresUrl: !!process.env.POSTGRES_URL,
+            hasDatabaseUrl: !!process.env.DATABASE_URL,
+            hasPostgresPrismaUrl: !!process.env.POSTGRES_PRISMA_URL,
+            hasPostgresNonPooling: !!process.env.POSTGRES_URL_NON_POOLING
+          }
         },
         { status: 500 }
       );
     }
 
-    // Check if worksheet table exists
+    // Check if worksheet table exists with better error handling
     try {
+      console.log('Checking worksheet table existence...');
       const tableCheck = await prisma.$queryRaw`
         SELECT table_name 
         FROM information_schema.tables 
         WHERE table_schema = 'public' AND table_name = 'worksheets';
       `;
-      console.log('Worksheet table check result:', tableCheck);
+      console.log('✅ Worksheet table check result:', tableCheck);
+      
+      if (Array.isArray(tableCheck) && tableCheck.length === 0) {
+        console.error('❌ Worksheets table does not exist - migration needed');
+        return NextResponse.json(
+          { 
+            success: false, 
+            error: 'Worksheet tablosu bulunamadı - veritabanı migrasyonu gerekiyor',
+            details: 'Worksheets table is missing from the database schema'
+          },
+          { status: 500 }
+        );
+      }
     } catch (tableError) {
-      console.error('Table check failed:', tableError);
+      console.error('❌ Table check failed:', tableError);
       return NextResponse.json(
         { 
           success: false, 
-          error: 'Worksheet tablosu bulunamadı',
+          error: 'Veritabanı tablo kontrolü başarısız',
           details: tableError instanceof Error ? tableError.message : 'Tablo kontrol hatası'
         },
         { status: 500 }
@@ -89,33 +134,39 @@ export async function GET(request: NextRequest) {
 
     console.log('Where condition:', JSON.stringify(where, null, 2));
 
-    // Real database query
-    const worksheets = await prisma.worksheet.findMany({
-      where,
-      include: {
-        sheets: {
-          orderBy: { index: 'asc' },
-          take: 3 // Limit sheets for performance
-        },
-        collaborators: {
-          take: 5,
-          where: { status: 'ACTIVE' }
-        },
-        _count: {
-          select: {
-            sheets: true,
-            collaborators: true,
-            versions: true,
-            auditLogs: true
+    // Real database query with timeout
+    console.log('Executing worksheet query...');
+    const worksheets = await Promise.race([
+      prisma.worksheet.findMany({
+        where,
+        include: {
+          sheets: {
+            orderBy: { index: 'asc' },
+            take: 3 // Limit sheets for performance
+          },
+          collaborators: {
+            take: 5,
+            where: { status: 'ACTIVE' }
+          },
+          _count: {
+            select: {
+              sheets: true,
+              collaborators: true,
+              versions: true,
+              auditLogs: true
+            }
           }
-        }
-      },
-      orderBy: { updatedAt: 'desc' },
-      skip,
-      take: limit
-    });
+        },
+        orderBy: { updatedAt: 'desc' },
+        skip,
+        take: limit
+      }),
+      new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Query timeout after 15 seconds')), 15000)
+      )
+    ]) as any;
 
-    console.log('Found worksheets:', worksheets.length);
+    console.log('✅ Found worksheets:', worksheets.length);
 
     const total = await prisma.worksheet.count({ where });
 
@@ -124,7 +175,7 @@ export async function GET(request: NextRequest) {
     const hasNext = page < totalPages;
     const hasPrev = page > 1;
 
-    console.log('GET /api/worksheets completed successfully');
+    console.log('✅ GET /api/worksheets completed successfully');
 
     return NextResponse.json({
       success: true,
@@ -140,7 +191,7 @@ export async function GET(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('GET /api/worksheets error:', error);
+    console.error('💥 GET /api/worksheets error:', error);
     console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace');
     return NextResponse.json(
       { 
@@ -181,7 +232,7 @@ export async function POST(request: NextRequest) {
 
     // Validate required fields
     if (!name?.trim()) {
-      console.log('Validation failed: name is required');
+      console.log('❌ Validation failed: name is required');
       return NextResponse.json(
         { 
           success: false, 
@@ -191,36 +242,71 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Test database connection first
+    // Environment variables debug for POST
+    console.log('POST Environment debug:', {
+      NODE_ENV: process.env.NODE_ENV,
+      POSTGRES_URL: !!process.env.POSTGRES_URL ? 'present' : 'missing',
+      DATABASE_URL: !!process.env.DATABASE_URL ? 'present' : 'missing',
+      POSTGRES_PRISMA_URL: !!process.env.POSTGRES_PRISMA_URL ? 'present' : 'missing',
+      POSTGRES_URL_NON_POOLING: !!process.env.POSTGRES_URL_NON_POOLING ? 'present' : 'missing'
+    });
+
+    // Test database connection with timeout for POST
     try {
-      await prisma.$connect();
-      console.log('Database connection successful for POST');
+      console.log('Testing database connection for POST...');
+      await Promise.race([
+        prisma.$connect(),
+        new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Connection timeout after 10 seconds')), 10000)
+        )
+      ]);
+      console.log('✅ Database connection successful for POST');
     } catch (dbError) {
-      console.error('Database connection failed for POST:', dbError);
+      console.error('❌ Database connection failed for POST:', dbError);
       return NextResponse.json(
         { 
           success: false, 
           error: 'Database bağlantı hatası',
-          details: dbError instanceof Error ? dbError.message : 'Bilinmeyen database hatası'
+          details: dbError instanceof Error ? dbError.message : 'Bilinmeyen database hatası',
+          environmentInfo: {
+            NODE_ENV: process.env.NODE_ENV,
+            hasPostgresUrl: !!process.env.POSTGRES_URL,
+            hasDatabaseUrl: !!process.env.DATABASE_URL,
+            hasPostgresPrismaUrl: !!process.env.POSTGRES_PRISMA_URL,
+            hasPostgresNonPooling: !!process.env.POSTGRES_URL_NON_POOLING
+          }
         },
         { status: 500 }
       );
     }
 
-    // Check if worksheet table exists
+    // Check if worksheet table exists for POST
     try {
+      console.log('Checking worksheet table for POST...');
       const tableCheck = await prisma.$queryRaw`
         SELECT table_name 
         FROM information_schema.tables 
         WHERE table_schema = 'public' AND table_name = 'worksheets';
       `;
-      console.log('Worksheet table check result for POST:', tableCheck);
+      console.log('✅ Worksheet table check result for POST:', tableCheck);
+      
+      if (Array.isArray(tableCheck) && tableCheck.length === 0) {
+        console.error('❌ Worksheets table does not exist for POST - migration needed');
+        return NextResponse.json(
+          { 
+            success: false, 
+            error: 'Worksheet tablosu bulunamadı - veritabanı migrasyonu gerekiyor',
+            details: 'Worksheets table is missing from the database schema'
+          },
+          { status: 500 }
+        );
+      }
     } catch (tableError) {
-      console.error('Table check failed for POST:', tableError);
+      console.error('❌ Table check failed for POST:', tableError);
       return NextResponse.json(
         { 
           success: false, 
-          error: 'Worksheet tablosu bulunamadı - migration gerekiyor',
+          error: 'Veritabanı tablo kontrolü başarısız',
           details: tableError instanceof Error ? tableError.message : 'Tablo kontrol hatası'
         },
         { status: 500 }
@@ -243,54 +329,60 @@ export async function POST(request: NextRequest) {
       templateCategory
     });
 
-    // Create worksheet with real database operation
-    const worksheet = await prisma.worksheet.create({
-      data: {
-        name: name.trim(),
-        description: description?.trim() || null,
-        status,
-        visibility,
-        tags: tags ? JSON.stringify(tags) : null,
-        category,
-        createdBy,
-        createdByName,
-        isPublic,
-        allowComments,
-        allowExport,
-        isTemplate,
-        templateCategory,
-        sheets: {
-          create: (sheets || [
-            { 
-              name: 'Sheet1', 
-              index: 0, 
-              rowCount: 1000, 
-              columnCount: 26 
-            }
-          ]).map((sheet: any, index: number) => ({
-            name: sheet.name || `Sheet${index + 1}`,
-            index: sheet.index ?? index,
-            rowCount: sheet.rowCount || 1000,
-            columnCount: sheet.columnCount || 26,
-            isActive: sheet.isActive !== false
-          }))
-        }
-      },
-      include: {
-        sheets: {
-          orderBy: { index: 'asc' }
+    // Create worksheet with real database operation and timeout
+    console.log('Executing worksheet creation...');
+    const worksheet = await Promise.race([
+      prisma.worksheet.create({
+        data: {
+          name: name.trim(),
+          description: description?.trim() || null,
+          status,
+          visibility,
+          tags: tags ? JSON.stringify(tags) : null,
+          category,
+          createdBy,
+          createdByName,
+          isPublic,
+          allowComments,
+          allowExport,
+          isTemplate,
+          templateCategory,
+          sheets: {
+            create: (sheets || [
+              { 
+                name: 'Sheet1', 
+                index: 0, 
+                rowCount: 1000, 
+                columnCount: 26 
+              }
+            ]).map((sheet: any, index: number) => ({
+              name: sheet.name || `Sheet${index + 1}`,
+              index: sheet.index ?? index,
+              rowCount: sheet.rowCount || 1000,
+              columnCount: sheet.columnCount || 26,
+              isActive: sheet.isActive !== false
+            }))
+          }
         },
-        _count: {
-          select: {
-            sheets: true,
-            collaborators: true,
-            versions: true
+        include: {
+          sheets: {
+            orderBy: { index: 'asc' }
+          },
+          _count: {
+            select: {
+              sheets: true,
+              collaborators: true,
+              versions: true
+            }
           }
         }
-      }
-    });
+      }),
+      new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Create operation timeout after 20 seconds')), 20000)
+      )
+    ]) as any;
 
-    console.log('Worksheet created successfully:', worksheet.id);
+    console.log('✅ Worksheet created successfully:', worksheet.id);
 
     return NextResponse.json({
       success: true,
@@ -299,7 +391,7 @@ export async function POST(request: NextRequest) {
     }, { status: 201 });
 
   } catch (error) {
-    console.error('POST /api/worksheets error:', error);
+    console.error('💥 POST /api/worksheets error:', error);
     console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace');
     return NextResponse.json(
       { 
@@ -328,12 +420,18 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // Test database connection first
+    // Test database connection with timeout for DELETE
     try {
-      await prisma.$connect();
-      console.log('Database connection successful for DELETE');
+      console.log('Testing database connection for DELETE...');
+      await Promise.race([
+        prisma.$connect(),
+        new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Connection timeout after 10 seconds')), 10000)
+        )
+      ]);
+      console.log('✅ Database connection successful for DELETE');
     } catch (dbError) {
-      console.error('Database connection failed for DELETE:', dbError);
+      console.error('❌ Database connection failed for DELETE:', dbError);
       return NextResponse.json(
         { 
           success: false, 
@@ -346,14 +444,19 @@ export async function DELETE(request: NextRequest) {
 
     console.log('Deleting worksheets with IDs:', ids);
 
-    // Delete worksheets (cascade will handle related data)
-    const deleteResult = await prisma.worksheet.deleteMany({
-      where: {
-        id: { in: ids }
-      }
-    });
+    // Delete worksheets (cascade will handle related data) with timeout
+    const deleteResult = await Promise.race([
+      prisma.worksheet.deleteMany({
+        where: {
+          id: { in: ids }
+        }
+      }),
+      new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Delete operation timeout after 15 seconds')), 15000)
+      )
+    ]) as any;
 
-    console.log('Delete result:', deleteResult);
+    console.log('✅ Delete result:', deleteResult);
 
     return NextResponse.json({
       success: true,
@@ -362,7 +465,7 @@ export async function DELETE(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('DELETE /api/worksheets error:', error);
+    console.error('💥 DELETE /api/worksheets error:', error);
     console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace');
     return NextResponse.json(
       { 
