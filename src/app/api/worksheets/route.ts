@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 // GET /api/worksheets - Liste tüm worksheets
 export async function GET(request: NextRequest) {
   try {
+    console.log('GET /api/worksheets started');
+    
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '10');
@@ -13,6 +15,44 @@ export async function GET(request: NextRequest) {
     const userId = searchParams.get('userId') || '';
 
     const skip = (page - 1) * limit;
+
+    console.log('Query parameters:', { page, limit, search, status, visibility, userId });
+
+    // Test database connection first
+    try {
+      await prisma.$connect();
+      console.log('Database connection successful');
+    } catch (dbError) {
+      console.error('Database connection failed:', dbError);
+      return NextResponse.json(
+        { 
+          success: false, 
+          error: 'Database bağlantı hatası',
+          details: dbError instanceof Error ? dbError.message : 'Bilinmeyen database hatası'
+        },
+        { status: 500 }
+      );
+    }
+
+    // Check if worksheet table exists
+    try {
+      const tableCheck = await prisma.$queryRaw`
+        SELECT table_name 
+        FROM information_schema.tables 
+        WHERE table_schema = 'public' AND table_name = 'worksheets';
+      `;
+      console.log('Worksheet table check result:', tableCheck);
+    } catch (tableError) {
+      console.error('Table check failed:', tableError);
+      return NextResponse.json(
+        { 
+          success: false, 
+          error: 'Worksheet tablosu bulunamadı',
+          details: tableError instanceof Error ? tableError.message : 'Tablo kontrol hatası'
+        },
+        { status: 500 }
+      );
+    }
 
     // Build where condition
     const where: any = {
@@ -47,6 +87,8 @@ export async function GET(request: NextRequest) {
       ]
     };
 
+    console.log('Where condition:', JSON.stringify(where, null, 2));
+
     // Real database query
     const worksheets = await prisma.worksheet.findMany({
       where,
@@ -73,12 +115,16 @@ export async function GET(request: NextRequest) {
       take: limit
     });
 
+    console.log('Found worksheets:', worksheets.length);
+
     const total = await prisma.worksheet.count({ where });
 
     // Calculate pagination info
     const totalPages = Math.ceil(total / limit);
     const hasNext = page < totalPages;
     const hasPrev = page > 1;
+
+    console.log('GET /api/worksheets completed successfully');
 
     return NextResponse.json({
       success: true,
@@ -95,11 +141,13 @@ export async function GET(request: NextRequest) {
 
   } catch (error) {
     console.error('GET /api/worksheets error:', error);
+    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace');
     return NextResponse.json(
       { 
         success: false, 
         error: 'Worksheet\'ler alınırken bir hata oluştu',
-        details: error instanceof Error ? error.message : 'Bilinmeyen hata'
+        details: error instanceof Error ? error.message : 'Bilinmeyen hata',
+        stack: error instanceof Error ? error.stack : null
       },
       { status: 500 }
     );
@@ -109,7 +157,10 @@ export async function GET(request: NextRequest) {
 // POST /api/worksheets - Yeni worksheet oluştur
 export async function POST(request: NextRequest) {
   try {
+    console.log('POST /api/worksheets started');
+    
     const body = await request.json();
+    console.log('Request body:', body);
     
     const {
       name,
@@ -130,6 +181,7 @@ export async function POST(request: NextRequest) {
 
     // Validate required fields
     if (!name?.trim()) {
+      console.log('Validation failed: name is required');
       return NextResponse.json(
         { 
           success: false, 
@@ -138,6 +190,58 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    // Test database connection first
+    try {
+      await prisma.$connect();
+      console.log('Database connection successful for POST');
+    } catch (dbError) {
+      console.error('Database connection failed for POST:', dbError);
+      return NextResponse.json(
+        { 
+          success: false, 
+          error: 'Database bağlantı hatası',
+          details: dbError instanceof Error ? dbError.message : 'Bilinmeyen database hatası'
+        },
+        { status: 500 }
+      );
+    }
+
+    // Check if worksheet table exists
+    try {
+      const tableCheck = await prisma.$queryRaw`
+        SELECT table_name 
+        FROM information_schema.tables 
+        WHERE table_schema = 'public' AND table_name = 'worksheets';
+      `;
+      console.log('Worksheet table check result for POST:', tableCheck);
+    } catch (tableError) {
+      console.error('Table check failed for POST:', tableError);
+      return NextResponse.json(
+        { 
+          success: false, 
+          error: 'Worksheet tablosu bulunamadı - migration gerekiyor',
+          details: tableError instanceof Error ? tableError.message : 'Tablo kontrol hatası'
+        },
+        { status: 500 }
+      );
+    }
+
+    console.log('Creating worksheet with data:', {
+      name: name.trim(),
+      description: description?.trim() || null,
+      status,
+      visibility,
+      tags: tags ? JSON.stringify(tags) : null,
+      category,
+      createdBy,
+      createdByName,
+      isPublic,
+      allowComments,
+      allowExport,
+      isTemplate,
+      templateCategory
+    });
 
     // Create worksheet with real database operation
     const worksheet = await prisma.worksheet.create({
@@ -186,6 +290,8 @@ export async function POST(request: NextRequest) {
       }
     });
 
+    console.log('Worksheet created successfully:', worksheet.id);
+
     return NextResponse.json({
       success: true,
       data: worksheet,
@@ -194,11 +300,13 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('POST /api/worksheets error:', error);
+    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace');
     return NextResponse.json(
       { 
         success: false, 
         error: 'Worksheet oluşturulurken bir hata oluştu',
-        details: error instanceof Error ? error.message : 'Bilinmeyen hata'
+        details: error instanceof Error ? error.message : 'Bilinmeyen hata',
+        stack: error instanceof Error ? error.stack : null
       },
       { status: 500 }
     );
@@ -208,6 +316,8 @@ export async function POST(request: NextRequest) {
 // DELETE /api/worksheets - Worksheet silme (bulk delete)
 export async function DELETE(request: NextRequest) {
   try {
+    console.log('DELETE /api/worksheets started');
+    
     const body = await request.json();
     const { ids } = body;
 
@@ -218,12 +328,32 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
+    // Test database connection first
+    try {
+      await prisma.$connect();
+      console.log('Database connection successful for DELETE');
+    } catch (dbError) {
+      console.error('Database connection failed for DELETE:', dbError);
+      return NextResponse.json(
+        { 
+          success: false, 
+          error: 'Database bağlantı hatası',
+          details: dbError instanceof Error ? dbError.message : 'Bilinmeyen database hatası'
+        },
+        { status: 500 }
+      );
+    }
+
+    console.log('Deleting worksheets with IDs:', ids);
+
     // Delete worksheets (cascade will handle related data)
     const deleteResult = await prisma.worksheet.deleteMany({
       where: {
         id: { in: ids }
       }
     });
+
+    console.log('Delete result:', deleteResult);
 
     return NextResponse.json({
       success: true,
@@ -233,11 +363,13 @@ export async function DELETE(request: NextRequest) {
 
   } catch (error) {
     console.error('DELETE /api/worksheets error:', error);
+    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace');
     return NextResponse.json(
       { 
         success: false, 
         error: 'Worksheet\'ler silinirken bir hata oluştu',
-        details: error instanceof Error ? error.message : 'Bilinmeyen hata'
+        details: error instanceof Error ? error.message : 'Bilinmeyen hata',
+        stack: error instanceof Error ? error.stack : null
       },
       { status: 500 }
     );
