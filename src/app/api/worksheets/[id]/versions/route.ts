@@ -23,14 +23,12 @@ export async function GET(
       take: 50, // Limit to last 50 versions
       select: {
         id: true,
-        version: true,
-        description: true,
+        versionNumber: true,
+        changeDescription: true,
         createdAt: true,
-        createdBy: true,
-        createdByName: true,
-        size: true,
-        changesSummary: true,
-        isMajor: true
+        changedBy: true,
+        changedByName: true,
+        fileSize: true
       }
     });
 
@@ -128,11 +126,11 @@ export async function POST(
     // Get latest version number
     const latestVersion = await prisma.worksheetVersion.findFirst({
       where: { worksheetId: id },
-      orderBy: { version: 'desc' },
-      select: { version: true }
+      orderBy: { versionNumber: 'desc' },
+      select: { versionNumber: true }
     });
 
-    const newVersionNumber = (latestVersion?.version || 0) + 1;
+    const newVersionNumber = (latestVersion?.versionNumber || 0) + 1;
 
     // Calculate data size
     const dataSize = JSON.stringify(worksheet).length;
@@ -141,15 +139,14 @@ export async function POST(
     const newVersion = await prisma.worksheetVersion.create({
       data: {
         worksheetId: id,
-        version: newVersionNumber,
-        description: description || `Version ${newVersionNumber}`,
-        data: JSON.stringify({
+        versionNumber: newVersionNumber,
+        changeDescription: description || `Version ${newVersionNumber}`,
+        sheetData: JSON.stringify({
           worksheet: {
             name: worksheet.name,
             description: worksheet.description,
             status: worksheet.status,
-            visibility: worksheet.visibility,
-            settings: worksheet.settings
+            visibility: worksheet.visibility
           },
           sheets: worksheet.sheets.map(sheet => ({
             id: sheet.id,
@@ -161,11 +158,9 @@ export async function POST(
             cells: sheet.cells
           }))
         }),
-        size: dataSize,
-        createdBy: userId,
-        createdByName: userName,
-        isMajor,
-        changesSummary: changesSummary || `${worksheet.sheets.reduce((total, sheet) => total + sheet.cells.length, 0)} cells`
+        fileSize: dataSize,
+        changedBy: userId,
+        changedByName: userName
       }
     });
 
@@ -173,23 +168,24 @@ export async function POST(
     await prisma.worksheetAudit.create({
       data: {
         worksheetId: id,
-        action: 'VERSION_CREATED',
+        action: 'CREATE_VERSION',
+        entity: 'VERSION',
+        entityId: newVersion.id,
         userId: userId,
-        details: JSON.stringify({
+        userName: userName,
+        newValues: JSON.stringify({
           versionId: newVersion.id,
-          version: newVersionNumber,
+          versionNumber: newVersionNumber,
           description: description,
-          size: dataSize,
-          isMajor
-        }),
-        timestamp: new Date()
+          size: dataSize
+        })
       }
     });
 
     // Clean up old versions (keep only last 100 versions)
     const allVersions = await prisma.worksheetVersion.findMany({
       where: { worksheetId: id },
-      orderBy: { version: 'desc' },
+      orderBy: { versionNumber: 'desc' },
       select: { id: true }
     });
 
@@ -206,13 +202,12 @@ export async function POST(
       success: true,
       data: {
         id: newVersion.id,
-        version: newVersion.version,
-        description: newVersion.description,
+        versionNumber: newVersion.versionNumber,
+        description: newVersion.changeDescription,
         createdAt: newVersion.createdAt,
-        createdBy: newVersion.createdBy,
-        createdByName: newVersion.createdByName,
-        size: newVersion.size,
-        isMajor: newVersion.isMajor
+        createdBy: newVersion.changedBy,
+        createdByName: newVersion.changedByName,
+        size: newVersion.fileSize
       },
       message: `Version ${newVersionNumber} başarıyla oluşturuldu`
     }, { status: 201 });

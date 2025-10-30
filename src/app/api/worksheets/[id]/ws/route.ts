@@ -275,9 +275,6 @@ export async function GET(
   }
 }
 
-// Export WebSocket server for server.ts
-export { initializeWebSocketServer, worksheetConnections };
-
 // WebSocket connection info endpoint
 export async function POST(
   request: NextRequest,
