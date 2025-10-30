@@ -43,7 +43,12 @@ import {
   BarChart2,
   Briefcase,
   DollarSign,
-  Calendar
+  Calendar,
+  Grid3X3,
+  FileSpreadsheet,
+  Share2,
+  Download,
+  Upload
 } from "lucide-react"
 import { useSidebar } from "@/hooks/use-sidebar"
 
@@ -278,6 +283,52 @@ const sidebarItems: MenuItem[] = [
         title: "İş Akışları",
         href: "/dashboard/documents/workflow",
         icon: Circle
+      },
+    ],
+  },
+  {
+    title: "Worksheet",
+    href: "/dashboard/worksheet",
+    icon: FileSpreadsheet,
+    badge: "Excel",
+    badgeVariant: "default",
+    children: [
+      {
+        title: "Çalışma Sayfaları",
+        href: "/dashboard/worksheet",
+        icon: Grid3X3
+      },
+      {
+        title: "Yeni Worksheet",
+        href: "/dashboard/worksheet/new",
+        icon: Plus,
+        badge: "Yeni"
+      },
+      {
+        title: "Şablonlar",
+        href: "/dashboard/worksheet/templates",
+        icon: Circle
+      },
+      {
+        title: "Paylaşılan",
+        href: "/dashboard/worksheet/shared",
+        icon: Share2,
+        badge: "İşbirliği"
+      },
+      {
+        separator: true,
+        title: "İçe/Dışa Aktarım",
+        href: "#",
+      },
+      {
+        title: "Excel'den İçe Aktar",
+        href: "/dashboard/worksheet/import",
+        icon: Upload
+      },
+      {
+        title: "Excel'e Dışa Aktar",
+        href: "/dashboard/worksheet/export",
+        icon: Download
       },
     ],
   },
