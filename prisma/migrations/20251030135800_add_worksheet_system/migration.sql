@@ -12,9 +12,9 @@ CREATE TABLE "worksheets" (
     "category" TEXT,
     "createdBy" TEXT NOT NULL,
     "createdByName" TEXT NOT NULL,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
-    "lastAccessedAt" DATETIME,
+    "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP NOT NULL,
+    "lastAccessedAt" TIMESTAMP,
     "isPublic" BOOLEAN NOT NULL DEFAULT false,
     "allowComments" BOOLEAN NOT NULL DEFAULT true,
     "allowExport" BOOLEAN NOT NULL DEFAULT true,
@@ -22,7 +22,7 @@ CREATE TABLE "worksheets" (
     "templateCategory" TEXT,
     "originalFileName" TEXT,
     "importedFromExcel" BOOLEAN NOT NULL DEFAULT false,
-    "lastSavedAt" DATETIME
+    "lastSavedAt" TIMESTAMP
 );
 
 -- 2. Worksheet Sheets (Tabs in Excel)
@@ -42,8 +42,8 @@ CREATE TABLE "worksheet_sheets" (
     "showHeaders" BOOLEAN NOT NULL DEFAULT true,
     "isProtected" BOOLEAN NOT NULL DEFAULT false,
     "protectionPassword" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP NOT NULL,
     CONSTRAINT "worksheet_sheets_worksheetId_fkey" FOREIGN KEY ("worksheetId") REFERENCES "worksheets" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
@@ -75,8 +75,8 @@ CREATE TABLE "worksheet_cell_formats" (
     "isConditional" BOOLEAN NOT NULL DEFAULT false,
     "conditionalRule" TEXT,
     "isSystemFormat" BOOLEAN NOT NULL DEFAULT false,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP NOT NULL
 );
 
 -- 4. Formula Definitions
@@ -91,7 +91,7 @@ CREATE TABLE "worksheet_formulas" (
     "externalReferences" TEXT,
     "isVolatile" BOOLEAN NOT NULL DEFAULT false,
     "calculationOrder" INTEGER DEFAULT 0,
-    "lastCalculated" DATETIME,
+    "lastCalculated" TIMESTAMP,
     "calculationTime" REAL,
     "status" TEXT NOT NULL DEFAULT 'VALID',
     "errorMessage" TEXT,
@@ -100,8 +100,8 @@ CREATE TABLE "worksheet_formulas" (
     "parameters" TEXT,
     "returnType" TEXT NOT NULL DEFAULT 'TEXT',
     "createdBy" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP NOT NULL
 );
 
 -- 5. Worksheet Cells
@@ -126,9 +126,9 @@ CREATE TABLE "worksheet_cells" (
     "dependsOn" TEXT,
     "referencedBy" TEXT,
     "lastModifiedBy" TEXT,
-    "lastModifiedAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "lastModifiedAt" TIMESTAMP,
+    "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP NOT NULL,
     CONSTRAINT "worksheet_cells_sheetId_fkey" FOREIGN KEY ("sheetId") REFERENCES "worksheet_sheets" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "worksheet_cells_formatId_fkey" FOREIGN KEY ("formatId") REFERENCES "worksheet_cell_formats" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT "worksheet_cells_formulaId_fkey" FOREIGN KEY ("formulaId") REFERENCES "worksheet_formulas" ("id") ON DELETE SET NULL ON UPDATE CASCADE
@@ -150,7 +150,7 @@ CREATE TABLE "worksheet_versions" (
     "formatData" TEXT,
     "fileSize" INTEGER,
     "checksum" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "isActive" BOOLEAN NOT NULL DEFAULT false,
     CONSTRAINT "worksheet_versions_worksheetId_fkey" FOREIGN KEY ("worksheetId") REFERENCES "worksheets" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
@@ -169,14 +169,14 @@ CREATE TABLE "worksheet_collaborators" (
     "canExport" BOOLEAN NOT NULL DEFAULT false,
     "canShare" BOOLEAN NOT NULL DEFAULT false,
     "canDelete" BOOLEAN NOT NULL DEFAULT false,
-    "lastAccessedAt" DATETIME,
+    "lastAccessedAt" TIMESTAMP,
     "editCount" INTEGER NOT NULL DEFAULT 0,
     "commentCount" INTEGER NOT NULL DEFAULT 0,
     "invitedBy" TEXT,
-    "invitedAt" DATETIME,
-    "acceptedAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "invitedAt" TIMESTAMP,
+    "acceptedAt" TIMESTAMP,
+    "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP NOT NULL,
     CONSTRAINT "worksheet_collaborators_worksheetId_fkey" FOREIGN KEY ("worksheetId") REFERENCES "worksheets" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
@@ -192,13 +192,13 @@ CREATE TABLE "worksheet_comments" (
     "threadId" TEXT,
     "isResolved" BOOLEAN NOT NULL DEFAULT false,
     "resolvedBy" TEXT,
-    "resolvedAt" DATETIME,
+    "resolvedAt" TIMESTAMP,
     "cellRow" INTEGER,
     "cellColumn" INTEGER,
     "cellAddress" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
-    "editedAt" DATETIME,
+    "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP NOT NULL,
+    "editedAt" TIMESTAMP,
     CONSTRAINT "worksheet_comments_sheetId_fkey" FOREIGN KEY ("sheetId") REFERENCES "worksheet_sheets" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "worksheet_comments_cellId_fkey" FOREIGN KEY ("cellId") REFERENCES "worksheet_cells" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "worksheet_comments_parentCommentId_fkey" FOREIGN KEY ("parentCommentId") REFERENCES "worksheet_comments" ("id") ON DELETE SET NULL ON UPDATE CASCADE
@@ -222,11 +222,11 @@ CREATE TABLE "worksheet_exports" (
     "errorMessage" TEXT,
     "downloadUrl" TEXT,
     "downloadCount" INTEGER NOT NULL DEFAULT 0,
-    "expiresAt" DATETIME,
+    "expiresAt" TIMESTAMP,
     "exportedBy" TEXT NOT NULL,
     "exportedByName" TEXT NOT NULL,
-    "exportedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "completedAt" DATETIME,
+    "exportedAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "completedAt" TIMESTAMP,
     CONSTRAINT "worksheet_exports_worksheetId_fkey" FOREIGN KEY ("worksheetId") REFERENCES "worksheets" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
@@ -251,7 +251,7 @@ CREATE TABLE "worksheet_audits" (
     "formulaExpression" TEXT,
     "executionTime" REAL,
     "affectedCellCount" INTEGER DEFAULT 0,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "worksheet_audits_worksheetId_fkey" FOREIGN KEY ("worksheetId") REFERENCES "worksheets" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
