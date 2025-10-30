@@ -30,12 +30,14 @@ export async function GET(request: NextRequest) {
     });
 
     // Database URL resolution debug
-    const databaseUrl = process.env.POSTGRES_URL ||
-                       process.env.DATABASE_URL ||
+    const databaseUrl = process.env.DATABASE_URL ||
+                       process.env.POSTGRES_URL ||
                        process.env.POSTGRES_PRISMA_URL ||
                        process.env.POSTGRES_URL_NON_POOLING;
     
     console.log('Resolved database URL:', databaseUrl ? `${databaseUrl.substring(0, 20)}...` : 'NOT_FOUND');
+    console.log('DATABASE_URL starts with:', databaseUrl ? databaseUrl.substring(0, 12) : 'EMPTY');
+    console.log('DATABASE_URL length:', databaseUrl ? databaseUrl.length : 0);
 
     // Test database connection with timeout
     try {
