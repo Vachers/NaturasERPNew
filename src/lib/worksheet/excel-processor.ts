@@ -224,7 +224,7 @@ export class ExcelProcessor {
         const ws = XLSX.utils.aoa_to_sheet(wsData);
 
         // Set column widths
-        const colWidths = [];
+        const colWidths: { wpx: number }[] = [];
         for (let c = 0; c < sheet.columnCount; c++) {
           colWidths.push({ wpx: 100 }); // Default width
         }

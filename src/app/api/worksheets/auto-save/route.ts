@@ -30,8 +30,7 @@ export async function POST(request: NextRequest) {
     const updatedWorksheet = await prisma.worksheet.update({
       where: { id: worksheetId },
       data: {
-        updatedAt: new Date(timestamp),
-        lastModifiedAt: new Date(timestamp)
+        updatedAt: new Date(timestamp)
       }
     });
 
@@ -39,14 +38,16 @@ export async function POST(request: NextRequest) {
     await prisma.worksheetAudit.create({
       data: {
         worksheetId: worksheetId,
-        action: 'AUTO_SAVE',
+        action: 'UPDATE_WORKSHEET',
+        entity: 'WORKSHEET',
+        entityId: worksheetId,
         userId: userId,
-        details: JSON.stringify({
+        userName: 'Auto-save System',
+        newValues: JSON.stringify({
           changeCount: changes.length,
           changes: changes.slice(0, 10), // Store only first 10 changes for performance
           timestamp: timestamp
-        }),
-        timestamp: new Date(timestamp)
+        })
       }
     });
 
@@ -94,7 +95,7 @@ export async function GET(request: NextRequest) {
       select: {
         id: true,
         updatedAt: true,
-        lastModifiedAt: true,
+        lastAccessedAt: true,
         status: true
       }
     });
@@ -110,17 +111,17 @@ export async function GET(request: NextRequest) {
     const recentActivity = await prisma.worksheetAudit.findMany({
       where: {
         worksheetId: worksheetId,
-        action: 'AUTO_SAVE',
-        timestamp: {
+        action: 'UPDATE_WORKSHEET',
+        createdAt: {
           gte: new Date(Date.now() - 24 * 60 * 60 * 1000) // Last 24 hours
         }
       },
-      orderBy: { timestamp: 'desc' },
+      orderBy: { createdAt: 'desc' },
       take: 10,
       select: {
-        timestamp: true,
+        createdAt: true,
         userId: true,
-        details: true
+        newValues: true
       }
     });
 
@@ -129,17 +130,17 @@ export async function GET(request: NextRequest) {
       data: {
         worksheet: {
           id: worksheet.id,
-          lastModified: worksheet.lastModifiedAt || worksheet.updatedAt,
+          lastModified: worksheet.updatedAt,
           status: worksheet.status
         },
         autoSaveActivity: recentActivity.map(activity => ({
-          timestamp: activity.timestamp,
+          timestamp: activity.createdAt,
           userId: activity.userId,
-          changeCount: JSON.parse(activity.details || '{}').changeCount || 0
+          changeCount: JSON.parse(activity.newValues || '{}').changeCount || 0
         })),
         stats: {
           totalAutoSaves: recentActivity.length,
-          lastAutoSave: recentActivity[0]?.timestamp || null
+          lastAutoSave: recentActivity[0]?.createdAt || null
         }
       }
     });
