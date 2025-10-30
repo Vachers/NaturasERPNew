@@ -3,12 +3,26 @@ import { PrismaClient } from '@prisma/client'
 // FIX DATABASE URL FORMAT BEFORE PRISMA SEES IT
 // This must happen before any Prisma operations
 function fixDatabaseUrl() {
-  const urls = [
+  // In production, prefer POSTGRES_* env vars over DATABASE_URL
+  // DATABASE_URL might be MySQL/other format incompatible with PostgreSQL
+  const urls = process.env.NODE_ENV === 'production' ? [
+    process.env.POSTGRES_URL,
+    process.env.POSTGRES_PRISMA_URL,
+    process.env.POSTGRES_URL_NON_POOLING,
+    process.env.DATABASE_URL  // Last resort in production
+  ] : [
     process.env.DATABASE_URL,
     process.env.POSTGRES_URL,
     process.env.POSTGRES_PRISMA_URL,
     process.env.POSTGRES_URL_NON_POOLING
   ]
+  
+  console.log('🔍 Environment variable priority order:', {
+    NODE_ENV: process.env.NODE_ENV,
+    order: process.env.NODE_ENV === 'production' ?
+      ['POSTGRES_URL', 'POSTGRES_PRISMA_URL', 'POSTGRES_URL_NON_POOLING', 'DATABASE_URL'] :
+      ['DATABASE_URL', 'POSTGRES_URL', 'POSTGRES_PRISMA_URL', 'POSTGRES_URL_NON_POOLING']
+  })
   
   const availableUrl = urls.find(url => url && url.trim().length > 0)
   
