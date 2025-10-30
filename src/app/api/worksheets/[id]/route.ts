@@ -164,7 +164,7 @@ export async function PUT(
         });
 
         // Insert new cells with data
-        const cellsToCreate = [];
+        const cellsToCreate: any[] = [];
         for (let row = 0; row < gridData.length; row++) {
           const rowData = gridData[row];
           if (Array.isArray(rowData)) {
@@ -221,10 +221,10 @@ export async function PUT(
 // DELETE /api/worksheets/[id] - Worksheet sil
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
 
     if (!id) {
       return NextResponse.json(
