@@ -7,10 +7,35 @@ const globalForPrisma = globalThis as unknown as {
 // Enhanced PrismaClient configuration for production
 const createPrismaClient = () => {
   // Environment variable validation
-  const databaseUrl = process.env.DATABASE_URL ||
-                     process.env.POSTGRES_URL ||
-                     process.env.POSTGRES_PRISMA_URL ||
-                     process.env.POSTGRES_URL_NON_POOLING
+  let databaseUrl = process.env.DATABASE_URL ||
+                    process.env.POSTGRES_URL ||
+                    process.env.POSTGRES_PRISMA_URL ||
+                    process.env.POSTGRES_URL_NON_POOLING
+
+  // URL Format transformation for PostgreSQL compatibility
+  if (databaseUrl) {
+    databaseUrl = databaseUrl.trim()
+    console.log('🔍 Original URL protocol:', databaseUrl.substring(0, databaseUrl.indexOf('://') + 3))
+    
+    // Transform mysql:// to postgresql://
+    if (databaseUrl.startsWith('mysql://')) {
+      databaseUrl = databaseUrl.replace('mysql://', 'postgresql://')
+      console.log('🔄 Transformed mysql:// to postgresql://')
+    }
+    
+    // Add postgresql:// protocol if missing but URL looks valid
+    if (!databaseUrl.match(/^(postgres|postgresql|prisma):\/\//)) {
+      if (databaseUrl.includes('@') && databaseUrl.includes('/')) {
+        // Remove any existing protocol and add postgresql://
+        databaseUrl = 'postgresql://' + databaseUrl.replace(/^[^:]+:\/\//, '')
+        console.log('🔄 Added postgresql:// protocol to database URL')
+      } else {
+        console.error('❌ Invalid database URL format:', databaseUrl.substring(0, 50) + '...')
+      }
+    }
+    
+    console.log('✅ Final URL protocol:', databaseUrl.substring(0, databaseUrl.indexOf('://') + 3))
+  }
 
   // Development fallback
   if (!databaseUrl && process.env.NODE_ENV === 'development') {
