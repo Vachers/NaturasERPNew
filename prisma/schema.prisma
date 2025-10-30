@@ -3083,3 +3083,602 @@ enum IntegrationStatus {
   MAINTENANCE
   TESTING
 }
+
+// ===================================================================
+// WORKSHEET MODULE - EXCEL-LIKE SPREADSHEET SYSTEM
+// ===================================================================
+
+// 1. Main Worksheet Model
+model Worksheet {
+  id                    String                  @id @default(cuid())
+  
+  // Basic Information
+  name                  String
+  description           String?
+  status                WorksheetStatus         @default(DRAFT)
+  visibility            WorksheetVisibility     @default(PRIVATE)
+  
+  // Metadata
+  tags                  String?                 // JSON array of tags
+  category              String?
+  
+  // System Information
+  createdBy             String
+  createdByName         String
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  lastAccessedAt        DateTime?
+  
+  // Permissions & Sharing
+  isPublic              Boolean                 @default(false)
+  allowComments         Boolean                 @default(true)
+  allowExport           Boolean                 @default(true)
+  
+  // Template Information
+  isTemplate            Boolean                 @default(false)
+  templateCategory      String?
+  
+  // File Information
+  originalFileName      String?
+  importedFromExcel     Boolean                 @default(false)
+  lastSavedAt           DateTime?
+  
+  // Relations
+  sheets                WorksheetSheet[]
+  collaborators         WorksheetCollaborator[]
+  versions              WorksheetVersion[]
+  exports               WorksheetExport[]
+  auditLogs             WorksheetAudit[]
+  
+  @@map("worksheets")
+}
+
+// 2. Worksheet Sheets (Tabs in Excel)
+model WorksheetSheet {
+  id                    String                  @id @default(cuid())
+  worksheetId           String
+  
+  // Sheet Information
+  name                  String
+  index                 Int                     // Sheet order (0, 1, 2...)
+  isActive              Boolean                 @default(true)
+  isHidden              Boolean                 @default(false)
+  
+  // Sheet Properties
+  rowCount              Int                     @default(100)
+  columnCount           Int                     @default(26)
+  frozenRows            Int                     @default(0)
+  frozenColumns         Int                     @default(0)
+  
+  // Zoom & Display
+  zoomLevel             Float                   @default(1.0)
+  showGridlines         Boolean                 @default(true)
+  showHeaders           Boolean                 @default(true)
+  
+  // Protection
+  isProtected           Boolean                 @default(false)
+  protectionPassword    String?
+  
+  // System Information
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  // Relations
+  worksheet             Worksheet               @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
+  cells                 WorksheetCell[]
+  comments              WorksheetComment[]
+  
+  @@unique([worksheetId, index])
+  @@map("worksheet_sheets")
+}
+
+// 3. Worksheet Cells
+model WorksheetCell {
+  id                    String                  @id @default(cuid())
+  sheetId               String
+  
+  // Cell Position
+  row                   Int
+  column                Int
+  address               String                  // A1, B2, etc.
+  
+  // Cell Data
+  rawValue              String?                 // User input
+  displayValue          String?                 // Formatted display value
+  calculatedValue       String?                 // Formula result
+  dataType              CellDataType            @default(TEXT)
+  
+  // Formula Information
+  hasFormula            Boolean                 @default(false)
+  formula               String?                 // =SUM(A1:A10)
+  formulaId             String?                 // Reference to WorksheetFormula
+  
+  // Cell Formatting
+  formatId              String?                 // Reference to WorksheetCellFormat
+  
+  // Validation
+  hasValidation         Boolean                 @default(false)
+  validationRule        String?                 // JSON validation rules
+  validationMessage     String?
+  isValid               Boolean                 @default(true)
+  
+  // Dependencies (for formula calculation)
+  dependsOn             String?                 // JSON array of cell addresses
+  referencedBy          String?                 // JSON array of cell addresses that reference this
+  
+  // System Information
+  lastModifiedBy        String?
+  lastModifiedAt        DateTime?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  // Relations
+  sheet                 WorksheetSheet          @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  cellFormat            WorksheetCellFormat?    @relation(fields: [formatId], references: [id])
+  formulaRef            WorksheetFormula?       @relation(fields: [formulaId], references: [id])
+  comments              WorksheetComment[]
+  
+  @@unique([sheetId, row, column])
+  @@index([sheetId, address])
+  @@map("worksheet_cells")
+}
+
+// 4. Cell Formatting
+model WorksheetCellFormat {
+  id                    String                  @id @default(cuid())
+  
+  // Format Name
+  name                  String?
+  description           String?
+  
+  // Font Properties
+  fontFamily            String?                 @default("Arial")
+  fontSize              Int?                    @default(11)
+  fontWeight            String?                 @default("normal")
+  fontStyle             String?                 @default("normal")
+  textColor             String?                 @default("#000000")
+  
+  // Background
+  backgroundColor       String?
+  backgroundPattern     String?
+  
+  // Text Alignment
+  horizontalAlign       CellAlignment           @default(LEFT)
+  verticalAlign         CellAlignment           @default(MIDDLE)
+  textWrap              Boolean                 @default(false)
+  textRotation          Int?                    @default(0)
+  
+  // Borders
+  borderTop             String?                 // JSON border definition
+  borderRight           String?
+  borderBottom          String?
+  borderLeft            String?
+  borderStyle           CellBorderStyle         @default(NONE)
+  borderColor           String?                 @default("#000000")
+  
+  // Number Format
+  numberFormat          String?                 // "0.00", "$#,##0.00", etc.
+  dateFormat            String?                 // "mm/dd/yyyy", etc.
+  customFormat          String?
+  
+  // Conditional Formatting
+  isConditional         Boolean                 @default(false)
+  conditionalRule       String?                 // JSON conditional rules
+  
+  // System Information
+  isSystemFormat        Boolean                 @default(false)
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  // Relations
+  cells                 WorksheetCell[]
+  
+  @@map("worksheet_cell_formats")
+}
+
+// 5. Formula Definitions
+model WorksheetFormula {
+  id                    String                  @id @default(cuid())
+  
+  // Formula Information
+  name                  String?                 // Named formula
+  expression            String                  // =SUM(A1:A10)
+  type                  FormulaType             @default(CALCULATION)
+  category              String?                 // Mathematical, Statistical, etc.
+  
+  // Dependencies
+  referencedCells       String?                 // JSON array of cell addresses
+  referencedRanges      String?                 // JSON array of ranges
+  externalReferences    String?                 // JSON array of external refs
+  
+  // Calculation Properties
+  isVolatile            Boolean                 @default(false)
+  calculationOrder      Int?                    @default(0)
+  lastCalculated        DateTime?
+  calculationTime       Float?                  // milliseconds
+  
+  // Status & Validation
+  status                FormulaStatus           @default(VALID)
+  errorMessage          String?
+  warningMessage        String?
+  
+  // Formula Metadata
+  description           String?
+  parameters            String?                 // JSON parameter definitions
+  returnType            CellDataType            @default(TEXT)
+  
+  // System Information
+  createdBy             String?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  // Relations
+  cells                 WorksheetCell[]
+  
+  @@map("worksheet_formulas")
+}
+
+// 6. Version Control
+model WorksheetVersion {
+  id                    String                  @id @default(cuid())
+  worksheetId           String
+  
+  // Version Information
+  versionNumber         Int
+  versionName           String?
+  versionType           VersionType             @default(AUTO_SAVE)
+  
+  // Change Information
+  changeDescription     String?
+  changedBy             String
+  changedByName         String
+  changeCount           Int                     @default(0)
+  
+  // Snapshot Data
+  sheetData             String?                 // JSON snapshot of sheet data
+  formulaData           String?                 // JSON snapshot of formulas
+  formatData            String?                 // JSON snapshot of formats
+  
+  // File Information
+  fileSize              Int?
+  checksum              String?
+  
+  // System Information
+  createdAt             DateTime                @default(now())
+  isActive              Boolean                 @default(false)
+  
+  // Relations
+  worksheet             Worksheet               @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
+  
+  @@unique([worksheetId, versionNumber])
+  @@map("worksheet_versions")
+}
+
+// 7. Collaboration System
+model WorksheetCollaborator {
+  id                    String                  @id @default(cuid())
+  worksheetId           String
+  
+  // Collaborator Information
+  userId                String
+  userName              String
+  userEmail             String?
+  
+  // Access Rights
+  role                  CollaboratorRole        @default(VIEWER)
+  status                CollaboratorStatus      @default(ACTIVE)
+  
+  // Permissions
+  canEdit               Boolean                 @default(false)
+  canComment            Boolean                 @default(true)
+  canExport             Boolean                 @default(false)
+  canShare              Boolean                 @default(false)
+  canDelete             Boolean                 @default(false)
+  
+  // Collaboration Activity
+  lastAccessedAt        DateTime?
+  editCount             Int                     @default(0)
+  commentCount          Int                     @default(0)
+  
+  // Invitation Information
+  invitedBy             String?
+  invitedAt             DateTime?
+  acceptedAt            DateTime?
+  
+  // System Information
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  // Relations
+  worksheet             Worksheet               @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
+  
+  @@unique([worksheetId, userId])
+  @@map("worksheet_collaborators")
+}
+
+// 8. Comments System
+model WorksheetComment {
+  id                    String                  @id @default(cuid())
+  sheetId               String
+  cellId                String?
+  
+  // Comment Information
+  content               String
+  authorId              String
+  authorName            String
+  
+  // Thread Information
+  parentCommentId       String?                 // For reply threads
+  threadId              String?                 // Group related comments
+  
+  // Status
+  isResolved            Boolean                 @default(false)
+  resolvedBy            String?
+  resolvedAt            DateTime?
+  
+  // Positioning (for cell-specific comments)
+  cellRow               Int?
+  cellColumn            Int?
+  cellAddress           String?
+  
+  // System Information
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  editedAt              DateTime?
+  
+  // Relations
+  sheet                 WorksheetSheet          @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  cell                  WorksheetCell?          @relation(fields: [cellId], references: [id], onDelete: Cascade)
+  parentComment         WorksheetComment?       @relation("CommentThread", fields: [parentCommentId], references: [id])
+  replies               WorksheetComment[]      @relation("CommentThread")
+  
+  @@map("worksheet_comments")
+}
+
+// 9. Export/Import History
+model WorksheetExport {
+  id                    String                  @id @default(cuid())
+  worksheetId           String
+  
+  // Export Information
+  exportType            ExportFormat
+  fileName              String
+  filePath              String?
+  fileSize              Int?
+  
+  // Export Configuration
+  includeFormulas       Boolean                 @default(true)
+  includeFormatting     Boolean                 @default(true)
+  includeComments       Boolean                 @default(false)
+  selectedSheets        String?                 // JSON array of sheet IDs
+  selectedRange         String?                 // A1:Z100
+  
+  // Status
+  status                ExportStatus            @default(PROCESSING)
+  progress              Float                   @default(0)
+  errorMessage          String?
+  
+  // Download Information
+  downloadUrl           String?
+  downloadCount         Int                     @default(0)
+  expiresAt             DateTime?
+  
+  // System Information
+  exportedBy            String
+  exportedByName        String
+  exportedAt            DateTime                @default(now())
+  completedAt           DateTime?
+  
+  // Relations
+  worksheet             Worksheet               @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
+  
+  @@map("worksheet_exports")
+}
+
+// 10. Audit System
+model WorksheetAudit {
+  id                    String                  @id @default(cuid())
+  worksheetId           String
+  
+  // Audit Information
+  action                WorksheetAuditAction
+  entity                WorksheetAuditEntity
+  entityId              String?                 // ID of affected entity
+  
+  // Change Details
+  oldValues             String?                 // JSON of old values
+  newValues             String?                 // JSON of new values
+  changeSet             String?                 // JSON of specific changes
+  
+  // User Information
+  userId                String
+  userName              String
+  userRole              String?
+  ipAddress             String?
+  userAgent             String?
+  
+  // Context Information
+  sessionId             String?
+  cellAddress           String?                 // For cell-specific actions
+  sheetName             String?                 // For sheet-specific actions
+  formulaExpression     String?                 // For formula actions
+  
+  // Performance Metrics
+  executionTime         Float?                  // milliseconds
+  affectedCellCount     Int?                    @default(0)
+  
+  // System Information
+  createdAt             DateTime                @default(now())
+  
+  // Relations
+  worksheet             Worksheet               @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
+  
+  @@map("worksheet_audits")
+}
+
+// ===================================================================
+// WORKSHEET MODULE - ENUMS
+// ===================================================================
+
+enum WorksheetStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+  TEMPLATE
+  SHARED
+  PUBLISHED
+}
+
+enum WorksheetVisibility {
+  PRIVATE
+  INTERNAL
+  PUBLIC
+  RESTRICTED
+}
+
+enum CellDataType {
+  TEXT
+  NUMBER
+  DATE
+  DATETIME
+  TIME
+  BOOLEAN
+  FORMULA
+  ERROR
+  CURRENCY
+  PERCENTAGE
+}
+
+enum FormulaType {
+  CALCULATION
+  LOOKUP
+  STATISTICAL
+  MATHEMATICAL
+  LOGICAL
+  DATE_TIME
+  TEXT_FUNCTION
+  CONDITIONAL
+  ARRAY
+  CUSTOM
+}
+
+enum FormulaStatus {
+  VALID
+  INVALID
+  ERROR
+  CIRCULAR_REFERENCE
+  MISSING_REFERENCE
+  CALCULATING
+}
+
+enum CellAlignment {
+  LEFT
+  CENTER
+  RIGHT
+  TOP
+  MIDDLE
+  BOTTOM
+  JUSTIFY
+}
+
+enum CellBorderStyle {
+  NONE
+  THIN
+  THICK
+  DOTTED
+  DASHED
+  DOUBLE
+  MEDIUM
+  MEDIUM_DASHED
+}
+
+enum VersionType {
+  MANUAL_SAVE
+  AUTO_SAVE
+  MILESTONE
+  BACKUP
+  BRANCH
+  MERGE
+}
+
+enum CollaboratorRole {
+  OWNER
+  EDITOR
+  COMMENTER
+  VIEWER
+  ADMIN
+}
+
+enum CollaboratorStatus {
+  ACTIVE
+  INACTIVE
+  PENDING
+  INVITED
+  BLOCKED
+}
+
+enum ExportFormat {
+  XLSX
+  XLS
+  CSV
+  TSV
+  PDF
+  JSON
+  HTML
+  XML
+}
+
+enum ExportStatus {
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum WorksheetAuditAction {
+  CREATE_WORKSHEET
+  UPDATE_WORKSHEET
+  DELETE_WORKSHEET
+  SHARE_WORKSHEET
+  CREATE_SHEET
+  UPDATE_SHEET
+  DELETE_SHEET
+  UPDATE_CELL
+  UPDATE_FORMULA
+  CREATE_COMMENT
+  UPDATE_COMMENT
+  DELETE_COMMENT
+  EXPORT_WORKSHEET
+  IMPORT_WORKSHEET
+  CREATE_VERSION
+  RESTORE_VERSION
+  ADD_COLLABORATOR
+  UPDATE_COLLABORATOR
+  REMOVE_COLLABORATOR
+  APPLY_FORMAT
+  CLEAR_FORMAT
+  COPY_CELLS
+  PASTE_CELLS
+  DELETE_CELLS
+  INSERT_ROWS
+  INSERT_COLUMNS
+  DELETE_ROWS
+  DELETE_COLUMNS
+  SORT_DATA
+  FILTER_DATA
+  CALCULATE_FORMULAS
+}
+
+enum WorksheetAuditEntity {
+  WORKSHEET
+  SHEET
+  CELL
+  CELL_RANGE
+  FORMULA
+  FORMAT
+  COMMENT
+  COLLABORATOR
+  VERSION
+  EXPORT
+}
