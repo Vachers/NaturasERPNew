@@ -38,6 +38,26 @@ export async function GET(request: NextRequest) {
     console.log('Resolved database URL:', databaseUrl ? `${databaseUrl.substring(0, 20)}...` : 'NOT_FOUND');
     console.log('DATABASE_URL starts with:', databaseUrl ? databaseUrl.substring(0, 12) : 'EMPTY');
     console.log('DATABASE_URL length:', databaseUrl ? databaseUrl.length : 0);
+    
+    // DETAILED URL FORMAT DEBUG
+    if (databaseUrl) {
+      const parts = databaseUrl.split('://');
+      console.log('🔍 DATABASE_URL ANALYSIS:');
+      console.log('- Protocol:', parts[0] || 'NONE');
+      console.log('- Contains @:', databaseUrl.includes('@'));
+      console.log('- Contains /:', databaseUrl.includes('/'));
+      console.log('- First 30 chars:', databaseUrl.substring(0, 30));
+      console.log('- Last 20 chars:', databaseUrl.length > 20 ? databaseUrl.substring(databaseUrl.length - 20) : databaseUrl);
+      
+      // Check if it's a valid PostgreSQL URL format
+      const isPostgresFormat = /^(postgres|postgresql):\/\//.test(databaseUrl);
+      const isMysqlFormat = /^mysql:\/\//.test(databaseUrl);
+      const hasValidStructure = databaseUrl.includes('@') && databaseUrl.includes('/');
+      
+      console.log('- Is PostgreSQL format:', isPostgresFormat);
+      console.log('- Is MySQL format:', isMysqlFormat);
+      console.log('- Has valid structure (@ and /):', hasValidStructure);
+    }
 
     // Test database connection with timeout
     try {
