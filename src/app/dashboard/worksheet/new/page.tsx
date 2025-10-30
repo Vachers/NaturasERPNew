@@ -54,14 +54,47 @@ export default function NewWorksheetPage() {
     }
   ]
 
-  const handleCreate = () => {
-    // TODO: API call to create worksheet
-    console.log('Creating worksheet:', {
-      name: worksheetName,
-      description,
-      templateType,
-      isPrivate
-    })
+  const handleCreate = async () => {
+    if (!worksheetName.trim()) return;
+    
+    try {
+      const response = await fetch('/api/worksheets', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: worksheetName.trim(),
+          description: description.trim() || null,
+          templateType: templateType || 'blank',
+          isPrivate: isPrivate,
+          sheets: [
+            {
+              name: 'Sheet1',
+              isActive: true,
+              rowCount: 1000,
+              columnCount: 26
+            }
+          ]
+        }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        
+        // Success notification
+        alert(`Worksheet "${worksheetName}" başarıyla oluşturuldu!`);
+        
+        // Redirect to worksheet editor
+        window.location.href = `/dashboard/worksheet/edit/${result.data.id}`;
+      } else {
+        const error = await response.json();
+        alert(`Hata: ${error.message || 'Worksheet oluşturulamadı'}`);
+      }
+    } catch (error) {
+      console.error('Error creating worksheet:', error);
+      alert('Bir hata oluştu. Lütfen tekrar deneyin.');
+    }
   }
 
   return (

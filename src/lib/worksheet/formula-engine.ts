@@ -738,3 +738,16 @@ function parseValueByType(value: any, type: string): any {
       return String(value);
   }
 }
+
+/**
+ * Simple wrapper function for formula calculation
+ */
+export async function calculateFormula(
+  formula: string,
+  sheetId: string,
+  prisma: any,
+  currentAddress?: string
+): Promise<CellValue> {
+  const engine = createFormulaEngine(sheetId, prisma);
+  return await engine.calculate(formula, currentAddress);
+}

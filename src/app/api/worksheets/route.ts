@@ -47,42 +47,33 @@ export async function GET(request: NextRequest) {
       ]
     };
 
-    // Get worksheets with pagination
-    const [worksheets, total] = await Promise.all([
-      (prisma as any).worksheet.findMany({
-        where,
-        include: {
-          sheets: {
-            select: {
-              id: true,
-              name: true,
-              index: true
-            }
-          },
-          collaborators: {
-            select: {
-              id: true,
-              userId: true,
-              userName: true,
-              role: true,
-              status: true
-            }
-          },
-          _count: {
-            select: {
-              sheets: true,
-              collaborators: true,
-              versions: true,
-              auditLogs: true
-            }
-          }
+    // Real database query
+    const worksheets = await prisma.worksheet.findMany({
+      where,
+      include: {
+        sheets: {
+          orderBy: { index: 'asc' },
+          take: 3 // Limit sheets for performance
         },
-        skip,
-        take: limit,
-        orderBy: { updatedAt: 'desc' }
-      }),
-      (prisma as any).worksheet.count({ where })
-    ]);
+        collaborators: {
+          take: 5,
+          where: { status: 'ACTIVE' }
+        },
+        _count: {
+          select: {
+            sheets: true,
+            collaborators: true,
+            versions: true,
+            auditLogs: true
+          }
+        }
+      },
+      orderBy: { updatedAt: 'desc' },
+      skip,
+      take: limit
+    });
+
+    const total = await prisma.worksheet.count({ where });
 
     // Calculate pagination info
     const totalPages = Math.ceil(total / limit);
@@ -127,33 +118,34 @@ export async function POST(request: NextRequest) {
       visibility = 'PRIVATE',
       tags,
       category,
-      createdBy,
-      createdByName,
+      createdBy = 'system',
+      createdByName = 'System User',
       isPublic = false,
       allowComments = true,
       allowExport = true,
       isTemplate = false,
-      templateCategory
+      templateCategory,
+      sheets
     } = body;
 
     // Validate required fields
-    if (!name || !createdBy || !createdByName) {
+    if (!name?.trim()) {
       return NextResponse.json(
         { 
           success: false, 
-          error: 'Gerekli alanlar eksik: name, createdBy, createdByName' 
+          error: 'Worksheet adı gereklidir' 
         },
         { status: 400 }
       );
     }
 
-    // Create worksheet with default sheet
-    const worksheet = await (prisma as any).worksheet.create({
+    // Create worksheet with real database operation
+    const worksheet = await prisma.worksheet.create({
       data: {
-        name,
-        description,
-        status: status as any,
-        visibility: visibility as any,
+        name: name.trim(),
+        description: description?.trim() || null,
+        status,
+        visibility,
         tags: tags ? JSON.stringify(tags) : null,
         category,
         createdBy,
@@ -163,77 +155,41 @@ export async function POST(request: NextRequest) {
         allowExport,
         isTemplate,
         templateCategory,
-        lastAccessedAt: new Date(),
-        lastSavedAt: new Date(),
         sheets: {
-          create: {
-            name: 'Sheet1',
-            index: 0,
-            rowCount: 100,
-            columnCount: 26,
-            isActive: true
-          }
+          create: (sheets || [
+            { 
+              name: 'Sheet1', 
+              index: 0, 
+              rowCount: 1000, 
+              columnCount: 26 
+            }
+          ]).map((sheet: any, index: number) => ({
+            name: sheet.name || `Sheet${index + 1}`,
+            index: sheet.index ?? index,
+            rowCount: sheet.rowCount || 1000,
+            columnCount: sheet.columnCount || 26,
+            isActive: sheet.isActive !== false
+          }))
         }
       },
       include: {
-        sheets: true,
-        collaborators: true,
+        sheets: {
+          orderBy: { index: 'asc' }
+        },
         _count: {
           select: {
             sheets: true,
-            collaborators: true
+            collaborators: true,
+            versions: true
           }
         }
-      }
-    });
-
-    // Create initial version
-    await (prisma as any).worksheetVersion.create({
-      data: {
-        worksheetId: worksheet.id,
-        versionNumber: 1,
-        versionName: 'Initial Version',
-        versionType: 'MANUAL_SAVE',
-        changeDescription: 'Worksheet oluşturuldu',
-        changedBy: createdBy,
-        changedByName: createdByName,
-        changeCount: 1,
-        isActive: true,
-        sheetData: JSON.stringify({
-          sheets: worksheet.sheets.map(sheet => ({
-            id: sheet.id,
-            name: sheet.name,
-            index: sheet.index,
-            rowCount: sheet.rowCount,
-            columnCount: sheet.columnCount
-          }))
-        }),
-        formulaData: JSON.stringify([]),
-        formatData: JSON.stringify([])
-      }
-    });
-
-    // Create audit log
-    await (prisma as any).worksheetAudit.create({
-      data: {
-        worksheetId: worksheet.id,
-        action: 'CREATE_WORKSHEET',
-        entity: 'WORKSHEET',
-        entityId: worksheet.id,
-        userId: createdBy,
-        userName: createdByName,
-        newValues: JSON.stringify({
-          name: worksheet.name,
-          status: worksheet.status,
-          visibility: worksheet.visibility
-        })
       }
     });
 
     return NextResponse.json({
       success: true,
-      message: 'Worksheet başarıyla oluşturuldu',
-      data: worksheet
+      data: worksheet,
+      message: 'Worksheet başarıyla oluşturuldu'
     }, { status: 201 });
 
   } catch (error) {
@@ -242,6 +198,45 @@ export async function POST(request: NextRequest) {
       { 
         success: false, 
         error: 'Worksheet oluşturulurken bir hata oluştu',
+        details: error instanceof Error ? error.message : 'Bilinmeyen hata'
+      },
+      { status: 500 }
+    );
+  }
+}
+
+// DELETE /api/worksheets - Worksheet silme (bulk delete)
+export async function DELETE(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { ids } = body;
+
+    if (!ids || !Array.isArray(ids) || ids.length === 0) {
+      return NextResponse.json(
+        { success: false, error: 'Silinecek worksheet ID\'leri gereklidir' },
+        { status: 400 }
+      );
+    }
+
+    // Delete worksheets (cascade will handle related data)
+    const deleteResult = await prisma.worksheet.deleteMany({
+      where: {
+        id: { in: ids }
+      }
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: { deletedCount: deleteResult.count },
+      message: `${deleteResult.count} worksheet başarıyla silindi`
+    });
+
+  } catch (error) {
+    console.error('DELETE /api/worksheets error:', error);
+    return NextResponse.json(
+      { 
+        success: false, 
+        error: 'Worksheet\'ler silinirken bir hata oluştu',
         details: error instanceof Error ? error.message : 'Bilinmeyen hata'
       },
       { status: 500 }

@@ -142,7 +142,7 @@ export default function WorksheetPage() {
 
       if (data.success) {
         // Redirect to the new worksheet
-        router.push(`/dashboard/worksheet/${data.data.id}`);
+        router.push(`/dashboard/worksheet/edit/${data.data.id}`);
       } else {
         console.error('Failed to create worksheet:', data.error);
       }
@@ -152,7 +152,7 @@ export default function WorksheetPage() {
   };
 
   const openWorksheet = (worksheetId: string) => {
-    router.push(`/dashboard/worksheet/${worksheetId}`);
+    router.push(`/dashboard/worksheet/edit/${worksheetId}`);
   };
 
   const getStatusBadge = (status: string) => {

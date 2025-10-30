@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
-// GET /api/worksheets/[id] - Tek worksheet detayını getir
+// GET /api/worksheets/[id] - Tek worksheet getir
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -11,47 +11,39 @@ export async function GET(
 
     if (!id) {
       return NextResponse.json(
-        { success: false, error: 'Worksheet ID gerekli' },
+        { success: false, error: 'Worksheet ID gereklidir' },
         { status: 400 }
       );
     }
 
-    const worksheet = await (prisma as any).worksheet.findUnique({
+    const worksheet = await prisma.worksheet.findUnique({
       where: { id },
       include: {
         sheets: {
+          orderBy: { index: 'asc' },
           include: {
             cells: {
-              where: {
-                OR: [
-                  { rawValue: { not: null } },
-                  { formula: { not: null } },
-                  { formatId: { not: null } }
-                ]
-              },
+              orderBy: [{ row: 'asc' }, { column: 'asc' }],
               include: {
                 cellFormat: true,
                 formulaRef: true
               }
             },
-            _count: {
-              select: { cells: true, comments: true }
+            comments: {
+              orderBy: { createdAt: 'desc' },
+              include: {
+                replies: true
+              }
             }
-          },
-          orderBy: { index: 'asc' }
+          }
         },
         collaborators: {
           where: { status: 'ACTIVE' },
-          orderBy: { createdAt: 'desc' }
+          orderBy: { createdAt: 'asc' }
         },
         versions: {
-          take: 10,
-          orderBy: { createdAt: 'desc' }
-        },
-        exports: {
-          where: { status: { in: ['PROCESSING', 'COMPLETED'] } },
-          take: 5,
-          orderBy: { createdAt: 'desc' }
+          orderBy: { versionNumber: 'desc' },
+          take: 10
         },
         _count: {
           select: {
@@ -71,12 +63,6 @@ export async function GET(
       );
     }
 
-    // Update last accessed time
-    await (prisma as any).worksheet.update({
-      where: { id },
-      data: { lastAccessedAt: new Date() }
-    });
-
     return NextResponse.json({
       success: true,
       data: worksheet
@@ -87,7 +73,7 @@ export async function GET(
     return NextResponse.json(
       { 
         success: false, 
-        error: 'Worksheet getirilirken bir hata oluştu',
+        error: 'Worksheet alınırken bir hata oluştu',
         details: error instanceof Error ? error.message : 'Bilinmeyen hata'
       },
       { status: 500 }
@@ -106,7 +92,7 @@ export async function PUT(
 
     if (!id) {
       return NextResponse.json(
-        { success: false, error: 'Worksheet ID gerekli' },
+        { success: false, error: 'Worksheet ID gereklidir' },
         { status: 400 }
       );
     }
@@ -121,15 +107,13 @@ export async function PUT(
       isPublic,
       allowComments,
       allowExport,
-      isTemplate,
-      templateCategory,
-      updatedBy,
-      updatedByName
+      gridData
     } = body;
 
     // Check if worksheet exists
-    const existingWorksheet = await (prisma as any).worksheet.findUnique({
-      where: { id }
+    const existingWorksheet = await prisma.worksheet.findUnique({
+      where: { id },
+      include: { sheets: true }
     });
 
     if (!existingWorksheet) {
@@ -139,63 +123,86 @@ export async function PUT(
       );
     }
 
-    // Prepare update data
-    const updateData: any = {};
-    if (name !== undefined) updateData.name = name;
-    if (description !== undefined) updateData.description = description;
-    if (status !== undefined) updateData.status = status;
-    if (visibility !== undefined) updateData.visibility = visibility;
-    if (tags !== undefined) updateData.tags = tags ? JSON.stringify(tags) : null;
-    if (category !== undefined) updateData.category = category;
-    if (isPublic !== undefined) updateData.isPublic = isPublic;
-    if (allowComments !== undefined) updateData.allowComments = allowComments;
-    if (allowExport !== undefined) updateData.allowExport = allowExport;
-    if (isTemplate !== undefined) updateData.isTemplate = isTemplate;
-    if (templateCategory !== undefined) updateData.templateCategory = templateCategory;
-
-    const worksheet = await (prisma as any).worksheet.update({
+    // Update worksheet data
+    const updatedWorksheet = await prisma.worksheet.update({
       where: { id },
-      data: updateData,
+      data: {
+        ...(name && { name: name.trim() }),
+        ...(description !== undefined && { description: description?.trim() || null }),
+        ...(status && { status }),
+        ...(visibility && { visibility }),
+        ...(tags && { tags: JSON.stringify(tags) }),
+        ...(category && { category }),
+        ...(isPublic !== undefined && { isPublic }),
+        ...(allowComments !== undefined && { allowComments }),
+        ...(allowExport !== undefined && { allowExport }),
+        lastSavedAt: new Date()
+      },
       include: {
         sheets: {
-          select: {
-            id: true,
-            name: true,
-            index: true
-          }
+          orderBy: { index: 'asc' }
         },
-        collaborators: {
+        _count: {
           select: {
-            id: true,
-            userId: true,
-            userName: true,
-            role: true,
-            status: true
+            sheets: true,
+            collaborators: true,
+            versions: true
           }
         }
       }
     });
 
-    // Create audit log
-    if (updatedBy && updatedByName) {
-      await (prisma as any).worksheetAudit.create({
-        data: {
-          worksheetId: id,
-          action: 'UPDATE_WORKSHEET',
-          entity: 'WORKSHEET',
-          entityId: id,
-          userId: updatedBy,
-          userName: updatedByName,
-          oldValues: JSON.stringify(existingWorksheet),
-          newValues: JSON.stringify(updateData)
+    // If gridData is provided, update cell data (simplified)
+    if (gridData && Array.isArray(gridData)) {
+      // This is a simplified implementation
+      // In production, you'd want to batch update cells efficiently
+      const firstSheet = existingWorksheet.sheets[0];
+      if (firstSheet) {
+        // Clear existing cells (simplified - in production use better strategy)
+        await prisma.worksheetCell.deleteMany({
+          where: { sheetId: firstSheet.id }
+        });
+
+        // Insert new cells with data
+        const cellsToCreate = [];
+        for (let row = 0; row < gridData.length; row++) {
+          const rowData = gridData[row];
+          if (Array.isArray(rowData)) {
+            for (let col = 0; col < rowData.length; col++) {
+              const cellData = rowData[col];
+              if (cellData && (cellData.value || cellData.formula)) {
+                const columnLabel = String.fromCharCode(65 + col); // A, B, C...
+                cellsToCreate.push({
+                  sheetId: firstSheet.id,
+                  row: row,
+                  column: col,
+                  address: `${columnLabel}${row + 1}`,
+                  rawValue: cellData.value || '',
+                  displayValue: cellData.value || cellData.formula || '',
+                  dataType: cellData.formula ? 'FORMULA' : 'TEXT',
+                  hasFormula: !!cellData.formula,
+                  formula: cellData.formula || null,
+                  lastModifiedBy: 'system',
+                  lastModifiedAt: new Date()
+                });
+              }
+            }
+          }
         }
-      });
+
+        // Batch create cells
+        if (cellsToCreate.length > 0) {
+          await prisma.worksheetCell.createMany({
+            data: cellsToCreate
+          });
+        }
+      }
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Worksheet başarıyla güncellendi',
-      data: worksheet
+      data: updatedWorksheet,
+      message: 'Worksheet başarıyla güncellendi'
     });
 
   } catch (error) {
@@ -214,64 +221,32 @@ export async function PUT(
 // DELETE /api/worksheets/[id] - Worksheet sil
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: { id: string } }
 ) {
   try {
-    const { id } = await params;
-    const searchParams = request.nextUrl.searchParams;
-    const userId = searchParams.get('userId');
-    const userName = searchParams.get('userName');
+    const { id } = params;
 
     if (!id) {
       return NextResponse.json(
-        { success: false, error: 'Worksheet ID gerekli' },
+        { success: false, error: 'Worksheet ID gereklidir' },
         { status: 400 }
       );
     }
 
     // Check if worksheet exists
-    const existingWorksheet = await (prisma as any).worksheet.findUnique({
-      where: { id },
-      include: {
-        _count: {
-          select: {
-            sheets: true,
-            collaborators: true,
-            versions: true
-          }
-        }
-      }
+    const worksheet = await prisma.worksheet.findUnique({
+      where: { id }
     });
 
-    if (!existingWorksheet) {
+    if (!worksheet) {
       return NextResponse.json(
         { success: false, error: 'Worksheet bulunamadı' },
         { status: 404 }
       );
     }
 
-    // Create final audit log before deletion
-    if (userId && userName) {
-      await (prisma as any).worksheetAudit.create({
-        data: {
-          worksheetId: id,
-          action: 'DELETE_WORKSHEET',
-          entity: 'WORKSHEET',
-          entityId: id,
-          userId,
-          userName,
-          oldValues: JSON.stringify({
-            name: existingWorksheet.name,
-            status: existingWorksheet.status,
-            sheetsCount: existingWorksheet._count.sheets,
-            collaboratorsCount: existingWorksheet._count.collaborators
-          })
-        }
-      });
-    }
-
-    // Delete worksheet (cascade will handle related records)
-    await (prisma as any).worksheet.delete({
+    // Delete worksheet (cascade will handle related data)
+    await prisma.worksheet.delete({
       where: { id }
     });
 
