@@ -547,7 +547,7 @@ export const integrationPoints = {
   ]
 };
 
-export default {
+const currentAccountsConfig = {
   schema: enhancedCurrentAccountsSchema,
   optimizations: databaseOptimizations,
   migration: migrationStrategies,
@@ -555,3 +555,5 @@ export default {
   security: securityGuidelines,
   integration: integrationPoints
 };
+
+export default currentAccountsConfig;

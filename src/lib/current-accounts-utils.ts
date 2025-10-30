@@ -839,7 +839,7 @@ export function calculateRecommendedCreditLimit(
   return Math.round(averageMonthlyVolume * riskMultiplier);
 }
 
-export default {
+const currentAccountsUtils = {
   // Balance calculations
   calculateCurrentBalance,
   calculateRunningBalances,
@@ -889,3 +889,5 @@ export default {
   canExtendCredit,
   calculateRecommendedCreditLimit
 };
+
+export default currentAccountsUtils;

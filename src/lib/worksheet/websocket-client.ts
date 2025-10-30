@@ -50,7 +50,7 @@ export class WorksheetWebSocketClient {
   private reconnectDelay = 1000;
   private isConnected = false;
   private messageQueue: WebSocketMessage[] = [];
-  private eventListeners: { [key: string]: Function[] } = {};
+  private eventListeners: { [key: string]: ((...args: any[]) => void)[] } = {};
 
   constructor(worksheetId: string, userId: string, userName: string) {
     this.worksheetId = worksheetId;
@@ -233,14 +233,14 @@ export class WorksheetWebSocketClient {
   }
 
   // Event listeners
-  on(event: string, callback: Function) {
+  on(event: string, callback: (...args: any[]) => void) {
     if (!this.eventListeners[event]) {
       this.eventListeners[event] = [];
     }
     this.eventListeners[event].push(callback);
   }
 
-  off(event: string, callback?: Function) {
+  off(event: string, callback?: (...args: any[]) => void) {
     if (!this.eventListeners[event]) return;
     
     if (callback) {
