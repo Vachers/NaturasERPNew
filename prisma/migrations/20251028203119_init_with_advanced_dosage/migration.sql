@@ -875,7 +875,7 @@ CREATE TABLE "cariler" (
 
 -- CreateTable
 CREATE TABLE "playing_with_neon" (
-    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "id" SERIAL PRIMARY KEY,
     "name" TEXT NOT NULL,
     "value" REAL
 );
