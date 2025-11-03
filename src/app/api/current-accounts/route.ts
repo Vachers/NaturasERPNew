@@ -4,16 +4,17 @@ import { transformDbAccountsToFrontend } from "@/lib/current-accounts-transforme
 
 export async function GET(req: NextRequest) {
   try {
-    // Validate database connection
-    // Check for any valid database URL (matching prisma.ts logic)
-    const databaseUrl = process.env.POSTGRES_PRISMA_URL || process.env.POSTGRES_URL || process.env.DATABASE_URL
+    // 🔗 ULTRA-SIMPLIFIED DATABASE VALIDATION (matching ultra-simple prisma.ts)
+    const databaseUrl = process.env.DATABASE_URL
     if (!databaseUrl) {
-      console.error("No database URL found. Checked: POSTGRES_PRISMA_URL, POSTGRES_URL, DATABASE_URL")
+      console.error("❌ No DATABASE_URL found!")
       return NextResponse.json(
         { success: false, error: "Database configuration error" },
         { status: 500 }
       )
     }
+    
+    console.log('🧪 Current-accounts API using DATABASE_URL:', databaseUrl.substring(0, 30) + '...')
 
     const searchParams = req.nextUrl.searchParams
     const page = parseInt(searchParams.get("page") || "1")
