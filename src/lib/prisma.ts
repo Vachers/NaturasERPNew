@@ -87,7 +87,7 @@ export async function detailedConnectionTest() {
     try {
       await prisma.$queryRaw`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public'`
       console.log('✅ Can access database schema')
-    } catch (schemaError) {
+    } catch (schemaError: any) {
       console.log('⚠️ Schema access issue (may be normal):', schemaError.message)
     }
     
