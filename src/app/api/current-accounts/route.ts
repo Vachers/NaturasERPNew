@@ -5,8 +5,10 @@ import { transformDbAccountsToFrontend } from "@/lib/current-accounts-transforme
 export async function GET(req: NextRequest) {
   try {
     // Validate database connection
-    if (!process.env.DATABASE_URL) {
-      console.error("DATABASE_URL environment variable is not set")
+    // Check for any valid database URL (matching prisma.ts logic)
+    const databaseUrl = process.env.POSTGRES_PRISMA_URL || process.env.POSTGRES_URL || process.env.DATABASE_URL
+    if (!databaseUrl) {
+      console.error("No database URL found. Checked: POSTGRES_PRISMA_URL, POSTGRES_URL, DATABASE_URL")
       return NextResponse.json(
         { success: false, error: "Database configuration error" },
         { status: 500 }
