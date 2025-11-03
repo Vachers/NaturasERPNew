@@ -1,5 +1,5 @@
 {
-  "buildCommand": "prisma generate && prisma migrate resolve --rolled-back 20251028203119_init_with_advanced_dosage && prisma migrate resolve --rolled-back 20251030135800_add_worksheet_system && prisma migrate resolve --rolled-back 20251103122500_add_worksheet_system_postgresql && prisma migrate deploy && next build",
+  "buildCommand": "npm run vercel:build",
   "devCommand": "next dev",
   "installCommand": "npm install",
   "framework": "nextjs",
