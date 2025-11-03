@@ -36,11 +36,30 @@ function fixDatabaseUrl() {
       console.log('🔄 Converted mysql:// → postgresql://')
     }
     
-    // Add postgresql:// if missing but URL looks valid
-    if (!fixedUrl.match(/^(postgres|postgresql|prisma):\/\//)) {
+    // PRODUCTION: Convert to Prisma Cloud format if needed
+    if (process.env.NODE_ENV === 'production' && process.env.VERCEL) {
+      // If DATABASE_URL exists but missing PostgreSQL env vars, assume Prisma Cloud needed
+      const hasPrismaVars = process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL
+      
+      if (!hasPrismaVars && !fixedUrl.startsWith('prisma://') && !fixedUrl.startsWith('prismagres://')) {
+        if (fixedUrl.startsWith('postgresql://') || fixedUrl.startsWith('postgres://')) {
+          // Convert PostgreSQL URL to Prisma Cloud format for production
+          fixedUrl = fixedUrl.replace(/^postgres(ql)?:\/\//, 'prisma://')
+          console.log('🔄 Production: Converted to Prisma Cloud format (prisma://)')
+        } else if (fixedUrl.includes('@') && fixedUrl.includes('/')) {
+          // Add prisma:// for production Vercel deployment
+          fixedUrl = 'prisma://' + fixedUrl.replace(/^[^:]+:\/\//, '')
+          console.log('🔄 Production: Added prisma:// protocol for Prisma Cloud')
+        }
+      }
+    }
+    
+    // Add postgresql:// if missing but URL looks valid (development)
+    if (!fixedUrl.match(/^(postgres|postgresql|prisma|prismagres):\/\//)) {
       if (fixedUrl.includes('@') && fixedUrl.includes('/')) {
-        fixedUrl = 'postgresql://' + fixedUrl.replace(/^[^:]+:\/\//, '')
-        console.log('🔄 Added postgresql:// protocol')
+        const protocol = (process.env.NODE_ENV === 'production' && process.env.VERCEL) ? 'prisma://' : 'postgresql://'
+        fixedUrl = protocol + fixedUrl.replace(/^[^:]+:\/\//, '')
+        console.log(`🔄 Added ${protocol} protocol`)
       } else {
         console.error('❌ Invalid URL format, cannot fix automatically')
         return availableUrl // Return original if can't fix
