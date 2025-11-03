@@ -1,26 +1,8 @@
 import type { NextConfig } from "next";
 
-// 🚨 CRITICAL: SET PRISMA_DATABASE_URL WITH CORRECT FORMAT
-// This must run before Prisma validates the schema during build
-if (process.env.DATABASE_URL) {
-  console.log('🚨 NEXT.JS CONFIG: Setting PRISMA_DATABASE_URL for Prisma Cloud compatibility');
-  const originalUrl = process.env.DATABASE_URL;
-  console.log('- Original DATABASE_URL protocol:', originalUrl.split('://')[0]);
-  
-  if (originalUrl.startsWith('postgresql://') || originalUrl.startsWith('postgres://')) {
-    const fixedUrl = originalUrl.replace(/^postgres(ql)?:\/\//, 'prisma://');
-    process.env.PRISMA_DATABASE_URL = fixedUrl;
-    console.log('✅ NEXT.JS CONFIG: Set PRISMA_DATABASE_URL with Prisma Cloud format');
-    console.log('- PRISMA_DATABASE_URL protocol:', fixedUrl.split('://')[0]);
-    console.log('- Schema now uses env("PRISMA_DATABASE_URL") instead of env("DATABASE_URL")');
-  } else if (originalUrl.startsWith('prisma://') || originalUrl.startsWith('prismapostgres://')) {
-    process.env.PRISMA_DATABASE_URL = originalUrl;
-    console.log('✅ NEXT.JS CONFIG: DATABASE_URL already in correct format, copied to PRISMA_DATABASE_URL');
-  } else {
-    console.log('⚠️ NEXT.JS CONFIG: Unknown DATABASE_URL format, copying as-is');
-    process.env.PRISMA_DATABASE_URL = originalUrl;
-  }
-}
+// 🚨 EMERGENCY: Removed complex URL conversion logic
+// Database URL handling is now done in prisma.ts only
+console.log('🔧 NEXT.JS CONFIG: Emergency mode - simplified configuration');
 
 const nextConfig: NextConfig = {
   // ✅ VERCEL CDN OPTIMIZATION CONFIGURATION
