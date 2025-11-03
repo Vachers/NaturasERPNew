@@ -1,5 +1,23 @@
 import type { NextConfig } from "next";
 
+// 🚨 CRITICAL: FIX DATABASE URL BEFORE BUILD/RUNTIME
+// This must run before Prisma validates the schema during build
+if (process.env.NODE_ENV === 'production' && process.env.DATABASE_URL) {
+  console.log('🚨 NEXT.JS CONFIG: Emergency URL conversion for Prisma Cloud');
+  const originalUrl = process.env.DATABASE_URL;
+  console.log('- Original DATABASE_URL protocol:', originalUrl.split('://')[0]);
+  
+  if (originalUrl.startsWith('postgresql://') || originalUrl.startsWith('postgres://')) {
+    const fixedUrl = originalUrl.replace(/^postgres(ql)?:\/\//, 'prisma://');
+    process.env.DATABASE_URL = fixedUrl;
+    console.log('✅ NEXT.JS CONFIG: Converted DATABASE_URL to Prisma Cloud format');
+    console.log('- New DATABASE_URL protocol:', fixedUrl.split('://')[0]);
+    console.log('- Conversion completed BEFORE Prisma schema validation');
+  } else {
+    console.log('- DATABASE_URL already in correct format or unknown format');
+  }
+}
+
 const nextConfig: NextConfig = {
   // ✅ VERCEL CDN OPTIMIZATION CONFIGURATION
   
