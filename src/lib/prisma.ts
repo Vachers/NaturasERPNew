@@ -1,5 +1,29 @@
 import { PrismaClient } from '@prisma/client'
 
+// 🚨 CRITICAL: FIX DATABASE URL FORMAT **BEFORE** SCHEMA VALIDATION
+// This must run IMMEDIATELY when this module loads, before any Prisma operations
+// The schema.prisma file references env("DATABASE_URL") directly, so we must
+// fix the environment variable before Prisma validates the schema
+
+// IMMEDIATE URL FIXING - Runs when module loads
+if (process.env.NODE_ENV === 'production' && process.env.VERCEL && process.env.DATABASE_URL) {
+  console.log('🚨 EMERGENCY URL CONVERSION - Schema validation fix')
+  const originalUrl = process.env.DATABASE_URL
+  console.log('- Original DATABASE_URL protocol:', originalUrl.split('://')[0])
+  
+  // Check if conversion is needed
+  if (originalUrl.startsWith('postgresql://') || originalUrl.startsWith('postgres://')) {
+    // Convert to Prisma Cloud format
+    const fixedUrl = originalUrl.replace(/^postgres(ql)?:\/\//, 'prisma://')
+    process.env.DATABASE_URL = fixedUrl
+    console.log('✅ CONVERTED DATABASE_URL for schema validation')
+    console.log('- New DATABASE_URL protocol:', fixedUrl.split('://')[0])
+    console.log('- Conversion completed BEFORE schema validation')
+  } else {
+    console.log('- No conversion needed - URL already in correct format')
+  }
+}
+
 // FIX DATABASE URL FORMAT BEFORE PRISMA SEES IT
 // This must happen before any Prisma operations
 function fixDatabaseUrl() {
