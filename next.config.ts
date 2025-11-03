@@ -1,20 +1,24 @@
 import type { NextConfig } from "next";
 
-// 🚨 CRITICAL: FIX DATABASE URL BEFORE BUILD/RUNTIME
+// 🚨 CRITICAL: SET PRISMA_DATABASE_URL WITH CORRECT FORMAT
 // This must run before Prisma validates the schema during build
-if (process.env.NODE_ENV === 'production' && process.env.DATABASE_URL) {
-  console.log('🚨 NEXT.JS CONFIG: Emergency URL conversion for Prisma Cloud');
+if (process.env.DATABASE_URL) {
+  console.log('🚨 NEXT.JS CONFIG: Setting PRISMA_DATABASE_URL for Prisma Cloud compatibility');
   const originalUrl = process.env.DATABASE_URL;
   console.log('- Original DATABASE_URL protocol:', originalUrl.split('://')[0]);
   
   if (originalUrl.startsWith('postgresql://') || originalUrl.startsWith('postgres://')) {
     const fixedUrl = originalUrl.replace(/^postgres(ql)?:\/\//, 'prisma://');
-    process.env.DATABASE_URL = fixedUrl;
-    console.log('✅ NEXT.JS CONFIG: Converted DATABASE_URL to Prisma Cloud format');
-    console.log('- New DATABASE_URL protocol:', fixedUrl.split('://')[0]);
-    console.log('- Conversion completed BEFORE Prisma schema validation');
+    process.env.PRISMA_DATABASE_URL = fixedUrl;
+    console.log('✅ NEXT.JS CONFIG: Set PRISMA_DATABASE_URL with Prisma Cloud format');
+    console.log('- PRISMA_DATABASE_URL protocol:', fixedUrl.split('://')[0]);
+    console.log('- Schema now uses env("PRISMA_DATABASE_URL") instead of env("DATABASE_URL")');
+  } else if (originalUrl.startsWith('prisma://') || originalUrl.startsWith('prismapostgres://')) {
+    process.env.PRISMA_DATABASE_URL = originalUrl;
+    console.log('✅ NEXT.JS CONFIG: DATABASE_URL already in correct format, copied to PRISMA_DATABASE_URL');
   } else {
-    console.log('- DATABASE_URL already in correct format or unknown format');
+    console.log('⚠️ NEXT.JS CONFIG: Unknown DATABASE_URL format, copying as-is');
+    process.env.PRISMA_DATABASE_URL = originalUrl;
   }
 }
 
