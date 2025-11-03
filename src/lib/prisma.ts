@@ -6,10 +6,18 @@ import { PrismaClient } from '@prisma/client'
 // fix the environment variable before Prisma validates the schema
 
 // IMMEDIATE URL FIXING - Runs when module loads
-if (process.env.NODE_ENV === 'production' && process.env.VERCEL && process.env.DATABASE_URL) {
+if (process.env.NODE_ENV === 'production' && process.env.DATABASE_URL) {
   console.log('🚨 EMERGENCY URL CONVERSION - Schema validation fix')
+  console.log('- Environment:', {
+    NODE_ENV: process.env.NODE_ENV,
+    VERCEL: process.env.VERCEL,
+    VERCEL_ENV: process.env.VERCEL_ENV,
+    hasDatabase: !!process.env.DATABASE_URL
+  })
+  
   const originalUrl = process.env.DATABASE_URL
   console.log('- Original DATABASE_URL protocol:', originalUrl.split('://')[0])
+  console.log('- Original URL first 50 chars:', originalUrl.substring(0, 50) + '...')
   
   // Check if conversion is needed
   if (originalUrl.startsWith('postgresql://') || originalUrl.startsWith('postgres://')) {
@@ -18,9 +26,12 @@ if (process.env.NODE_ENV === 'production' && process.env.VERCEL && process.env.D
     process.env.DATABASE_URL = fixedUrl
     console.log('✅ CONVERTED DATABASE_URL for schema validation')
     console.log('- New DATABASE_URL protocol:', fixedUrl.split('://')[0])
+    console.log('- New URL first 50 chars:', fixedUrl.substring(0, 50) + '...')
     console.log('- Conversion completed BEFORE schema validation')
+  } else if (originalUrl.startsWith('prisma://') || originalUrl.startsWith('prismapostgres://')) {
+    console.log('- URL already in correct Prisma Cloud format')
   } else {
-    console.log('- No conversion needed - URL already in correct format')
+    console.log('- WARNING: Unknown URL format:', originalUrl.split('://')[0])
   }
 }
 
