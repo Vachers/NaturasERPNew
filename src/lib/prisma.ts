@@ -1,96 +1,107 @@
 import { PrismaClient } from '@prisma/client'
 
-// 🆘 EMERGENCY DATABASE CONNECTION - SIMPLIFIED APPROACH
-// This is a simplified, production-ready database connection
-// Removing all complex URL conversion logic that may be causing issues
+// 🚨 ULTRA-SIMPLIFIED DATABASE CONNECTION FOR NEON POSTGRESQL
+// Focusing only on DATABASE_URL with enhanced error reporting
 
-console.log('🆘 EMERGENCY PRISMA CLIENT INITIALIZATION')
-console.log('Environment:', {
+console.log('🔗 ULTRA-SIMPLE PRISMA CLIENT INITIALIZATION')
+
+// Get the exact DATABASE_URL the user provided
+const databaseUrl = process.env.DATABASE_URL
+
+console.log('Environment Check:', {
   NODE_ENV: process.env.NODE_ENV,
   VERCEL: !!process.env.VERCEL,
-  hasDatabase: !!process.env.DATABASE_URL,
-  hasPostgres: !!process.env.POSTGRES_URL,
-  hasPrismaUrl: !!process.env.POSTGRES_PRISMA_URL
+  HAS_DATABASE_URL: !!databaseUrl,
+  URL_PREFIX: databaseUrl ? databaseUrl.substring(0, 30) + '...' : 'NOT SET'
 })
 
-// EMERGENCY DATABASE URL PRIORITY
-function getEmergencyDatabaseUrl(): string | null {
-  // Try environment variables in production-proven order
-  const candidates = [
-    process.env.POSTGRES_PRISMA_URL,     // Vercel Postgres (pooled)
-    process.env.POSTGRES_URL,            // Vercel Postgres (direct)
-    process.env.DATABASE_URL,            // General fallback
-    process.env.POSTGRES_URL_NON_POOLING // Vercel Postgres (non-pooled)
-  ]
-  
-  for (const url of candidates) {
-    if (url && url.trim()) {
-      console.log(`✅ Found database URL: ${url.split('://')[0]}://...`)
-      return url.trim()
-    }
-  }
-  
-  console.error('❌ NO DATABASE URL FOUND!')
-  return null
+if (!databaseUrl) {
+  console.error('❌ NO DATABASE_URL FOUND!')
+  console.error('Available environment variables:', Object.keys(process.env).filter(key => key.includes('DATABASE') || key.includes('POSTGRES')))
+  throw new Error('DATABASE_URL environment variable is required')
 }
 
-const databaseUrl = getEmergencyDatabaseUrl()
-
-if (!databaseUrl && process.env.NODE_ENV === 'production') {
-  throw new Error('🚨 EMERGENCY: No database URL available in production!')
-}
-
-// SIMPLIFIED PRISMA CLIENT - NO COMPLEX LOGIC
+// Ultra-simple Prisma client - no complex logic, just direct connection
 const globalForPrisma = globalThis as unknown as { prisma: PrismaClient | undefined }
 
-const createEmergencyPrismaClient = () => {
-  console.log('🔗 Creating emergency Prisma client...')
+const createUltraSimplePrismaClient = () => {
+  console.log('🛠️ Creating ultra-simple Prisma client...')
   
-  if (!databaseUrl) {
-    throw new Error('Database URL not found')
+  try {
+    const client = new PrismaClient({
+      datasources: {
+        db: {
+          url: databaseUrl
+        }
+      },
+      log: process.env.NODE_ENV === 'development' 
+        ? ['query', 'error', 'warn', 'info']
+        : ['error'],
+      errorFormat: 'pretty'
+    })
+    
+    console.log('✅ Prisma client created successfully')
+    return client
+  } catch (error) {
+    console.error('❌ Failed to create Prisma client:', error)
+    throw error
   }
-  
-  const client = new PrismaClient({
-    datasources: {
-      db: {
-        url: databaseUrl
-      }
-    },
-    log: process.env.NODE_ENV === 'development'
-      ? ['query', 'error', 'warn']
-      : ['error'],
-    errorFormat: 'pretty'
-  })
-  
-  // Test connection immediately
-  client.$connect()
-    .then(() => {
-      console.log('✅ Emergency database connection established')
-    })
-    .catch((error) => {
-      console.error('❌ Emergency database connection failed:', error)
-      console.error('URL being used:', databaseUrl?.substring(0, 50) + '...')
-    })
-  
-  return client
 }
 
-export const prisma = globalForPrisma.prisma ?? createEmergencyPrismaClient()
+export const prisma = globalForPrisma.prisma ?? createUltraSimplePrismaClient()
 
+// Store in global only in development to prevent hot reload issues
 if (process.env.NODE_ENV !== 'production') {
   globalForPrisma.prisma = prisma
 }
 
 export default prisma
 
-// Emergency connection test function
+// Simple connection test function
 export async function testDatabaseConnection() {
   try {
+    console.log('🧪 Testing database connection...')
     await prisma.$queryRaw`SELECT 1 as test`
-    console.log('✅ Database connection test successful')
-    return true
+    console.log('✅ Database connection test SUCCESSFUL')
+    return { success: true, error: null }
   } catch (error) {
-    console.error('❌ Database connection test failed:', error)
-    return false
+    console.error('❌ Database connection test FAILED:', error)
+    return { success: false, error: error.message }
+  }
+}
+
+// Enhanced connection test with detailed error reporting
+export async function detailedConnectionTest() {
+  try {
+    console.log('🔍 Running detailed connection test...')
+    
+    // Test basic connection
+    await prisma.$connect()
+    console.log('✅ Prisma $connect successful')
+    
+    // Test simple query
+    const result = await prisma.$queryRaw`SELECT version() as db_version`
+    console.log('✅ Database query successful:', result)
+    
+    // Test if we can access tables (without failing if they don't exist)
+    try {
+      await prisma.$queryRaw`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public'`
+      console.log('✅ Can access database schema')
+    } catch (schemaError) {
+      console.log('⚠️ Schema access issue (may be normal):', schemaError.message)
+    }
+    
+    return { 
+      success: true, 
+      error: null,
+      details: 'All connection tests passed'
+    }
+  } catch (error) {
+    console.error('❌ Detailed connection test failed:', error)
+    return { 
+      success: false, 
+      error: error.message,
+      details: error.stack
+    }
   }
 }
