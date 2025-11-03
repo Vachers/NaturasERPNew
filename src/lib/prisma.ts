@@ -28,7 +28,16 @@ function fixDatabaseUrl() {
   
   if (availableUrl) {
     let fixedUrl = availableUrl.trim()
-    console.log('🔍 Original URL format:', fixedUrl.substring(0, Math.min(30, fixedUrl.length)) + '...')
+    console.log('🔍 DETAILED URL ANALYSIS:')
+    console.log('- Original URL length:', fixedUrl.length)
+    console.log('- Original URL first 50 chars:', fixedUrl.substring(0, 50) + '...')
+    console.log('- Original URL protocol:', fixedUrl.split('://')[0])
+    console.log('- Environment context:', {
+      NODE_ENV: process.env.NODE_ENV,
+      VERCEL: process.env.VERCEL,
+      isProduction: process.env.NODE_ENV === 'production',
+      isVercel: !!process.env.VERCEL
+    })
     
     // MySQL to PostgreSQL conversion
     if (fixedUrl.startsWith('mysql://')) {
@@ -38,40 +47,81 @@ function fixDatabaseUrl() {
     
     // PRODUCTION: Convert to Prisma Cloud format if needed
     if (process.env.NODE_ENV === 'production' && process.env.VERCEL) {
+      console.log('🏭 PRODUCTION CONVERSION LOGIC TRIGGERED')
       // If DATABASE_URL exists but missing PostgreSQL env vars, assume Prisma Cloud needed
       const hasPrismaVars = process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL
+      console.log('- Has Prisma vars:', hasPrismaVars)
+      console.log('- Current URL starts with prisma://', fixedUrl.startsWith('prisma://'))
+      console.log('- Current URL starts with prismagres://', fixedUrl.startsWith('prismagres://'))
       
       if (!hasPrismaVars && !fixedUrl.startsWith('prisma://') && !fixedUrl.startsWith('prismagres://')) {
+        console.log('🎯 ATTEMPTING URL CONVERSION...')
+        
         if (fixedUrl.startsWith('postgresql://') || fixedUrl.startsWith('postgres://')) {
-          // Convert PostgreSQL URL to Prisma Cloud format for production
+          console.log('✅ Converting postgresql/postgres URL to prisma://')
           fixedUrl = fixedUrl.replace(/^postgres(ql)?:\/\//, 'prisma://')
           console.log('🔄 Production: Converted to Prisma Cloud format (prisma://)')
         } else if (fixedUrl.includes('@') && fixedUrl.includes('/')) {
-          // Add prisma:// for production Vercel deployment
+          console.log('✅ Adding prisma:// protocol to unknown format URL')
           fixedUrl = 'prisma://' + fixedUrl.replace(/^[^:]+:\/\//, '')
           console.log('🔄 Production: Added prisma:// protocol for Prisma Cloud')
+        } else {
+          console.warn('⚠️ URL format not recognized for conversion:', {
+            hasAtSymbol: fixedUrl.includes('@'),
+            hasSlash: fixedUrl.includes('/'),
+            protocol: fixedUrl.split('://')[0]
+          })
         }
+        
+        console.log('🎯 CONVERSION RESULT:')
+        console.log('- New URL protocol:', fixedUrl.split('://')[0])
+        console.log('- New URL first 50 chars:', fixedUrl.substring(0, 50) + '...')
+      } else {
+        console.log('❌ CONVERSION SKIPPED - Conditions not met')
+        if (hasPrismaVars) console.log('  - Reason: Prisma vars already present')
+        if (fixedUrl.startsWith('prisma://')) console.log('  - Reason: Already prisma:// format')
+        if (fixedUrl.startsWith('prismagres://')) console.log('  - Reason: Already prismagres:// format')
       }
+    } else {
+      console.log('🏠 DEVELOPMENT MODE - No Prisma Cloud conversion needed')
     }
     
     // Add postgresql:// if missing but URL looks valid (development)
     if (!fixedUrl.match(/^(postgres|postgresql|prisma|prismagres):\/\//)) {
+      console.log('🔧 URL MISSING PROTOCOL - Adding default protocol')
       if (fixedUrl.includes('@') && fixedUrl.includes('/')) {
         const protocol = (process.env.NODE_ENV === 'production' && process.env.VERCEL) ? 'prisma://' : 'postgresql://'
         fixedUrl = protocol + fixedUrl.replace(/^[^:]+:\/\//, '')
         console.log(`🔄 Added ${protocol} protocol`)
       } else {
         console.error('❌ Invalid URL format, cannot fix automatically')
+        console.log('URL analysis:', {
+          hasAtSymbol: fixedUrl.includes('@'),
+          hasSlash: fixedUrl.includes('/'),
+          length: fixedUrl.length,
+          sample: fixedUrl.substring(0, 20)
+        })
         return availableUrl // Return original if can't fix
       }
     }
     
-    console.log('✅ Fixed URL format:', fixedUrl.substring(0, Math.min(30, fixedUrl.length)) + '...')
+    console.log('✅ FINAL URL ANALYSIS:')
+    console.log('- Final URL protocol:', fixedUrl.split('://')[0])
+    console.log('- Final URL first 50 chars:', fixedUrl.substring(0, 50) + '...')
+    console.log('- URL validation check:', {
+      startsWithPrisma: fixedUrl.startsWith('prisma://'),
+      startsWithPrismagres: fixedUrl.startsWith('prismagres://'),
+      startsWithPostgreSQL: fixedUrl.startsWith('postgresql://'),
+      startsWithPostgres: fixedUrl.startsWith('postgres://')
+    })
     
     // Override the environment variable BEFORE Prisma sees it
     if (fixedUrl !== availableUrl) {
       process.env.DATABASE_URL = fixedUrl
-      console.log('🔧 Environment variable DATABASE_URL updated')
+      console.log('🔧 Environment variable DATABASE_URL updated successfully')
+      console.log('🔧 New DATABASE_URL protocol:', process.env.DATABASE_URL.split('://')[0])
+    } else {
+      console.log('ℹ️ No URL changes needed - original URL maintained')
     }
     
     return fixedUrl
