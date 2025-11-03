@@ -64,7 +64,7 @@ export async function testDatabaseConnection() {
     await prisma.$queryRaw`SELECT 1 as test`
     console.log('✅ Database connection test SUCCESSFUL')
     return { success: true, error: null }
-  } catch (error) {
+  } catch (error: any) {
     console.error('❌ Database connection test FAILED:', error)
     return { success: false, error: error.message }
   }
@@ -96,10 +96,10 @@ export async function detailedConnectionTest() {
       error: null,
       details: 'All connection tests passed'
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('❌ Detailed connection test failed:', error)
-    return { 
-      success: false, 
+    return {
+      success: false,
       error: error.message,
       details: error.stack
     }
