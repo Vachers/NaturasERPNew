@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client'
+import bcrypt from 'bcryptjs'
 
 const prisma = new PrismaClient()
 
@@ -46,16 +47,73 @@ async function main() {
     })
   }
 
-  // 2. Admin User
-  console.log('👤 Admin kullanıcısı oluşturuluyor...')
+  // 2. Demo Users with hashed passwords
+  console.log('👤 Demo kullanıcıları oluşturuluyor...')
+  
+  // Hash the demo password (123456)
+  const hashedPassword = await bcrypt.hash('123456', 10)
+  
+  const demoUsers = [
+    {
+      email: 'admin@pareto.com',
+      name: 'Sistem Yöneticisi',
+      password: hashedPassword,
+      role: 'ADMIN' as const,
+      department: 'Bilgi İşlem',
+      isActive: true
+    },
+    {
+      email: 'mudur@pareto.com',
+      name: 'Ahmet Yılmaz',
+      password: hashedPassword,
+      role: 'MANAGER' as const,
+      department: 'Üretim',
+      isActive: true
+    },
+    {
+      email: 'kullanici@pareto.com',
+      name: 'Fatma Demir',
+      password: hashedPassword,
+      role: 'USER' as const,
+      department: 'Kalite Kontrol',
+      isActive: true
+    },
+    {
+      email: 'izleyici@pareto.com',
+      name: 'Mehmet Öztürk',
+      password: hashedPassword,
+      role: 'VIEWER' as const,
+      department: 'Lojistik',
+      isActive: true
+    }
+  ]
+  
+  for (const user of demoUsers) {
+    await prisma.user.upsert({
+      where: { email: user.email },
+      update: {
+        password: hashedPassword,
+        name: user.name,
+        role: user.role,
+        department: user.department,
+        isActive: user.isActive
+      },
+      create: user
+    })
+  }
+  
+  // Keep the old admin for backward compatibility
   const adminUser = await prisma.user.upsert({
     where: { email: 'admin@paretoerp.com' },
-    update: {},
+    update: {
+      password: hashedPassword
+    },
     create: {
       email: 'admin@paretoerp.com',
       name: 'System Administrator',
-      password: '$2a$10$rOGVvUWp.i8/8eVK8K8z6.8K8K8K8K8K8K8K8K8K8K8K8K8K8K8', // 'admin123'
+      password: hashedPassword,
       role: 'ADMIN',
+      department: 'Bilgi İşlem',
       isActive: true
     }
   })

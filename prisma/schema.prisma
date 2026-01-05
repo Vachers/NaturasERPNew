@@ -13,6 +13,8 @@ model User {
   name          String
   password      String
   role          UserRole      @default(USER)
+  avatar        String?
+  department    String?
   isActive      Boolean       @default(true)
   lastLogin     DateTime?
   createdAt     DateTime      @default(now())

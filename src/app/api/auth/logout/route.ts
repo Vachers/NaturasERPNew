@@ -1,64 +1,33 @@
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest, NextResponse } from 'next/server'
 
-// POST /api/auth/logout - User logout
 export async function POST(request: NextRequest) {
   try {
+    // Create response
     const response = NextResponse.json({
       success: true,
-      message: "Çıkış başarılı"
+      message: 'Çıkış başarılı'
     })
 
-    // Clear the authentication cookie
-    response.cookies.set("pareto-token", "", {
+    // Clear the auth cookie
+    response.cookies.set('pareto-token', '', {
       httpOnly: true,
-      secure: true,
-      sameSite: "lax",
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
       maxAge: 0, // Expire immediately
-      path: "/"
+      path: '/'
     })
 
     return response
-
   } catch (error) {
-    console.error("Logout error:", error)
+    console.error('Logout error:', error)
     return NextResponse.json(
-      { 
-        success: false, 
-        error: "Çıkış işlemi başarısız",
-        details: error instanceof Error ? error.message : "Bilinmeyen hata"
-      },
+      { success: false, error: 'Çıkış işlemi sırasında bir hata oluştu' },
       { status: 500 }
     )
   }
 }
 
-// GET /api/auth/logout - Alternative logout method  
 export async function GET(request: NextRequest) {
-  try {
-    const response = NextResponse.json({
-      success: true,
-      message: "Çıkış başarılı"
-    })
-
-    // Clear the authentication cookie
-    response.cookies.set("pareto-token", "", {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax", 
-      maxAge: 0,
-      path: "/"
-    })
-
-    return response
-
-  } catch (error) {
-    console.error("Logout error:", error)
-    return NextResponse.json(
-      { 
-        success: false, 
-        error: "Çıkış işlemi başarısız"
-      },
-      { status: 500 }
-    )
-  }
+  // Also support GET for simple logout links
+  return POST(request)
 }
