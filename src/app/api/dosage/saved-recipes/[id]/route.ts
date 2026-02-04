@@ -4,11 +4,13 @@ import { prisma } from "@/lib/prisma"
 // GET - Tek reçete detayı
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await context.params
+    
     const recipe = await prisma.dosageRecipe.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         items: {
           include: {
@@ -38,11 +40,13 @@ export async function GET(
 // DELETE - Reçete sil
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await context.params
+    
     await prisma.dosageRecipe.delete({
-      where: { id: params.id },
+      where: { id },
     })
 
     return NextResponse.json({

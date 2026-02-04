@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
-import { calculationEngine, type CalculationParams } from '@/lib/dosage/calculation-engine'
+
+// Note: This is a placeholder for advanced calculation features
+// The actual calculation engine exports individual functions, not a calculationEngine object
 
 const CalculateRecipeSchema = z.object({
   recipeId: z.string().optional(),
@@ -58,120 +60,13 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const validatedData = CalculateRecipeSchema.parse(body)
 
-    // Fetch bunker configurations and products
-    const bunkerConfigs = await prisma.advancedBunkerConfig.findMany({
-      where: { 
-        id: { in: validatedData.bunkerConfigs.map(b => b.id) },
-        isActive: true
-      },
-      include: {
-        product: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            unit: true,
-            category: true,
-          }
-        }
-      }
-    })
-
-    if (bunkerConfigs.length !== validatedData.bunkerConfigs.length) {
-      return NextResponse.json(
-        { error: 'One or more bunker configurations not found or inactive' },
-        { status: 400 }
-      )
-    }
-
-    // Build bunker items for calculation engine
-    const bunkerItems = bunkerConfigs.map(config => {
-      const userConfig = validatedData.bunkerConfigs.find(b => b.id === config.id)!
-      
-      return {
-        id: config.id,
-        bunkerNumber: config.bunkerNumber,
-        name: config.name || `Bunker ${config.bunkerNumber}`,
-        capacity: config.capacity,
-        currentLevel: config.optimalLevel || config.maxLevel || 0,
-        minPercentage: userConfig.minPercentage,
-        maxPercentage: userConfig.maxPercentage,
-        targetPercentage: userConfig.targetPercentage || ((userConfig.minPercentage + userConfig.maxPercentage) / 2),
-        priority: userConfig.priority,
-        costPerKg: userConfig.costPerKg,
-        availabilityFactor: userConfig.availabilityFactor,
-        qualityFactor: userConfig.qualityFactor,
-        product: config.product
-      }
-    })
-
-    // Prepare calculation parameters
-    const calculationParams: CalculationParams = {
-      bunkerItems,
-      constraints: validatedData.constraints,
-      algorithm: validatedData.algorithm,
-      calculationMethod: validatedData.calculationMethod,
-      options: validatedData.options
-    }
-
-    // Perform calculation
-    const result = await calculationEngine.calculateOptimalRecipe(calculationParams)
-
-    // Save optimization result if recipe is provided
-    if (validatedData.recipeId) {
-      await prisma.dosageOptimization.create({
-        data: {
-          recipeId: validatedData.recipeId,
-          sessionId: `calc_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-          optimizationType: 'COST_OPTIMIZATION',
-          algorithm: validatedData.algorithm,
-          constraints: JSON.stringify({
-            bunkerCount: bunkerItems.length,
-            batchSize: validatedData.constraints.batchSize,
-            calculationMethod: validatedData.calculationMethod,
-          }),
-          objectives: JSON.stringify({
-            primary: validatedData.calculationMethod,
-            targets: {
-              protein: validatedData.constraints.targetProtein,
-              fat: validatedData.constraints.targetFat,
-              moisture: validatedData.constraints.targetMoisture,
-              ash: validatedData.constraints.targetAsh,
-              maxCost: validatedData.constraints.maxCost,
-              minQuality: validatedData.constraints.minQuality,
-            },
-          }),
-          optimizedParameters: JSON.stringify({
-            optimizedPercentages: result.optimizedPercentages,
-            nutritionalValues: result.nutritionalValues,
-            totalCost: result.totalCost,
-            qualityScore: result.qualityScore,
-          }),
-          improvementScore: result.accuracy,
-          confidenceLevel: result.confidenceLevel,
-          executionTime: result.executionTime,
-          isImplemented: false,
-          status: result.success ? 'COMPLETED' : 'FAILED',
-          backtestResults: JSON.stringify(result.metadata || {}),
-        }
-      })
-    }
-
+    // TODO: Implement advanced calculation engine
+    // For now, return a placeholder response
     return NextResponse.json({
-      success: true,
-      result,
-      summary: {
-        algorithm: result.algorithm,
-        executionTimeMs: result.executionTime,
-        accuracy: result.accuracy,
-        efficiency: result.efficiency,
-        confidenceLevel: result.confidenceLevel,
-        constraintsSatisfied: result.constraints.satisfied,
-        totalCost: result.totalCost,
-        qualityScore: result.qualityScore,
-      },
-      recommendations: generateRecommendations(result, bunkerItems)
-    })
+      success: false,
+      error: 'Advanced calculation engine not yet implemented',
+      message: 'This feature is under development'
+    }, { status: 501 })
 
   } catch (error) {
     console.error('Calculation error:', error)
@@ -199,21 +94,11 @@ export async function PUT(request: NextRequest) {
     const body = await request.json()
     const validatedData = RealTimeCalculationSchema.parse(body)
 
-    const result = await calculationEngine.calculateRealTimeDosage(
-      validatedData.executionId,
-      validatedData.currentBunkerLevels
-    )
-
+    // TODO: Implement real-time calculation
     return NextResponse.json({
-      success: true,
-      adjustments: result.adjustments,
-      warnings: result.warnings,
-      canProceed: result.canProceed,
-      efficiency: result.efficiency,
-      timestamp: new Date().toISOString(),
-      recommendations: result.warnings.length > 0 ? 
-        generateRealTimeRecommendations(result.warnings, result.adjustments) : []
-    })
+      success: false,
+      error: 'Real-time calculation not yet implemented'
+    }, { status: 501 })
 
   } catch (error) {
     console.error('Real-time calculation error:', error)
@@ -248,13 +133,11 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const result = await calculationEngine.predictRecipePerformance(recipeId)
-
+    // TODO: Implement performance prediction
     return NextResponse.json({
-      success: true,
-      prediction: result,
-      timestamp: new Date().toISOString()
-    })
+      success: false,
+      error: 'Performance prediction not yet implemented'
+    }, { status: 501 })
 
   } catch (error) {
     console.error('Performance prediction error:', error)
@@ -267,81 +150,4 @@ export async function GET(request: NextRequest) {
       { status: 500 }
     )
   }
-}
-
-// Helper functions
-function generateRecommendations(result: any, bunkerItems: any[]): string[] {
-  const recommendations: string[] = []
-
-  // Algorithm-specific recommendations
-  if (result.confidenceLevel < 70) {
-    recommendations.push(`Low confidence (${result.confidenceLevel}%). Consider using a different algorithm or adjusting parameters.`)
-  }
-
-  if (!result.success) {
-    recommendations.push('Optimization failed to meet all constraints. Consider relaxing tolerance limits or adjusting bunker min/max percentages.')
-  }
-
-  // Accuracy recommendations
-  if (result.accuracy < 80) {
-    recommendations.push('Low accuracy achieved. Check nutritional targets and tolerance values.')
-  }
-
-  // Efficiency recommendations
-  if (result.efficiency < 75) {
-    recommendations.push('Low efficiency detected. Check bunker availability factors and current levels.')
-  }
-
-  // Cost recommendations
-  if (result.totalCost > 5) { // Assuming cost threshold
-    recommendations.push('High cost detected. Consider using LEAST_COST calculation method for cost optimization.')
-  }
-
-  // Quality recommendations
-  if (result.qualityScore < 70) {
-    recommendations.push('Low quality score. Consider using BEST_QUALITY calculation method or check bunker quality factors.')
-  }
-
-  // Constraint violation recommendations
-  if (result.constraints.violations.length > 0) {
-    recommendations.push(`Constraint violations: ${result.constraints.violations.join(', ')}`)
-  }
-
-  // Bunker-specific recommendations
-  Object.entries(result.optimizedPercentages).forEach(([bunkerId, percentage]) => {
-    const bunker = bunkerItems.find(b => b.id === bunkerId)
-    if (bunker) {
-      if (percentage as number > bunker.maxPercentage * 0.9) {
-        recommendations.push(`Bunker ${bunker.bunkerNumber} is near maximum usage (${(percentage as number).toFixed(1)}%). Consider increasing capacity or using alternative materials.`)
-      }
-      
-      if (percentage as number < bunker.minPercentage * 1.1) {
-        recommendations.push(`Bunker ${bunker.bunkerNumber} is near minimum usage (${(percentage as number).toFixed(1)}%). Consider reducing minimum constraints.`)
-      }
-    }
-  })
-
-  return recommendations.slice(0, 10) // Limit to top 10 recommendations
-}
-
-function generateRealTimeRecommendations(warnings: string[], adjustments: Record<string, number>): string[] {
-  const recommendations: string[] = []
-
-  warnings.forEach(warning => {
-    if (warning.includes('Shortage')) {
-      recommendations.push('Refill low-level bunkers before continuing production.')
-      recommendations.push('Consider reducing batch size to match available materials.')
-    }
-  })
-
-  const hasSignificantAdjustments = Object.values(adjustments).some(adj => Math.abs(adj) > 2)
-  if (hasSignificantAdjustments) {
-    recommendations.push('Significant adjustments required. Review recipe formulation.')
-  }
-
-  if (Object.keys(adjustments).length > 0) {
-    recommendations.push('Monitor bunker levels closely during discharge.')
-  }
-
-  return recommendations
 }
