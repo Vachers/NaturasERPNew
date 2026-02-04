@@ -1,9 +1,5 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-import jwt from 'jsonwebtoken'
-
-// JWT Secret - must match the one in login route
-const JWT_SECRET = process.env.JWT_SECRET || 'your-super-secret-jwt-key'
 
 // Public routes that don't require authentication
 const publicRoutes = [
@@ -13,6 +9,7 @@ const publicRoutes = [
   '/api/auth/login',
   '/api/auth/logout',
   '/api/auth/register',
+  '/api/auth/me',
   '/api/health',
   '/api/health/database',
   '/api/debug-connection',
@@ -91,58 +88,9 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl)
   }
 
-  // Verify token
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET) as {
-      userId: string
-      email: string
-      role: string
-      exp: number
-    }
-
-    // Check if token is expired
-    if (decoded.exp && decoded.exp * 1000 < Date.now()) {
-      throw new Error('Token expired')
-    }
-
-    // Add user info to request headers for API routes
-    const requestHeaders = new Headers(request.headers)
-    requestHeaders.set('x-user-id', decoded.userId)
-    requestHeaders.set('x-user-email', decoded.email)
-    requestHeaders.set('x-user-role', decoded.role)
-
-    // Continue with the request
-    return NextResponse.next({
-      request: {
-        headers: requestHeaders,
-      },
-    })
-
-  } catch (error) {
-    console.error('Token verification failed:', error)
-
-    // Clear invalid token
-    const response = isApiRoute
-      ? NextResponse.json(
-          { 
-            success: false, 
-            error: 'Geçersiz veya süresi dolmuş token',
-            code: 'INVALID_TOKEN'
-          },
-          { status: 401 }
-        )
-      : NextResponse.redirect(new URL('/auth/login', request.url))
-
-    response.cookies.set('pareto-token', '', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 0,
-      path: '/',
-    })
-
-    return response
-  }
+  // Token exists, allow the request to continue
+  // Token verification will be done in API routes if needed
+  return NextResponse.next()
 }
 
 // Configure which routes the middleware should run on

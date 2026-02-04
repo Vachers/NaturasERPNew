@@ -1,7 +1,7 @@
 "use client"
 
 import React from "react"
-import { Bell, Moon, Sun, User, Search, LogOut, Settings } from "lucide-react"
+import { Bell, User, Search, LogOut, Settings } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,7 +14,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { useTheme } from "next-themes"
 import { Badge } from "@/components/ui/badge"
 import { useRouter } from "next/navigation"
 
@@ -23,7 +22,6 @@ interface TopbarProps {
 }
 
 export function Topbar({ className }: TopbarProps) {
-  const { theme, setTheme } = useTheme()
   const router = useRouter()
 
   const handleLogout = () => {
@@ -38,10 +36,10 @@ export function Topbar({ className }: TopbarProps) {
 
   return (
     <header className={cn(
-      "sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60",
+      "sticky top-0 z-50 w-full bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60",
       className
     )}>
-      <div className="flex h-16 items-center justify-between px-4 lg:px-6">
+      <div className="flex h-20 items-center justify-between px-4 lg:px-6 border-b">
         {/* Search */}
         <div className="flex-1 max-w-md">
           <div className="relative hidden sm:block">
@@ -61,17 +59,6 @@ export function Topbar({ className }: TopbarProps) {
             <Search className="h-[1.1rem] w-[1.1rem]" />
             <span className="sr-only">Arama</span>
           </Button>
-          {/* Theme toggle */}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-            className="h-9 w-9 rounded-lg hover:bg-gray-100"
-          >
-            <Sun className="h-[1.1rem] w-[1.1rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-            <Moon className="absolute h-[1.1rem] w-[1.1rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-            <span className="sr-only">Tema değiştir</span>
-          </Button>
 
           {/* Notifications */}
           <Button variant="ghost" size="icon" className="relative h-9 w-9 rounded-lg hover:bg-gray-100">
@@ -90,7 +77,7 @@ export function Topbar({ className }: TopbarProps) {
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="relative h-9 w-9 rounded-lg hover:bg-gray-100 p-0">
                 <Avatar className="h-8 w-8">
-                  <AvatarFallback className="bg-blue-100 text-blue-700 font-semibold text-sm">AD</AvatarFallback>
+                  <AvatarFallback className="bg-green-100 text-green-700 font-semibold text-sm">AD</AvatarFallback>
                 </Avatar>
               </Button>
             </DropdownMenuTrigger>
@@ -99,7 +86,7 @@ export function Topbar({ className }: TopbarProps) {
                 <div className="flex flex-col space-y-1">
                   <p className="text-sm font-medium leading-none">Admin User</p>
                   <p className="text-xs leading-none text-muted-foreground">
-                    admin@pareto.com
+                    admin@naturafeed.com
                   </p>
                 </div>
               </DropdownMenuLabel>

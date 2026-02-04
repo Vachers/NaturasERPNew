@@ -12,12 +12,12 @@ interface MainLayoutProps {
 export function MainLayout({ children }: MainLayoutProps) {
   return (
     <SidebarProvider>
-      <div className="flex h-screen bg-background">
+      <div className="flex h-screen bg-background overflow-hidden">
         <Sidebar />
-        <div className="flex flex-1 flex-col">
+        <div className="flex flex-1 flex-col overflow-hidden">
           <Topbar />
-          <main className="flex-1 bg-gray-50/50 p-8 pt-6">
-            <div className="w-full min-h-full">
+          <main className="flex-1 bg-gray-50/50 overflow-y-auto">
+            <div className="w-full min-h-full p-8 pt-6">
               {children}
             </div>
           </main>

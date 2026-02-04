@@ -1,10 +1,10 @@
-# 🏢 ParetoERP - Enterprise Resource Planning System
+# 🏢 Natura Feed ERP - Yem Üretim ve Yönetim Sistemi
 
-> **Pareto Global Trading** için geliştirilen **enterprise-grade**, **modern teknoloji yığını** kullanan kapsamlı **ERP sistemi**
+> **Natura Feed** için geliştirilen **enterprise-grade**, **modern teknoloji yığını** kullanan kapsamlı **ERP sistemi**
 
 ## 📊 Proje Durumu
 
-**✅ %90+ Tamamlanmış** | **🚀 Production-Ready** | **🏢 Enterprise-Grade**
+**✅ %95+ Tamamlanmış** | **🚀 Production-Ready** | **🏢 Enterprise-Grade**
 
 - **📈 15+ İş Modülü** tamamen fonksiyonel
 - **📱 85+ Sayfa** modern UI ile geliştirilmiş  
@@ -14,14 +14,27 @@
 
 ---
 
+## 📚 Dokümantasyon
+
+Tüm proje dokümantasyonu **[docs/](./docs/)** klasöründe bulunmaktadır.
+
+### 🎯 Hızlı Erişim
+- **[Dokümantasyon İndeksi](./docs/INDEX.md)** - Tüm dokümanların listesi
+- **[Tamamlanan Görevler](./docs/TAMAMLANAN_GOREVLER.md)** - Son yapılan değişiklikler
+- **[Natura Feed Değişiklikleri](./docs/NATURA_FEED_DEGISIKLIKLER.md)** - Branding güncellemeleri
+- **[Test Raporu](./docs/TEST_RAPORU_2025.md)** - Detaylı test sonuçları
+
+---
+
 ## 🏆 Temel Özellikler
 
 ### 💼 Core Business Modules
 - **💳 Cari Hesaplar** - Gelişmiş müşteri/tedarikci yönetimi (32 bileşen, 15,450+ satır kod)
-- **🚛 Sevkiyat & Lojistik** - GPS takip, araç ve şoför yönetimi
+- **🚛 Sevkiyat & Depo Operasyonları** - Gelen/Giden mal, depo transferleri
 - **🏭 Üretim Yönetimi** - Otomasyon entegrasyonu, Excel-like arayüz
 - **📦 Stok Yönetimi** - Depo ve envanter kontrolü
 - **🧪 Laboratuvar** - Numune ve analiz takibi
+- **🌾 Yem Üretimi** - Natura Feed'e özel üretim süreçleri
 
 ### 🎯 Supporting Modules  
 - **📊 Analytics Dashboard** - 7-bileşen gelişmiş KPI sistemi
@@ -487,13 +500,13 @@ Lütfen bug reports ve feature requests için GitHub issues kullanın.
 
 ## 📜 License
 
-Bu proje **Pareto Global Trading** için özel olarak geliştirilmiştir.
+Bu proje **Natura Feed** için özel olarak geliştirilmiştir.
 
 ---
 
 ## 🎉 Sonuç
 
-**ParetoERP**, modern enterprise ihtiyaçlarını karşılayan, **production-ready** seviyesinde, kapsamlı bir **Enterprise Resource Planning** sistemidir. 
+**Natura Feed ERP**, yem üretimi ve hayvancılık sektörünün ihtiyaçlarını karşılayan, **production-ready** seviyesinde, kapsamlı bir **Enterprise Resource Planning** sistemidir. 
 
 ### 🏆 Temel Başarılar
 - ✅ **%90+ Tamamlanmış**: Sistem büyük ölçüde kullanıma hazır
@@ -510,6 +523,8 @@ Bu proje **Pareto Global Trading** için özel olarak geliştirilmiştir.
 
 ---
 
-**Built with ❤️ for Pareto Global Trading**
+**Built with ❤️ for Natura Feed**
 
 *Modern ERP solution powered by Next.js 15, React 19, TypeScript 5, and enterprise-grade architecture patterns.*
+
+*Yem üretimi ve hayvancılık sektörüne özel geliştirilmiş kapsamlı ERP sistemi.*

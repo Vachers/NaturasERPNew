@@ -50,6 +50,9 @@ export enum PaymentMethod {
 
 /** Current Account Categories - Cari Kategorileri */
 export enum CurrentAccountCategory {
+  CUSTOMER = 'MUSTERI',        // Müşteri
+  SUPPLIER = 'TEDARIKCI',      // Tedarikçi
+  BOTH = 'MUSTERI_TEDARIKCI',  // Müşteri/Tedarikçi
   A_CLASS = 'A_SINIF',         // A Sınıfı
   B_CLASS = 'B_SINIF',         // B Sınıfı
   C_CLASS = 'C_SINIF',         // C Sınıfı

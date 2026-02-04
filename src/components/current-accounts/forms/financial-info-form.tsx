@@ -9,6 +9,8 @@ import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { CurrentAccountCategory, RiskLevel } from '@/types/current-accounts';
 import { useState, useEffect } from 'react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Plus } from 'lucide-react';
 
 interface FinancialInfoFormData {
   // Financial Limits
@@ -44,6 +46,9 @@ interface FinancialInfoFormProps {
 }
 
 const categoryOptions = [
+  { value: CurrentAccountCategory.CUSTOMER, label: 'Müşteri', description: 'Müşteri hesabı' },
+  { value: CurrentAccountCategory.SUPPLIER, label: 'Tedarikçi', description: 'Tedarikçi hesabı' },
+  { value: CurrentAccountCategory.BOTH, label: 'Müşteri/Tedarikçi', description: 'Hem müşteri hem tedarikçi' },
   { value: CurrentAccountCategory.A_CLASS, label: 'A Sınıfı', description: 'En yüksek öncelikli müşteriler' },
   { value: CurrentAccountCategory.B_CLASS, label: 'B Sınıfı', description: 'Orta seviye müşteriler' },
   { value: CurrentAccountCategory.C_CLASS, label: 'C Sınıfı', description: 'Standart müşteriler' },
@@ -51,6 +56,15 @@ const categoryOptions = [
   { value: CurrentAccountCategory.REGULAR, label: 'Normal', description: 'Standart hizmet seviyesi' },
   { value: CurrentAccountCategory.RISKY, label: 'Riskli', description: 'Özel takip gereken hesaplar' },
   { value: CurrentAccountCategory.BLACKLIST, label: 'Kara Liste', description: 'İşlem yapılmayacak hesaplar' },
+];
+
+// Mock sales representatives - Bu gerçek uygulamada API'den gelecek
+const salesRepresentatives = [
+  { id: '1', name: 'Ahmet Yılmaz', department: 'Satış' },
+  { id: '2', name: 'Ayşe Demir', department: 'Satış' },
+  { id: '3', name: 'Mehmet Kaya', department: 'Satış' },
+  { id: '4', name: 'Fatma Şahin', department: 'Satış' },
+  { id: '5', name: 'Ali Çelik', department: 'Satış' },
 ];
 
 const riskLevelOptions = [
@@ -70,6 +84,37 @@ const mockSalesReps = [
 
 export function FinancialInfoForm({ data, onDataChange, onNext, onPrevious, onCancel }: FinancialInfoFormProps) {
   const [calculatedRiskScore, setCalculatedRiskScore] = useState<number>(0);
+  const [isAddRepModalOpen, setIsAddRepModalOpen] = useState(false);
+  const [newRepName, setNewRepName] = useState('');
+  const [newRepDepartment, setNewRepDepartment] = useState('');
+  const [newRepPhone, setNewRepPhone] = useState('');
+  const [newRepEmail, setNewRepEmail] = useState('');
+  const [localSalesReps, setLocalSalesReps] = useState(salesRepresentatives);
+
+  const handleAddSalesRep = () => {
+    if (!newRepName.trim()) {
+      alert('Lütfen temsilci adını girin');
+      return;
+    }
+    
+    const newRep = {
+      id: `${Date.now()}`,
+      name: newRepName,
+      department: newRepDepartment || 'Satış',
+      phone: newRepPhone,
+      email: newRepEmail
+    };
+    
+    setLocalSalesReps([...localSalesReps, newRep]);
+    onDataChange({ salesRepresentativeId: newRep.id });
+    
+    // Reset form
+    setNewRepName('');
+    setNewRepDepartment('');
+    setNewRepPhone('');
+    setNewRepEmail('');
+    setIsAddRepModalOpen(false);
+  };
 
   // Calculate risk score based on various factors
   useEffect(() => {
@@ -370,21 +415,91 @@ export function FinancialInfoForm({ data, onDataChange, onNext, onPrevious, onCa
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="salesRepresentativeId">Satış Temsilcisi</Label>
-                <Select
-                  value={data.salesRepresentativeId}
-                  onValueChange={(value) => onDataChange({ salesRepresentativeId: value })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Temsilci seçin" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {mockSalesReps.map((rep) => (
-                      <SelectItem key={rep.id} value={rep.id}>
-                        {rep.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="flex gap-2">
+                  <Select
+                    value={data.salesRepresentativeId}
+                    onValueChange={(value) => onDataChange({ salesRepresentativeId: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Temsilci seçin" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {localSalesReps.map((rep) => (
+                        <SelectItem key={rep.id} value={rep.id}>
+                          {rep.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Dialog open={isAddRepModalOpen} onOpenChange={setIsAddRepModalOpen}>
+                    <DialogTrigger asChild>
+                      <Button type="button" variant="outline" size="icon">
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>Yeni Satış Temsilcisi Ekle</DialogTitle>
+                        <DialogDescription>
+                          Yeni bir satış temsilcisi ekleyin
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4 py-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="newRepName">
+                            Ad Soyad <span className="text-red-500">*</span>
+                          </Label>
+                          <Input
+                            id="newRepName"
+                            value={newRepName}
+                            onChange={(e) => setNewRepName(e.target.value)}
+                            placeholder="Ahmet Yılmaz"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="newRepDepartment">Departman</Label>
+                          <Input
+                            id="newRepDepartment"
+                            value={newRepDepartment}
+                            onChange={(e) => setNewRepDepartment(e.target.value)}
+                            placeholder="Satış"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="newRepPhone">Telefon</Label>
+                          <Input
+                            id="newRepPhone"
+                            value={newRepPhone}
+                            onChange={(e) => setNewRepPhone(e.target.value)}
+                            placeholder="+90 555 123 4567"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="newRepEmail">E-posta</Label>
+                          <Input
+                            id="newRepEmail"
+                            type="email"
+                            value={newRepEmail}
+                            onChange={(e) => setNewRepEmail(e.target.value)}
+                            placeholder="ahmet@naturafeed.com"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setIsAddRepModalOpen(false)}
+                        >
+                          İptal
+                        </Button>
+                        <Button type="button" onClick={handleAddSalesRep}>
+                          Temsilci Ekle
+                        </Button>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
+                </div>
               </div>
 
               <div className="space-y-2">

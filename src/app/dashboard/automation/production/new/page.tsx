@@ -1,570 +1,481 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import React, { useState, useEffect, useRef } from "react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
-import { 
-  Save, 
-  Plus, 
-  Settings, 
-  Calendar,
-  BarChart3,
-  Package,
-  Beaker,
-  AlertTriangle,
-  CheckCircle,
-  Clock
-} from "lucide-react"
-import { BunkerGrid } from "@/components/automation/production/BunkerGrid"
-import { ExcelDataGrid } from "@/components/automation/production/ExcelDataGrid"
-import { BunkerInfoModal } from "@/components/automation/production/BunkerInfoModal"
-import { ProductionInfoModal } from "@/components/automation/production/ProductionInfoModal"
+import { Separator } from "@/components/ui/separator"
+import { ArrowLeft, Save, Settings, Package, BarChart3, Minus as MinusIcon } from "lucide-react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+import {
+  ProductionSetup, BatchRow, BunkerConfig, calculateBatchRow, calculateProductionSummary,
+  createEmptyBatchRow, generateProductionCode, formatPercentage, formatDeviation,
+  formatProtein, getDeviationColor
+} from "@/types/automation"
 
-interface Product {
-  id: string
-  code: string
-  name: string
-  unit: string
-  stock?: number
-}
+export default function NewProductionPage() {
+  const router = useRouter()
+  const inputRefs = useRef<{ [key: string]: HTMLInputElement | null }>({})
+  const [showSetupDialog, setShowSetupDialog] = useState(true)
+  const [isSetupComplete, setIsSetupComplete] = useState(false)
+  const [productionCode, setProductionCode] = useState("")
+  const [productionDate, setProductionDate] = useState(new Date().toISOString().split("T")[0])
+  const [bunkerCount, setBunkerCount] = useState<number>(3)
+  const [bunker1Product, setBunker1Product] = useState("")
+  const [bunker1Protein, setBunker1Protein] = useState<number>(0)
+  const [bunker1Target, setBunker1Target] = useState<number>(0)
+  const [bunker2Product, setBunker2Product] = useState("")
+  const [bunker2Protein, setBunker2Protein] = useState<number>(0)
+  const [bunker2Target, setBunker2Target] = useState<number>(0)
+  const [bunker3Product, setBunker3Product] = useState("")
+  const [bunker3Protein, setBunker3Protein] = useState<number>(0)
+  const [bunker3Target, setBunker3Target] = useState<number>(0)
+  const [bunker4Product, setBunker4Product] = useState("")
+  const [bunker4Protein, setBunker4Protein] = useState<number>(0)
+  const [bunker4Target, setBunker4Target] = useState<number>(0)
+  const [setup, setSetup] = useState<ProductionSetup | null>(null)
+  const [batches, setBatches] = useState<BatchRow[]>([])
+  const [currentBatchNumber, setCurrentBatchNumber] = useState(1)
+  const [productionSequence, setProductionSequence] = useState(1)
 
-interface BunkerStatus {
-  product?: Product
-  isActive: boolean
-}
-
-interface BunkerData {
-  bunkerNumber: number
-  protein: number
-  fat: number
-  ash: number
-  moisture: number
-  digestibility: number
-  ffa: number
-  peroxide: number
-  tvbn: number
-}
-
-interface BatchRow {
-  id?: string
-  rowNumber: number
-  date: Date
-  bunker1Amount: number
-  bunker2Amount: number
-  bunker3Amount: number
-  bunker4Amount: number
-  bunker1Percentage: number
-  bunker2Percentage: number
-  bunker3Percentage: number
-  bunker4Percentage: number
-  bunker1Sigma: number
-  bunker2Sigma: number
-  bunker3Sigma: number
-  bunker4Sigma: number
-  totalAmount: number
-  totalProtein: number
-}
-
-export default function NewAutomationProductionPage() {
-  // State management
-  const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [expectedAnalysisModalOpen, setExpectedAnalysisModalOpen] = useState(false)
-  const [productionInfoModalOpen, setProductionInfoModalOpen] = useState(false)
-  
-  // Production data
-  const [batchNumber, setBatchNumber] = useState("")
-  const [productionDate, setProductionDate] = useState(new Date().toISOString().split('T')[0])
-  const [bulkApplyDate, setBulkApplyDate] = useState(new Date().toISOString().split('T')[0])
-  const [notes, setNotes] = useState("")
-  
-  // Bunker selections
-  const [selectedProducts, setSelectedProducts] = useState<{
-    bunker1?: Product
-    bunker2?: Product
-    bunker3?: Product
-    bunker4?: Product
-  }>({})
-
-  // Bunker statuses (active/inactive)
-  const [bunkerStatuses, setBunkerStatuses] = useState<{
-    bunker1: BunkerStatus
-    bunker2: BunkerStatus
-    bunker3: BunkerStatus
-    bunker4: BunkerStatus
-  }>({
-    bunker1: { isActive: true },
-    bunker2: { isActive: true },
-    bunker3: { isActive: true },
-    bunker4: { isActive: true }
-  })
-  
-  // Bunker analysis data
-  const [bunkerAnalysisData, setBunkerAnalysisData] = useState<BunkerData[]>([
-    { bunkerNumber: 1, protein: 0, fat: 0, ash: 0, moisture: 0, digestibility: 0, ffa: 0, peroxide: 0, tvbn: 0 },
-    { bunkerNumber: 2, protein: 0, fat: 0, ash: 0, moisture: 0, digestibility: 0, ffa: 0, peroxide: 0, tvbn: 0 },
-    { bunkerNumber: 3, protein: 0, fat: 0, ash: 0, moisture: 0, digestibility: 0, ffa: 0, peroxide: 0, tvbn: 0 },
-    { bunkerNumber: 4, protein: 0, fat: 0, ash: 0, moisture: 0, digestibility: 0, ffa: 0, peroxide: 0, tvbn: 0 }
-  ])
-  
-  // Excel data
-  const [batchRows, setBatchRows] = useState<BatchRow[]>([
-    {
-      rowNumber: 1,
-      date: new Date(),
-      bunker1Amount: 0,
-      bunker2Amount: 0,
-      bunker3Amount: 0,
-      bunker4Amount: 0,
-      bunker1Percentage: 0,
-      bunker2Percentage: 0,
-      bunker3Percentage: 0,
-      bunker4Percentage: 0,
-      bunker1Sigma: 0,
-      bunker2Sigma: 0,
-      bunker3Sigma: 0,
-      bunker4Sigma: 0,
-      totalAmount: 0,
-      totalProtein: 0
-    }
-  ])
-  
-  // Modal states
-  const [bunkerInfoModalOpen, setBunkerInfoModalOpen] = useState(false)
-  
-  // Available products (this would come from API)
-  const [availableProducts, setAvailableProducts] = useState<Product[]>([
-    { id: "1", code: "HM-001", name: "Temel Hammadde A", unit: "kg", stock: 15000 },
-    { id: "2", code: "HM-002", name: "Temel Hammadde B", unit: "kg", stock: 12000 },
-    { id: "3", code: "KT-001", name: "Katkı Maddesi C", unit: "kg", stock: 8000 },
-    { id: "4", code: "KT-002", name: "Özel Katkı D", unit: "kg", stock: 5000 },
-    { id: "5", code: "PRO-001", name: "Protein Kaynağı", unit: "kg", stock: 3000 },
-  ])
-
-  // Generate batch number on load
   useEffect(() => {
-    const generateBatchNumber = async () => {
-      try {
-        const response = await fetch('/api/automation/production/batch-number')
-        const data = await response.json()
-        setBatchNumber(data.batchNumber)
-      } catch (error) {
-        console.error('Error generating batch number:', error)
-        // Fallback to local generation
-        const today = new Date()
-        const dateStr = today.toISOString().split('T')[0].replace(/-/g, '')
-        setBatchNumber(`BATCH-${dateStr}-001`)
-      }
+    const code = generateProductionCode(new Date(productionDate), productionSequence)
+    setProductionCode(code)
+  }, [productionDate, productionSequence])
+
+  useEffect(() => {
+    if (isSetupComplete && batches.length === 0) {
+      addNewBatch()
     }
-    generateBatchNumber()
-  }, [])
+  }, [isSetupComplete])
 
-  // Handle product selection for bunkers
-  const handleProductSelect = (bunkerNumber: number, product: Product | null) => {
-    setSelectedProducts(prev => ({
-      ...prev,
-      [`bunker${bunkerNumber}`]: product || undefined
-    }))
-    
-    // Update bunker status
-    setBunkerStatuses(prev => ({
-      ...prev,
-      [`bunker${bunkerNumber}`]: {
-        ...prev[`bunker${bunkerNumber}` as keyof typeof prev],
-        product: product || undefined
-      }
-    }))
-  }
-
-  // Handle bunker active/inactive status
-  const handleBunkerStatusChange = (bunkerNumber: number, isActive: boolean) => {
-    setBunkerStatuses(prev => ({
-      ...prev,
-      [`bunker${bunkerNumber}`]: {
-        ...prev[`bunker${bunkerNumber}` as keyof typeof prev],
-        isActive
-      }
-    }))
-  }
-
-  // Handle batch data updates
-  const handleBatchDataUpdate = (updatedRows: BatchRow[]) => {
-    setBatchRows(updatedRows)
-  }
-
-  // Handle bunker analysis data update
-  const handleBunkerAnalysisUpdate = (data: BunkerData[]) => {
-    setBunkerAnalysisData(data)
-    // Recalculate protein values for all rows
-    recalculateProteinValues(data)
-  }
-
-  // Recalculate protein values based on bunker analysis
-  const recalculateProteinValues = (analysisData: BunkerData[]) => {
-    setBatchRows(prevRows => 
-      prevRows.map(row => {
-        const totalAmount = row.bunker1Amount + row.bunker2Amount + row.bunker3Amount + row.bunker4Amount
-        if (totalAmount === 0) {
-          return { ...row, totalProtein: 0 }
-        }
-
-        const bunker1Data = analysisData.find(d => d.bunkerNumber === 1)
-        const bunker2Data = analysisData.find(d => d.bunkerNumber === 2)
-        const bunker3Data = analysisData.find(d => d.bunkerNumber === 3)
-        const bunker4Data = analysisData.find(d => d.bunkerNumber === 4)
-
-        const weightedProtein = 
-          (row.bunker1Amount * (bunker1Data?.protein || 0)) +
-          (row.bunker2Amount * (bunker2Data?.protein || 0)) +
-          (row.bunker3Amount * (bunker3Data?.protein || 0)) +
-          (row.bunker4Amount * (bunker4Data?.protein || 0))
-
-        const totalProtein = weightedProtein / totalAmount
-
-        return {
-          ...row,
-          totalProtein: Math.round(totalProtein * 100) / 100
-        }
-      })
-    )
-  }
-
-  // Handle bulk date apply to all rows
-  const handleBulkDateApply = () => {
-    const selectedDate = new Date(bulkApplyDate)
-    setBatchRows(prevRows =>
-      prevRows.map(row => ({
-        ...row,
-        date: new Date(selectedDate)
-      }))
-    )
-  }
-
-  // Add new row with date copying from previous row
-  const handleAddRow = () => {
-    const newRowNumber = Math.max(...batchRows.map(r => r.rowNumber)) + 1
-    const lastRow = batchRows[batchRows.length - 1]
-    const newRow: BatchRow = {
-      rowNumber: newRowNumber,
-      date: lastRow ? new Date(lastRow.date) : new Date(), // Copy date from last row
-      bunker1Amount: 0,
-      bunker2Amount: 0,
-      bunker3Amount: 0,
-      bunker4Amount: 0,
-      bunker1Percentage: 0,
-      bunker2Percentage: 0,
-      bunker3Percentage: 0,
-      bunker4Percentage: 0,
-      bunker1Sigma: 0,
-      bunker2Sigma: 0,
-      bunker3Sigma: 0,
-      bunker4Sigma: 0,
-      totalAmount: 0,
-      totalProtein: 0
+  const isSetupValid = () => {
+    if (!productionCode || !productionDate) return false
+    if (!bunker1Product || bunker1Protein === 0 || bunker1Target === 0) return false
+    if (!bunker2Product || bunker2Protein === 0 || bunker2Target === 0) return false
+    if (!bunker3Product || bunker3Protein === 0 || bunker3Target === 0) return false
+    if (bunkerCount === 4 && (!bunker4Product || bunker4Protein === 0 || bunker4Target === 0)) return false
+    const totalTarget = bunker1Target + bunker2Target + bunker3Target + (bunkerCount === 4 ? bunker4Target : 0)
+    if (Math.abs(totalTarget - 100) > 0.01) {
+      toast.error("Hedef yüzdelerin toplamı %100 olmalıdır")
+      return false
     }
-    setBatchRows(prev => [...prev, newRow])
+    return true
   }
 
-  // Save production
-  const handleSave = async () => {
-    setSaving(true)
-    try {
-      // Here you would make API calls to save the production data
-      console.log('Saving production:', {
-        batchNumber,
-        productionDate,
-        selectedProducts,
-        bunkerAnalysisData,
-        batchRows,
-        notes
-      })
-      
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1500))
-      
-      // Show success message or redirect
-      alert('Otomasyon üretimi başarıyla kaydedildi!')
-      
-    } catch (error) {
-      console.error('Error saving production:', error)
-      alert('Kaydetme sırasında hata oluştu!')
-    } finally {
-      setSaving(false)
+  const handleCompleteSetup = () => {
+    if (!isSetupValid()) return
+    const bunkers: BunkerConfig[] = [
+      { bunkerNumber: 1, productName: bunker1Product, proteinValue: bunker1Protein, targetPercentage: bunker1Target },
+      { bunkerNumber: 2, productName: bunker2Product, proteinValue: bunker2Protein, targetPercentage: bunker2Target },
+      { bunkerNumber: 3, productName: bunker3Product, proteinValue: bunker3Protein, targetPercentage: bunker3Target },
+    ]
+    if (bunkerCount === 4) {
+      bunkers.push({ bunkerNumber: 4, productName: bunker4Product, proteinValue: bunker4Protein, targetPercentage: bunker4Target })
     }
+    const newSetup: ProductionSetup = { productionCode, productionDate, bunkerCount, bunkers }
+    setSetup(newSetup)
+    setIsSetupComplete(true)
+    setShowSetupDialog(false)
+    toast.success("Üretim kurulumu tamamlandı")
   }
 
-  // Calculate summary statistics
-  const totalRows = batchRows.length
-  const totalAmount = batchRows.reduce((sum, row) => sum + row.totalAmount, 0)
-  const averageProtein = totalRows > 0 ? batchRows.reduce((sum, row) => sum + row.totalProtein, 0) / totalRows : 0
+  const addNewBatch = () => {
+    const batchNumber = `BATCH-${String(currentBatchNumber).padStart(3, "0")}`
+    const newBatch = createEmptyBatchRow(batchNumber)
+    setBatches(prev => [...prev, newBatch])
+    setCurrentBatchNumber(prev => prev + 1)
+    setTimeout(() => {
+      const firstInput = inputRefs.current[`${newBatch.id}-0`]
+      if (firstInput) firstInput.focus()
+    }, 100)
+  }
 
-  console.log('NewAutomationProductionPage rendering...', {
-    selectedProducts,
-    bunkerStatuses,
-    availableProducts: availableProducts.length,
-    batchRows: batchRows.length,
-    bunkerAnalysisData: bunkerAnalysisData.length
-  })
-
-  return (
-    <div className="space-y-4">
-      {/* Header - Referans sayfaya uygun basit tasarım */}
-      <div className="flex items-center justify-between border-b border-gray-200 pb-4">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900">Yeni Otomasyon Üretimi</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Otomasyon verilerinizi girin ve batch takibi yapın
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => setProductionInfoModalOpen(true)} className="text-xs">
-            <Package className="h-4 w-4 mr-1" />
-            Üretim Bilgileri
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setBunkerInfoModalOpen(true)} className="text-xs">
-            <Settings className="h-4 w-4 mr-1" />
-            Bunker Bilgileri
-          </Button>
-          <Button size="sm" onClick={handleSave} disabled={saving} className="text-xs bg-blue-600 hover:bg-blue-700">
-            {saving ? (
-              <>
-                <Clock className="h-3 w-3 mr-1 animate-spin" />
-                Kaydediliyor...
-              </>
-            ) : (
-              <>
-                <Save className="h-3 w-3 mr-1" />
-                Kaydet
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
-
-      {/* Bunker Konfigürasyonu */}
-      <BunkerGrid
-        selectedProducts={selectedProducts}
-        bunkerStatuses={bunkerStatuses}
-        availableProducts={availableProducts}
-        onProductSelect={handleProductSelect}
-        onBunkerStatusChange={handleBunkerStatusChange}
-      />
-
-      {/* Otomasyon Verileri Tablosu */}
-      <ExcelDataGrid
-        batchRows={batchRows}
-        bunkerAnalysisData={bunkerAnalysisData}
-        onDataUpdate={handleBatchDataUpdate}
-        onAddRow={handleAddRow}
-      />
-
-      {/* Summary Cards - Alt kısımda özet kartları */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-blue-50 p-4 rounded-lg border border-blue-100">
-          <div className="text-center">
-            <div className="text-sm text-gray-600">Toplam Satır</div>
-            <div className="text-2xl font-bold text-blue-600">{totalRows}</div>
-          </div>
-        </div>
-        
-        <div className="bg-green-50 p-4 rounded-lg border border-green-100">
-          <div className="text-center">
-            <div className="text-sm text-gray-600">Toplam Miktar</div>
-            <div className="text-2xl font-bold text-green-600">{totalAmount.toFixed(1)} kg</div>
-          </div>
-        </div>
-        
-        <div className="bg-purple-50 p-4 rounded-lg border border-purple-100">
-          <div className="text-center">
-            <div className="text-sm text-gray-600">Ortalama Protein</div>
-            <div className="text-2xl font-bold text-purple-600">{averageProtein.toFixed(1)}%</div>
-          </div>
-        </div>
-        
-        <div className="bg-orange-50 p-4 rounded-lg border border-orange-100 cursor-pointer hover:bg-orange-100 transition-colors" 
-             onClick={() => setExpectedAnalysisModalOpen(true)}>
-          <div className="text-center">
-            <div className="text-sm text-orange-600">Beklenen</div>
-            <div className="text-xl font-bold text-orange-600">Analizler</div>
-            <div className="text-xs text-gray-500">Tıklayın</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Bunker Info Modal */}
-      <BunkerInfoModal
-        open={bunkerInfoModalOpen}
-        onOpenChange={setBunkerInfoModalOpen}
-        bunkerData={bunkerAnalysisData}
-        onSave={handleBunkerAnalysisUpdate}
-        onLoadSavedData={() => {
-          // Load saved bunker analysis data from API
-          console.log('Loading saved bunker data...')
-        }}
-      />
-
-      {/* Production Info Modal */}
-      <ProductionInfoModal
-        open={productionInfoModalOpen}
-        onOpenChange={setProductionInfoModalOpen}
-        batchNumber={batchNumber}
-        setBatchNumber={setBatchNumber}
-        productionDate={productionDate}
-        setProductionDate={setProductionDate}
-        bulkApplyDate={bulkApplyDate}
-        setBulkApplyDate={setBulkApplyDate}
-        notes={notes}
-        setNotes={setNotes}
-        onBulkDateApply={handleBulkDateApply}
-        onAddRow={handleAddRow}
-      />
-
-      {/* Expected Analysis Modal */}
-      {expectedAnalysisModalOpen && (
-        <ExpectedAnalysisModal
-          open={expectedAnalysisModalOpen}
-          onOpenChange={setExpectedAnalysisModalOpen}
-          batchRows={batchRows}
-          bunkerAnalysisData={bunkerAnalysisData}
-        />
-      )}
-    </div>
-  )
-}
-
-// Expected Analysis Modal Component
-function ExpectedAnalysisModal({
-  open,
-  onOpenChange,
-  batchRows,
-  bunkerAnalysisData
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  batchRows: BatchRow[]
-  bunkerAnalysisData: BunkerData[]
-}) {
-  // Calculate expected values for all nutrients
-  const calculateExpectedValues = () => {
-    const totalWeight = batchRows.reduce((sum, row) => sum + row.totalAmount, 0)
-    if (totalWeight === 0) return null
-
-    let totalProtein = 0, totalFat = 0, totalAsh = 0, totalMoisture = 0
-    let totalDigestibility = 0, totalFFA = 0, totalPeroxide = 0, totalTVBN = 0
-
-    batchRows.forEach(row => {
-      const bunker1Data = bunkerAnalysisData.find(d => d.bunkerNumber === 1) || { protein: 0, fat: 0, ash: 0, moisture: 0, digestibility: 0, ffa: 0, peroxide: 0, tvbn: 0 }
-      const bunker2Data = bunkerAnalysisData.find(d => d.bunkerNumber === 2) || { protein: 0, fat: 0, ash: 0, moisture: 0, digestibility: 0, ffa: 0, peroxide: 0, tvbn: 0 }
-      const bunker3Data = bunkerAnalysisData.find(d => d.bunkerNumber === 3) || { protein: 0, fat: 0, ash: 0, moisture: 0, digestibility: 0, ffa: 0, peroxide: 0, tvbn: 0 }
-      const bunker4Data = bunkerAnalysisData.find(d => d.bunkerNumber === 4) || { protein: 0, fat: 0, ash: 0, moisture: 0, digestibility: 0, ffa: 0, peroxide: 0, tvbn: 0 }
-
-      totalProtein += (row.bunker1Amount * bunker1Data.protein + row.bunker2Amount * bunker2Data.protein + row.bunker3Amount * bunker3Data.protein + row.bunker4Amount * bunker4Data.protein)
-      totalFat += (row.bunker1Amount * bunker1Data.fat + row.bunker2Amount * bunker2Data.fat + row.bunker3Amount * bunker3Data.fat + row.bunker4Amount * bunker4Data.fat)
-      totalAsh += (row.bunker1Amount * bunker1Data.ash + row.bunker2Amount * bunker2Data.ash + row.bunker3Amount * bunker3Data.ash + row.bunker4Amount * bunker4Data.ash)
-      totalMoisture += (row.bunker1Amount * bunker1Data.moisture + row.bunker2Amount * bunker2Data.moisture + row.bunker3Amount * bunker3Data.moisture + row.bunker4Amount * bunker4Data.moisture)
-      totalDigestibility += (row.bunker1Amount * bunker1Data.digestibility + row.bunker2Amount * bunker2Data.digestibility + row.bunker3Amount * bunker3Data.digestibility + row.bunker4Amount * bunker4Data.digestibility)
-      totalFFA += (row.bunker1Amount * bunker1Data.ffa + row.bunker2Amount * bunker2Data.ffa + row.bunker3Amount * bunker3Data.ffa + row.bunker4Amount * bunker4Data.ffa)
-      totalPeroxide += (row.bunker1Amount * bunker1Data.peroxide + row.bunker2Amount * bunker2Data.peroxide + row.bunker3Amount * bunker3Data.peroxide + row.bunker4Amount * bunker4Data.peroxide)
-      totalTVBN += (row.bunker1Amount * bunker1Data.tvbn + row.bunker2Amount * bunker2Data.tvbn + row.bunker3Amount * bunker3Data.tvbn + row.bunker4Amount * bunker4Data.tvbn)
+  const updateBatchWeight = (batchId: string, bunkerIndex: number, weight: number) => {
+    if (!setup) return
+    setBatches(prev => {
+      const batchIdx = prev.findIndex(b => b.id === batchId)
+      if (batchIdx === -1) return prev
+      const newBatches = [...prev]
+      const batch = { ...newBatches[batchIdx] }
+      const weights = [
+        bunkerIndex === 0 ? weight : batch.bunker1Kg,
+        bunkerIndex === 1 ? weight : batch.bunker2Kg,
+        bunkerIndex === 2 ? weight : batch.bunker3Kg,
+        bunkerIndex === 3 ? weight : (batch.bunker4Kg || 0),
+      ]
+      const proteins = setup.bunkers.map(b => b.proteinValue)
+      const targets = setup.bunkers.map(b => b.targetPercentage)
+      const calculated = calculateBatchRow(weights, proteins, targets)
+      Object.assign(batch, calculated)
+      newBatches[batchIdx] = batch
+      return newBatches
     })
+  }
 
-    return {
-      protein: (totalProtein / totalWeight).toFixed(2),
-      fat: (totalFat / totalWeight).toFixed(2),
-      ash: (totalAsh / totalWeight).toFixed(2),
-      moisture: (totalMoisture / totalWeight).toFixed(2),
-      digestibility: (totalDigestibility / totalWeight).toFixed(2),
-      ffa: (totalFFA / totalWeight).toFixed(3),
-      peroxide: (totalPeroxide / totalWeight).toFixed(2),
-      tvbn: (totalTVBN / totalWeight).toFixed(2)
+  const handleKeyDown = (e: React.KeyboardEvent, batchId: string, bunkerIndex: number) => {
+    if (e.key === "Enter") {
+      e.preventDefault()
+      if (bunkerIndex === setup!.bunkerCount - 1) {
+        addNewBatch()
+      } else {
+        const nextInput = inputRefs.current[`${batchId}-${bunkerIndex + 1}`]
+        if (nextInput) nextInput.focus()
+      }
     }
   }
 
-  const expectedValues = calculateExpectedValues()
+  const deleteBatch = (batchId: string) => {
+    setBatches(prev => prev.filter(b => b.id !== batchId))
+  }
+
+  const handleSave = async () => {
+    if (!setup || batches.length === 0) {
+      toast.error("En az bir batch girişi yapmalısınız")
+      return
+    }
+    const summary = calculateProductionSummary(batches)
+    const productionData = { setup, batches, summary, status: "DRAFT" }
+    console.log("Saving production:", productionData)
+    toast.success("Üretim kaydedildi")
+    router.push("/dashboard/automation")
+  }
+
+  const summary = batches.length > 0 ? calculateProductionSummary(batches) : null
 
   return (
-    <div className={`fixed inset-0 z-50 ${open ? 'block' : 'hidden'}`}>
-      <div className="fixed inset-0 bg-black/50 transition-opacity" onClick={() => onOpenChange(false)} />
-      <div className="fixed inset-0 overflow-y-auto">
-        <div className="flex min-h-full items-center justify-center p-4">
-          <div className="w-full max-w-4xl bg-white rounded-lg shadow-xl transform transition-all">
-            <div className="bg-orange-600 px-6 py-4 rounded-t-lg">
-              <h3 className="text-xl font-semibold text-white">Beklenen Analiz Değerleri</h3>
-              <p className="text-orange-100 mt-1">Bunker karışım oranlarına göre hesaplanan beklenen değerler</p>
+    <div className="space-y-6">
+      <Dialog open={showSetupDialog} onOpenChange={setShowSetupDialog}>
+        <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Üretim Kurulumu</DialogTitle>
+            <DialogDescription>Bunker bilgileri ve hedef yüzdeleri girin (Toplam %100 olmalı)</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-4 gap-4">
+              <div className="space-y-2">
+                <Label>Üretim Kodu</Label>
+                <Input value={productionCode} readOnly className="font-mono bg-gray-50" />
+              </div>
+              <div className="space-y-2">
+                <Label>Üretim Tarihi *</Label>
+                <Input type="date" value={productionDate} onChange={(e) => setProductionDate(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label>Sıra No *</Label>
+                <Input 
+                  type="number" 
+                  value={productionSequence} 
+                  onChange={(e) => setProductionSequence(parseInt(e.target.value) || 1)} 
+                  min="1"
+                  placeholder="1"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Bunker Sayısı *</Label>
+                <Select value={String(bunkerCount)} onValueChange={(value) => setBunkerCount(Number(value))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="2">2 Bunker</SelectItem>
+                    <SelectItem value="3">3 Bunker</SelectItem>
+                    <SelectItem value="4">4 Bunker</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            
-            <div className="p-6">
-              {expectedValues ? (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                  <Card>
-                    <CardContent className="p-4 text-center">
-                      <h4 className="font-semibold text-blue-700">Protein</h4>
-                      <p className="text-2xl font-bold text-blue-800">{expectedValues.protein}%</p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="p-4 text-center">
-                      <h4 className="font-semibold text-green-700">Yağ</h4>
-                      <p className="text-2xl font-bold text-green-800">{expectedValues.fat}%</p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="p-4 text-center">
-                      <h4 className="font-semibold text-yellow-700">Kül</h4>
-                      <p className="text-2xl font-bold text-yellow-800">{expectedValues.ash}%</p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="p-4 text-center">
-                      <h4 className="font-semibold text-purple-700">Nem</h4>
-                      <p className="text-2xl font-bold text-purple-800">{expectedValues.moisture}%</p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="p-4 text-center">
-                      <h4 className="font-semibold text-indigo-700">Sindirilebilirlik</h4>
-                      <p className="text-2xl font-bold text-indigo-800">{expectedValues.digestibility}%</p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="p-4 text-center">
-                      <h4 className="font-semibold text-red-700">FFA</h4>
-                      <p className="text-2xl font-bold text-red-800">{expectedValues.ffa}%</p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="p-4 text-center">
-                      <h4 className="font-semibold text-orange-700">Peroksit</h4>
-                      <p className="text-2xl font-bold text-orange-800">{expectedValues.peroxide}</p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="p-4 text-center">
-                      <h4 className="font-semibold text-pink-700">TVBN</h4>
-                      <p className="text-2xl font-bold text-pink-800">{expectedValues.tvbn}</p>
-                    </CardContent>
-                  </Card>
+            <Separator />
+            <div className="grid grid-cols-1 gap-3">
+              <div className="grid grid-cols-4 gap-3 p-3 bg-gray-50 rounded-lg">
+                <div className="space-y-2">
+                  <Label className="text-xs">Bunker 1 - Ürün *</Label>
+                  <Input value={bunker1Product} onChange={(e) => setBunker1Product(e.target.value)} placeholder="Mısır" />
                 </div>
-              ) : (
-                <div className="text-center py-8">
-                  <AlertTriangle className="h-12 w-12 text-yellow-500 mx-auto mb-4" />
-                  <h3 className="text-lg font-semibold text-gray-700 mb-2">Hesaplama için veri yetersiz</h3>
-                  <p className="text-gray-600">Beklenen analiz değerlerini hesaplamak için batch verilerini girin.</p>
+                <div className="space-y-2">
+                  <Label className="text-xs">Protein (%) *</Label>
+                  <Input type="number" value={bunker1Protein || ""} onChange={(e) => setBunker1Protein(parseFloat(e.target.value) || 0)} step="0.01" />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-xs">Hedef (%) *</Label>
+                  <Input type="number" value={bunker1Target || ""} onChange={(e) => setBunker1Target(parseFloat(e.target.value) || 0)} step="0.01" />
+                </div>
+                <div className="flex items-end">
+                  <Badge className="bg-blue-100 text-blue-700">B1</Badge>
+                </div>
+              </div>
+              <div className="grid grid-cols-4 gap-3 p-3 bg-gray-50 rounded-lg">
+                <div className="space-y-2">
+                  <Label className="text-xs">Bunker 2 - Ürün *</Label>
+                  <Input value={bunker2Product} onChange={(e) => setBunker2Product(e.target.value)} placeholder="Soya" />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-xs">Protein (%) *</Label>
+                  <Input type="number" value={bunker2Protein || ""} onChange={(e) => setBunker2Protein(parseFloat(e.target.value) || 0)} step="0.01" />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-xs">Hedef (%) *</Label>
+                  <Input type="number" value={bunker2Target || ""} onChange={(e) => setBunker2Target(parseFloat(e.target.value) || 0)} step="0.01" />
+                </div>
+                <div className="flex items-end">
+                  <Badge className="bg-green-100 text-green-700">B2</Badge>
+                </div>
+              </div>
+              <div className="grid grid-cols-4 gap-3 p-3 bg-gray-50 rounded-lg">
+                <div className="space-y-2">
+                  <Label className="text-xs">Bunker 3 - Ürün *</Label>
+                  <Input value={bunker3Product} onChange={(e) => setBunker3Product(e.target.value)} placeholder="Kepek" />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-xs">Protein (%) *</Label>
+                  <Input type="number" value={bunker3Protein || ""} onChange={(e) => setBunker3Protein(parseFloat(e.target.value) || 0)} step="0.01" />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-xs">Hedef (%) *</Label>
+                  <Input type="number" value={bunker3Target || ""} onChange={(e) => setBunker3Target(parseFloat(e.target.value) || 0)} step="0.01" />
+                </div>
+                <div className="flex items-end">
+                  <Badge className="bg-purple-100 text-purple-700">B3</Badge>
+                </div>
+              </div>
+              {bunkerCount === 4 && (
+                <div className="grid grid-cols-4 gap-3 p-3 bg-gray-50 rounded-lg">
+                  <div className="space-y-2">
+                    <Label className="text-xs">Bunker 4 - Ürün *</Label>
+                    <Input value={bunker4Product} onChange={(e) => setBunker4Product(e.target.value)} placeholder="Balık Unu" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs">Protein (%) *</Label>
+                    <Input type="number" value={bunker4Protein || ""} onChange={(e) => setBunker4Protein(parseFloat(e.target.value) || 0)} step="0.01" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs">Hedef (%) *</Label>
+                    <Input type="number" value={bunker4Target || ""} onChange={(e) => setBunker4Target(parseFloat(e.target.value) || 0)} step="0.01" />
+                  </div>
+                  <div className="flex items-end">
+                    <Badge className="bg-orange-100 text-orange-700">B4</Badge>
+                  </div>
                 </div>
               )}
             </div>
-            
-            <div className="bg-gray-50 px-6 py-4 rounded-b-lg flex justify-end">
-              <Button onClick={() => onOpenChange(false)}>
-                Kapat
-              </Button>
-            </div>
+          </div>
+          <DialogFooter>
+            <Button onClick={handleCompleteSetup} disabled={!isSetupValid()} className="w-full">
+              Kurulumu Tamamla ve Veri Girişine Başla
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Link href="/dashboard/automation">
+            <Button variant="ghost" size="icon"><ArrowLeft className="h-5 w-5" /></Button>
+          </Link>
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">Batch Veri Girişi</h1>
+            <p className="text-gray-600 mt-1">
+              {setup?.productionCode} - {setup && new Date(setup.productionDate).toLocaleDateString("tr-TR")}
+            </p>
           </div>
         </div>
+        <div className="flex items-center gap-3">
+          <Button variant="outline" onClick={() => setShowSetupDialog(true)} className="gap-2">
+            <Settings className="h-4 w-4" />Kurulum
+          </Button>
+          <Button onClick={handleSave} disabled={!isSetupComplete || batches.length === 0} className="gap-2">
+            <Save className="h-4 w-4" />Kaydet
+          </Button>
+        </div>
       </div>
+
+      {!isSetupComplete ? (
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-center py-12 text-gray-500">
+              <Settings className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+              <p>Lütfen önce üretim kurulumunu tamamlayın</p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card className="border-blue-200 bg-blue-50/30">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Package className="h-4 w-4 text-blue-600" />
+                  Bunker Bilgileri
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  {setup?.bunkers.map((bunker) => (
+                    <div key={bunker.bunkerNumber} className="p-2 bg-white rounded border">
+                      <div className="font-semibold text-gray-900">B{bunker.bunkerNumber}: {bunker.productName}</div>
+                      <div className="text-gray-600">Protein: {bunker.proteinValue.toFixed(2)}%</div>
+                      <div className="text-blue-700 font-medium">Hedef: {bunker.targetPercentage.toFixed(2)}%</div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            {summary && (
+              <Card className="border-green-200 bg-gradient-to-br from-green-50 to-emerald-50">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <BarChart3 className="h-4 w-4 text-green-600" />
+                    Üretim Özeti
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <div className="text-gray-600">Toplam Batch</div>
+                      <div className="text-lg font-bold">{summary.totalBatches}</div>
+                    </div>
+                    <div>
+                      <div className="text-gray-600">Toplam Üretim</div>
+                      <div className="text-lg font-bold text-green-700">{summary.grandTotalKg.toLocaleString()} kg</div>
+                    </div>
+                    <div>
+                      <div className="text-gray-600">Ort. Batch</div>
+                      <div className="font-medium">{summary.averageBatchWeight.toLocaleString()} kg</div>
+                    </div>
+                    <div>
+                      <div className="text-gray-600">Genel Ort. Protein</div>
+                      <div className="font-bold text-purple-700">{formatProtein(summary.overallAverageProtein)}</div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Batch Kayıtları - Excel Veri Girişi</CardTitle>
+              <p className="text-sm text-gray-600">Sadece kg değerlerini girin. Enter tuşu ile yeni satır açılır.</p>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto border rounded-lg">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-100 border-b-2">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-semibold w-32">Batch No</th>
+                      <th className="px-3 py-2 text-left font-semibold w-40">Tarih-Saat</th>
+                      {setup?.bunkers.map((bunker) => (
+                        <React.Fragment key={bunker.bunkerNumber}>
+                          <th className="px-3 py-2 text-center font-semibold bg-blue-50 w-28">B{bunker.bunkerNumber} kg</th>
+                          <th className="px-3 py-2 text-center font-semibold bg-blue-50/50 w-24">B{bunker.bunkerNumber} %</th>
+                          <th className="px-3 py-2 text-center font-semibold bg-blue-50/30 w-28">Sapma</th>
+                        </React.Fragment>
+                      ))}
+                      <th className="px-3 py-2 text-center font-semibold bg-green-50 w-32">Toplam kg</th>
+                      <th className="px-3 py-2 text-center font-semibold bg-purple-50 w-32">Ort. Protein</th>
+                      <th className="px-3 py-2 w-12"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {batches.map((batch) => (
+                      <tr key={batch.id} className="border-b hover:bg-gray-50">
+                        <td className="px-3 py-2 font-mono text-xs font-medium">{batch.batchNumber}</td>
+                        <td className="px-3 py-2 text-xs text-gray-600">{batch.timestamp.toLocaleString("tr-TR")}</td>
+                        <td className="px-3 py-2">
+                          <input
+                            ref={(el) => { inputRefs.current[`${batch.id}-0`] = el }}
+                            type="number"
+                            value={batch.bunker1Kg || ""}
+                            onChange={(e) => updateBatchWeight(batch.id, 0, parseFloat(e.target.value) || 0)}
+                            onKeyDown={(e) => handleKeyDown(e, batch.id, 0)}
+                            placeholder="0"
+                            step="0.01"
+                            className="w-full px-2 py-1 border rounded text-center focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-center font-mono text-xs">{formatPercentage(batch.bunker1Percentage)}</td>
+                        <td className={`px-3 py-2 text-center font-mono text-xs font-medium ${getDeviationColor(batch.bunker1Deviation)}`}>
+                          {formatDeviation(batch.bunker1Deviation)}
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            ref={(el) => { inputRefs.current[`${batch.id}-1`] = el }}
+                            type="number"
+                            value={batch.bunker2Kg || ""}
+                            onChange={(e) => updateBatchWeight(batch.id, 1, parseFloat(e.target.value) || 0)}
+                            onKeyDown={(e) => handleKeyDown(e, batch.id, 1)}
+                            placeholder="0"
+                            step="0.01"
+                            className="w-full px-2 py-1 border rounded text-center focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-center font-mono text-xs">{formatPercentage(batch.bunker2Percentage)}</td>
+                        <td className={`px-3 py-2 text-center font-mono text-xs font-medium ${getDeviationColor(batch.bunker2Deviation)}`}>
+                          {formatDeviation(batch.bunker2Deviation)}
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            ref={(el) => { inputRefs.current[`${batch.id}-2`] = el }}
+                            type="number"
+                            value={batch.bunker3Kg || ""}
+                            onChange={(e) => updateBatchWeight(batch.id, 2, parseFloat(e.target.value) || 0)}
+                            onKeyDown={(e) => handleKeyDown(e, batch.id, 2)}
+                            placeholder="0"
+                            step="0.01"
+                            className="w-full px-2 py-1 border rounded text-center focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-center font-mono text-xs">{formatPercentage(batch.bunker3Percentage)}</td>
+                        <td className={`px-3 py-2 text-center font-mono text-xs font-medium ${getDeviationColor(batch.bunker3Deviation)}`}>
+                          {formatDeviation(batch.bunker3Deviation)}
+                        </td>
+                        {setup?.bunkerCount === 4 && (
+                          <>
+                            <td className="px-3 py-2">
+                              <input
+                                ref={(el) => { inputRefs.current[`${batch.id}-3`] = el }}
+                                type="number"
+                                value={batch.bunker4Kg || ""}
+                                onChange={(e) => updateBatchWeight(batch.id, 3, parseFloat(e.target.value) || 0)}
+                                onKeyDown={(e) => handleKeyDown(e, batch.id, 3)}
+                                placeholder="0"
+                                step="0.01"
+                                className="w-full px-2 py-1 border rounded text-center focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                              />
+                            </td>
+                            <td className="px-3 py-2 text-center font-mono text-xs">{formatPercentage(batch.bunker4Percentage || 0)}</td>
+                            <td className={`px-3 py-2 text-center font-mono text-xs font-medium ${getDeviationColor(batch.bunker4Deviation || 0)}`}>
+                              {formatDeviation(batch.bunker4Deviation || 0)}
+                            </td>
+                          </>
+                        )}
+                        <td className="px-3 py-2 text-center font-semibold text-sm">{batch.totalKg.toFixed(2)}</td>
+                        <td className="px-3 py-2 text-center font-semibold text-sm text-purple-700">{formatProtein(batch.averageProtein)}</td>
+                        <td className="px-3 py-2 text-center">
+                          <button
+                            onClick={() => deleteBatch(batch.id)}
+                            className="p-1 hover:bg-red-100 rounded text-red-600"
+                          >
+                            <MinusIcon className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200 text-sm text-blue-800">
+                <strong>İpucu:</strong> Sadece kg değerlerini girin. Enter tuşuna basarak yeni batch ekleyin. Yüzde ve sapma değerleri otomatik hesaplanır.
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   )
 }

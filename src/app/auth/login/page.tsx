@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { Suspense } from "react"
 import { useAuth } from "@/components/auth/auth-provider"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -18,15 +19,15 @@ import { zodResolver } from "@hookform/resolvers/zod"
 const loginSchema = z.object({
   email: z.string().email("Geçerli bir email adresi giriniz"),
   password: z.string().min(1, "Şifre gereklidir"),
-  rememberMe: z.boolean().default(false)
+  rememberMe: z.boolean()
 })
 
 type LoginFormData = z.infer<typeof loginSchema>
 
-export default function LoginPage() {
+function LoginPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { login, user, isLoading: authLoading, isAuthenticated } = useAuth()
+  const { login, isLoading: authLoading, isAuthenticated } = useAuth()
   const [error, setError] = React.useState<string>("")
   const [showPassword, setShowPassword] = React.useState(false)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
@@ -70,9 +71,9 @@ export default function LoginPage() {
   // Show loading while checking auth state
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-50 to-emerald-100">
         <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin mx-auto text-blue-600" />
+          <Loader2 className="h-8 w-8 animate-spin mx-auto text-green-600" />
           <p className="mt-2 text-sm text-gray-600">Yükleniyor...</p>
         </div>
       </div>
@@ -85,18 +86,18 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-50 to-emerald-100 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
         {/* Header */}
         <div className="text-center">
-          <div className="mx-auto h-16 w-16 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl flex items-center justify-center mb-4 shadow-lg">
+          <div className="mx-auto h-16 w-16 bg-gradient-to-br from-green-600 to-green-700 rounded-xl flex items-center justify-center mb-4 shadow-lg">
             <Building2 className="h-8 w-8 text-white" />
           </div>
           <h1 className="text-3xl font-extrabold text-gray-900">
-            Pareto ERP
+            Natura Feed
           </h1>
           <p className="mt-2 text-sm text-gray-600">
-            Global Trading - Kurumsal Kaynak Planlama
+            Yem Üretim ve Yönetim Sistemi
           </p>
         </div>
 
@@ -127,7 +128,7 @@ export default function LoginPage() {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="ornek@pareto.com"
+                  placeholder="ornek@naturafeed.com"
                   disabled={isSubmitting}
                   className="h-11"
                   {...form.register("email")}
@@ -193,7 +194,7 @@ export default function LoginPage() {
                 <Button
                   type="button"
                   variant="link"
-                  className="px-0 text-sm text-blue-600 hover:text-blue-700"
+                  className="px-0 text-sm text-green-600 hover:text-green-700"
                   onClick={() => router.push('/auth/forgot-password')}
                 >
                   Şifremi unuttum
@@ -203,7 +204,7 @@ export default function LoginPage() {
               {/* Submit Button */}
               <Button
                 type="submit"
-                className="w-full h-11 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700"
+                className="w-full h-11 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800"
                 disabled={isSubmitting}
               >
                 {isSubmitting ? (
@@ -222,17 +223,9 @@ export default function LoginPage() {
             <div className="w-full">
               <p className="text-xs text-center text-gray-500 mb-3">Demo Kullanıcıları</p>
               <div className="grid grid-cols-1 gap-2 text-xs">
-                <div className="flex justify-between items-center p-2 bg-gray-50 rounded-md">
+                <div className="flex justify-between items-center p-2 bg-green-50 rounded-md border border-green-100">
                   <span className="font-medium text-gray-700">Admin</span>
-                  <code className="text-gray-500">admin@pareto.com / 123456</code>
-                </div>
-                <div className="flex justify-between items-center p-2 bg-gray-50 rounded-md">
-                  <span className="font-medium text-gray-700">Müdür</span>
-                  <code className="text-gray-500">mudur@pareto.com / 123456</code>
-                </div>
-                <div className="flex justify-between items-center p-2 bg-gray-50 rounded-md">
-                  <span className="font-medium text-gray-700">Kullanıcı</span>
-                  <code className="text-gray-500">kullanici@pareto.com / 123456</code>
+                  <code className="text-gray-600">admin@naturafeed.com / 123456</code>
                 </div>
               </div>
             </div>
@@ -243,8 +236,8 @@ export default function LoginPage() {
         <div className="mt-8">
           <div className="grid grid-cols-3 gap-4">
             <div className="text-center">
-              <div className="mx-auto h-10 w-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                <span className="text-blue-600 text-lg">🔒</span>
+              <div className="mx-auto h-10 w-10 bg-green-100 rounded-lg flex items-center justify-center">
+                <span className="text-green-600 text-lg">🔒</span>
               </div>
               <p className="mt-2 text-xs text-gray-600">Güvenli Giriş</p>
             </div>
@@ -255,19 +248,35 @@ export default function LoginPage() {
               <p className="mt-2 text-xs text-gray-600">Hızlı Erişim</p>
             </div>
             <div className="text-center">
-              <div className="mx-auto h-10 w-10 bg-purple-100 rounded-lg flex items-center justify-center">
-                <span className="text-purple-600 text-lg">📊</span>
+              <div className="mx-auto h-10 w-10 bg-green-100 rounded-lg flex items-center justify-center">
+                <span className="text-green-600 text-lg">🌿</span>
               </div>
-              <p className="mt-2 text-xs text-gray-600">Gelişmiş ERP</p>
+              <p className="mt-2 text-xs text-gray-600">Yem Üretimi</p>
             </div>
           </div>
         </div>
 
         {/* Copyright */}
         <p className="text-center text-xs text-gray-400">
-          © 2025 Pareto Global Trading. Tüm hakları saklıdır.
+          © 2025 Natura Feed. Tüm hakları saklıdır.
         </p>
       </div>
     </div>
+  )
+}
+
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-50 to-emerald-100">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto text-green-600" />
+          <p className="mt-2 text-sm text-gray-600">Yükleniyor...</p>
+        </div>
+      </div>
+    }>
+      <LoginPageContent />
+    </Suspense>
   )
 }

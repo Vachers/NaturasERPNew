@@ -5,7 +5,6 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import {
@@ -122,33 +121,23 @@ const sidebarItems: MenuItem[] = [
       {
         title: "Yeni Sevkiyat",
         href: "/dashboard/shipment/new",
-        icon: Plus
+        icon: Plus,
+        badge: "Yeni"
       },
       {
-        title: "Sevkiyat Takip",
-        href: "/dashboard/shipment/tracking",
-        icon: Circle,
-        badge: "GPS"
+        title: "Gelen Mallar",
+        href: "/dashboard/shipment?type=incoming",
+        icon: Circle
       },
       {
-        separator: true,
-        title: "Lojistik Yönetimi",
-        href: "#",
+        title: "Giden Mallar",
+        href: "/dashboard/shipment?type=outgoing",
+        icon: Circle
       },
       {
-        title: "Lojistik Şirketler",
-        href: "/dashboard/shipment/logistics/companies",
-        icon: Building2
-      },
-      {
-        title: "Lojistik Şoförler",
-        href: "/dashboard/shipment/logistics/drivers",
-        icon: Users
-      },
-      {
-        title: "Lojistik Araçlar",
-        href: "/dashboard/shipment/logistics/vehicles",
-        icon: Truck
+        title: "Depo Transferleri",
+        href: "/dashboard/shipment?type=transfer",
+        icon: Circle
       },
     ],
   },
@@ -228,29 +217,14 @@ const sidebarItems: MenuItem[] = [
     children: [
       {
         title: "Üretim Listesi",
-        href: "/dashboard/automation/production",
+        href: "/dashboard/automation",
         icon: Boxes
       },
       {
-        title: "Yeni Otomasyon Üretimi",
+        title: "Yeni Üretim Kaydı",
         href: "/dashboard/automation/production/new",
         icon: Plus,
         badge: "Yeni"
-      },
-      {
-        title: "Otomasyon Verileri",
-        href: "/dashboard/automation/data",
-        icon: Circle
-      },
-      {
-        title: "Karışım Reçeteleri",
-        href: "/dashboard/automation/mixing",
-        icon: Circle
-      },
-      {
-        title: "Sensör Verileri",
-        href: "/dashboard/automation/sensors",
-        icon: Circle
       },
     ],
   },
@@ -603,8 +577,8 @@ export function Sidebar({ className }: { className?: string }) {
   return (
     <aside
       className={cn(
-        "flex h-full flex-col border-r bg-white transition-all duration-300 ease-in-out relative",
-        isCollapsed ? "w-[70px]" : "w-[280px] md:w-[300px]",
+        "flex h-full flex-col border-r bg-white transition-all duration-300 ease-in-out relative flex-shrink-0",
+        isCollapsed ? "w-[70px]" : "w-[280px]",
         className
       )}
     >
@@ -618,7 +592,7 @@ export function Sidebar({ className }: { className?: string }) {
                   variant="default"
                   size="sm"
                   onClick={toggleSidebar}
-                  className="h-8 w-8 rounded-full bg-blue-600 hover:bg-blue-700 shadow-2xl border-2 border-white text-white flex items-center justify-center"
+                  className="h-8 w-8 rounded-full bg-green-600 hover:bg-green-700 shadow-2xl border-2 border-white text-white flex items-center justify-center"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </Button>
@@ -632,7 +606,7 @@ export function Sidebar({ className }: { className?: string }) {
       )}
 
       {/* Header */}
-      <div className="flex h-20 items-center justify-between border-b bg-white px-4 pt-2">
+      <div className="flex h-20 items-center justify-between border-b bg-white px-4 pt-2 flex-shrink-0">
         <Link
           href="/dashboard"
           className={cn(
@@ -640,12 +614,12 @@ export function Sidebar({ className }: { className?: string }) {
             isCollapsed && "opacity-0 pointer-events-none"
           )}
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-blue-700 shadow-md">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-green-600 to-green-700 shadow-md">
             <Building2 className="h-5 w-5 text-white" />
           </div>
           <div className="flex flex-col">
-            <span className="text-sm font-bold text-gray-900">PARETO</span>
-            <span className="text-xs text-gray-500">Global Trading</span>
+            <span className="text-sm font-bold text-gray-900">NATURA FEED</span>
+            <span className="text-xs text-gray-500">Yem Üretim Sistemi</span>
           </div>
         </Link>
         
@@ -672,7 +646,7 @@ export function Sidebar({ className }: { className?: string }) {
 
       {/* Search Bar */}
       {!isCollapsed && (
-        <div className="border-b bg-gray-50/50 p-4">
+        <div className="border-b bg-gray-50/50 p-4 flex-shrink-0">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <input
@@ -680,14 +654,14 @@ export function Sidebar({ className }: { className?: string }) {
               placeholder="Menüde ara..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-gray-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-gray-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none transition-colors focus:border-green-500 focus:ring-1 focus:ring-green-500"
             />
           </div>
         </div>
       )}
 
       {/* Navigation */}
-      <ScrollArea className="flex-1 px-4 py-4">
+      <div className="flex-1 overflow-y-auto px-4 py-4">
         <nav className="space-y-1">
           <TooltipProvider delayDuration={0}>
             {filteredItems.map((item, index) => {
@@ -721,7 +695,7 @@ export function Sidebar({ className }: { className?: string }) {
                             className={cn(
                               "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                               isActive
-                                ? "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                                ? "bg-green-50 text-green-700 hover:bg-green-100"
                                 : "text-gray-700 hover:bg-gray-100",
                               isCollapsed && "justify-center px-2"
                             )}
@@ -729,7 +703,7 @@ export function Sidebar({ className }: { className?: string }) {
                             {item.icon && (
                               <item.icon className={cn(
                                 "h-5 w-5 flex-shrink-0",
-                                isActive ? "text-blue-700" : "text-gray-500"
+                                isActive ? "text-green-700" : "text-gray-500"
                               )} />
                             )}
                             {!isCollapsed && (
@@ -758,7 +732,7 @@ export function Sidebar({ className }: { className?: string }) {
                             className={cn(
                               "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                               isActive
-                                ? "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                                ? "bg-green-50 text-green-700 hover:bg-green-100"
                                 : "text-gray-700 hover:bg-gray-100",
                               isCollapsed && "justify-center px-2"
                             )}
@@ -766,7 +740,7 @@ export function Sidebar({ className }: { className?: string }) {
                             {item.icon && (
                               <item.icon className={cn(
                                 "h-5 w-5 flex-shrink-0",
-                                isActive ? "text-blue-700" : "text-gray-500"
+                                isActive ? "text-green-700" : "text-gray-500"
                               )} />
                             )}
                             {!isCollapsed && (
@@ -833,7 +807,7 @@ export function Sidebar({ className }: { className?: string }) {
                             className={cn(
                               "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors",
                               isChildActive
-                                ? "bg-blue-50 text-blue-700 font-medium"
+                                ? "bg-green-50 text-green-700 font-medium"
                                 : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
                             )}
                           >
@@ -861,14 +835,14 @@ export function Sidebar({ className }: { className?: string }) {
             })}
           </TooltipProvider>
         </nav>
-      </ScrollArea>
+      </div>
 
       {/* Footer */}
-      <div className="border-t bg-gray-50/50 p-3">
+      <div className="border-t bg-gray-50/50 p-3 flex-shrink-0">
         {!isCollapsed ? (
-          <div className="flex items-center justify-between rounded-lg bg-gradient-to-r from-blue-50 to-indigo-50 p-3 border border-blue-100">
+          <div className="flex items-center justify-between rounded-lg bg-gradient-to-r from-green-50 to-emerald-50 p-3 border border-green-100">
             <div className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-blue-600" />
+              <Activity className="h-4 w-4 text-green-600" />
               <span className="text-xs font-medium text-gray-700">Sistem Durumu</span>
             </div>
             <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
