@@ -5,8 +5,13 @@ import { PrismaClient } from '@prisma/client'
 
 console.log('🔗 ULTRA-SIMPLE PRISMA CLIENT INITIALIZATION')
 
+// CRITICAL: Explicitly ignore POSTGRES_PRISMA_URL which uses prisma:// protocol
+// This is auto-injected by Vercel's Neon integration but causes issues
+// We want direct PostgreSQL connections only
+
 // Get the exact DATABASE_URL the user provided
 // Try multiple environment variables in order of preference
+// EXPLICITLY SKIP POSTGRES_PRISMA_URL
 const databaseUrl = process.env.DATABASE_URL || 
                     process.env.POSTGRES_URL || 
                     process.env.DATABASE_URL_UNPOOLED ||
@@ -17,13 +22,23 @@ console.log('Environment Check:', {
   VERCEL: !!process.env.VERCEL,
   HAS_DATABASE_URL: !!process.env.DATABASE_URL,
   HAS_POSTGRES_URL: !!process.env.POSTGRES_URL,
-  USING_URL: databaseUrl ? databaseUrl.substring(0, 30) + '...' : 'NOT SET'
+  HAS_POSTGRES_PRISMA_URL: !!process.env.POSTGRES_PRISMA_URL,
+  USING_URL: databaseUrl ? databaseUrl.substring(0, 30) + '...' : 'NOT SET',
+  URL_PROTOCOL: databaseUrl ? databaseUrl.split(':')[0] : 'NONE'
 })
 
 if (!databaseUrl) {
   console.error('❌ NO DATABASE_URL FOUND!')
   console.error('Available environment variables:', Object.keys(process.env).filter(key => key.includes('DATABASE') || key.includes('POSTGRES')))
   throw new Error('DATABASE_URL environment variable is required')
+}
+
+// CRITICAL VALIDATION: Ensure we're not using prisma:// protocol
+if (databaseUrl.startsWith('prisma://') || databaseUrl.startsWith('prisma+postgres://')) {
+  console.error('❌ INVALID DATABASE URL PROTOCOL!')
+  console.error('Detected prisma:// protocol which is not supported for direct connections')
+  console.error('This usually means POSTGRES_PRISMA_URL is being used instead of DATABASE_URL')
+  throw new Error('Invalid database URL protocol. Please use postgresql:// connection string.')
 }
 
 // Ultra-simple Prisma client - no complex logic, just direct connection

@@ -6,6 +6,14 @@ import bcrypt from 'bcryptjs'
 // Only run once to seed the database
 export async function POST(request: NextRequest) {
   try {
+    // DEBUG: Log all database-related environment variables
+    console.log('🔍 SEED ENDPOINT - Environment Variables Check:')
+    console.log('DATABASE_URL:', process.env.DATABASE_URL?.substring(0, 30) + '...')
+    console.log('POSTGRES_URL:', process.env.POSTGRES_URL?.substring(0, 30) + '...')
+    console.log('POSTGRES_PRISMA_URL:', process.env.POSTGRES_PRISMA_URL?.substring(0, 30) + '...')
+    console.log('DATABASE_URL_UNPOOLED:', process.env.DATABASE_URL_UNPOOLED?.substring(0, 30) + '...')
+    console.log('All DB env vars:', Object.keys(process.env).filter(k => k.includes('DATABASE') || k.includes('POSTGRES')))
+    
     // Check if users already exist
     const existingUsers = await prisma.user.count()
     
