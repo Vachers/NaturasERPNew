@@ -14,6 +14,7 @@ const publicRoutes = [
   '/api/health/database',
   '/api/debug-connection',
   '/api/test-db',
+  '/api/seed', // Database seeding endpoint
 ]
 
 // API routes that require authentication
