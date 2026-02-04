@@ -8,7 +8,51 @@
  * - Algorithm-specific utilities
  */
 
-import type { BunkerItem, RecipeConstraints, OptimizationResult } from './calculation-engine'
+// Placeholder types until advanced features are fully implemented
+export interface BunkerItem {
+  id: string
+  bunkerNumber: number
+  name: string
+  capacity: number
+  currentLevel: number
+  minPercentage: number
+  maxPercentage: number
+  targetPercentage: number
+  priority: number
+  costPerKg?: number
+  availabilityFactor: number
+  qualityFactor: number
+  product?: any
+}
+
+export interface RecipeConstraints {
+  targetProtein?: number
+  targetFat?: number
+  targetMoisture?: number
+  targetAsh?: number
+  toleranceProtein?: number
+  toleranceFat?: number
+  toleranceMoisture?: number
+  toleranceAsh?: number
+  maxCost?: number
+  minQuality?: number
+  batchSize: number
+}
+
+export interface OptimizationResult {
+  success: boolean
+  optimizedPercentages: Record<string, number>
+  nutritionalValues: any
+  totalCost: number
+  qualityScore: number
+  accuracy: number
+  efficiency: number
+  confidenceLevel: number
+  executionTime: number
+  algorithm: string
+  constraints: any
+  metadata?: any
+}
 
 // Particle interface for PSO
 export interface Particle {
