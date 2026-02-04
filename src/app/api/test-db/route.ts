@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma, testDatabaseConnection, detailedConnectionTest } from '@/lib/prisma'
+import { prisma } from '@/lib/prisma'
 
 // 🧪 DATABASE CONNECTION TEST ENDPOINT
 export async function GET(request: NextRequest) {
@@ -8,41 +8,31 @@ export async function GET(request: NextRequest) {
   try {
     console.log('🧪 Starting database connection test...')
     
-    // Basic connection test
-    const basicTest = await testDatabaseConnection()
+    // Test basic connection
+    await prisma.$connect()
+    console.log('✅ Prisma $connect successful')
     
-    if (!basicTest.success) {
-      return NextResponse.json({
-        success: false,
-        error: 'Basic connection failed',
-        details: basicTest.error,
-        timestamp: new Date().toISOString(),
-        duration: Date.now() - startTime + 'ms'
-      }, { status: 500 })
-    }
-    
-    // Detailed connection test
-    const detailedTest = await detailedConnectionTest()
+    // Test simple query
+    const result = await prisma.$queryRaw`SELECT 1 as test`
+    console.log('✅ Database query successful')
     
     // Environment info
     const envInfo = {
       NODE_ENV: process.env.NODE_ENV,
       VERCEL: !!process.env.VERCEL,
-      HAS_DATABASE_URL: !!process.env.DATABASE_URL,
-      DATABASE_URL_PREFIX: process.env.DATABASE_URL ? process.env.DATABASE_URL.substring(0, 30) + '...' : 'NOT SET'
+      HAS_DATABASE_URL: !!process.env.DATABASE_URL
     }
     
     const response = {
       success: true,
       message: 'Database connection successful!',
-      basicTest,
-      detailedTest,
+      queryResult: result,
       environment: envInfo,
       timestamp: new Date().toISOString(),
       duration: Date.now() - startTime + 'ms'
     }
     
-    console.log('✅ Database test completed successfully:', response)
+    console.log('✅ Database test completed successfully')
     
     return NextResponse.json(response)
     
@@ -53,7 +43,6 @@ export async function GET(request: NextRequest) {
       success: false,
       error: 'Database test failed',
       details: error instanceof Error ? error.message : 'Unknown error',
-      stack: error instanceof Error ? error.stack : undefined,
       timestamp: new Date().toISOString(),
       duration: Date.now() - startTime + 'ms'
     }, { status: 500 })
