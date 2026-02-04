@@ -8,17 +8,24 @@ const JWT_EXPIRES_IN = '7d' // Token expires in 7 days
 
 export async function POST(request: NextRequest) {
   try {
+    console.log('🔐 LOGIN ATTEMPT - Starting...')
+    
     const body = await request.json()
     const { email, password, rememberMe } = body
 
+    console.log('📧 Email:', email)
+
     // Validate input
     if (!email || !password) {
+      console.log('❌ Validation failed: Missing email or password')
       return NextResponse.json(
         { success: false, error: 'Email ve şifre gereklidir' },
         { status: 400 }
       )
     }
 
+    console.log('🔍 Searching for user in database...')
+    
     // Find user by email
     const user = await prisma.user.findUnique({
       where: { email: email.toLowerCase() },
@@ -34,8 +41,11 @@ export async function POST(request: NextRequest) {
       }
     })
 
+    console.log('✅ User query completed. Found:', !!user)
+
     // Check if user exists
     if (!user) {
+      console.log('❌ User not found')
       return NextResponse.json(
         { success: false, error: 'Email veya şifre hatalı' },
         { status: 401 }
@@ -106,9 +116,23 @@ export async function POST(request: NextRequest) {
 
     return response
   } catch (error) {
-    console.error('Login error:', error)
+    console.error('❌ LOGIN ERROR - Full details:')
+    console.error('Error type:', error?.constructor?.name)
+    console.error('Error message:', error instanceof Error ? error.message : String(error))
+    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace')
+    
+    // Check if it's a Prisma error
+    if (error && typeof error === 'object' && 'code' in error) {
+      console.error('Prisma error code:', (error as any).code)
+      console.error('Prisma error meta:', (error as any).meta)
+    }
+    
     return NextResponse.json(
-      { success: false, error: 'Giriş işlemi sırasında bir hata oluştu' },
+      { 
+        success: false, 
+        error: 'Giriş işlemi sırasında bir hata oluştu',
+        details: process.env.NODE_ENV === 'development' ? (error instanceof Error ? error.message : String(error)) : undefined
+      },
       { status: 500 }
     )
   }
