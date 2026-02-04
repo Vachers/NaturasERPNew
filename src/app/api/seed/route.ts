@@ -50,7 +50,13 @@ export async function POST(request: NextRequest) {
       }
     ]
 
-    const createdUsers = []
+    const createdUsers: Array<{
+      id: string
+      email: string
+      name: string | null
+      role: string
+    }> = []
+    
     for (const user of demoUsers) {
       const created = await prisma.user.create({
         data: user,
