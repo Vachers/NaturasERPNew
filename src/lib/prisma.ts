@@ -6,13 +6,18 @@ import { PrismaClient } from '@prisma/client'
 console.log('🔗 ULTRA-SIMPLE PRISMA CLIENT INITIALIZATION')
 
 // Get the exact DATABASE_URL the user provided
-const databaseUrl = process.env.DATABASE_URL
+// Try multiple environment variables in order of preference
+const databaseUrl = process.env.DATABASE_URL || 
+                    process.env.POSTGRES_URL || 
+                    process.env.DATABASE_URL_UNPOOLED ||
+                    process.env.POSTGRES_URL_NON_POOLING
 
 console.log('Environment Check:', {
   NODE_ENV: process.env.NODE_ENV,
   VERCEL: !!process.env.VERCEL,
-  HAS_DATABASE_URL: !!databaseUrl,
-  URL_PREFIX: databaseUrl ? databaseUrl.substring(0, 30) + '...' : 'NOT SET'
+  HAS_DATABASE_URL: !!process.env.DATABASE_URL,
+  HAS_POSTGRES_URL: !!process.env.POSTGRES_URL,
+  USING_URL: databaseUrl ? databaseUrl.substring(0, 30) + '...' : 'NOT SET'
 })
 
 if (!databaseUrl) {
