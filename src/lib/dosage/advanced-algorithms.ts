@@ -11,6 +11,8 @@
  * Currently not implemented.
  */
 
+import { calculateNutritionalValues, calculateTotalCost, calculateQualityScore, calculateAccuracy } from './calculation-helpers'
+
 // Placeholder types until advanced features are implemented
 export interface BunkerItem {
   id: string
