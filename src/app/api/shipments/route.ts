@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { getDbClient } from "@/lib/db-direct"
 import { z } from "zod"
 
 // Validation schemas based on the new Prisma schema
@@ -41,127 +41,176 @@ const updateShipmentSchema = createShipmentSchema.partial().extend({
 
 // GET: Fetch shipments with filters
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const searchParams = request.nextUrl.searchParams
     const page = parseInt(searchParams.get("page") || "1")
     const limit = parseInt(searchParams.get("limit") || "20")
     const search = searchParams.get("search") || ""
-    const status = searchParams.get("status") as "PLANNED" | "IN_TRANSIT" | "DELIVERED" | "CANCELLED" | null
-    const type = searchParams.get("type") as "GIDEN" | "GELEN" | null
+    const status = searchParams.get("status")
+    const type = searchParams.get("type")
     const cariId = searchParams.get("cariId")
     const startDate = searchParams.get("startDate")
     const endDate = searchParams.get("endDate")
     const sortBy = searchParams.get("sortBy") || "createdAt"
-    const sortOrder = searchParams.get("sortOrder") || "desc"
+    const sortOrder = (searchParams.get("sortOrder") || "desc").toUpperCase()
 
-    // Build where clause
-    const where: any = {}
-    
+    // Build WHERE clause
+    const conditions: string[] = []
+    const values: any[] = []
+    let paramIndex = 1
+
     if (search) {
-      where.OR = [
-        { code: { contains: search, mode: "insensitive" } },
-        { origin: { contains: search, mode: "insensitive" } },
-        { destination: { contains: search, mode: "insensitive" } },
-        { notes: { contains: search, mode: "insensitive" } },
-        { cariler: { name: { contains: search, mode: "insensitive" } } }
-      ]
-    }
-    
-    if (status) {
-      where.status = status
-    }
-    
-    if (type) {
-      where.type = type
-    }
-    
-    if (cariId) {
-      where.cariId = cariId
-    }
-    
-    if (startDate || endDate) {
-      where.departureDate = {}
-      if (startDate) where.departureDate.gte = new Date(startDate)
-      if (endDate) where.departureDate.lte = new Date(endDate)
+      conditions.push(`(
+        s.code ILIKE $${paramIndex} OR 
+        s.origin ILIKE $${paramIndex} OR 
+        s.destination ILIKE $${paramIndex} OR 
+        s.notes ILIKE $${paramIndex} OR
+        c.name ILIKE $${paramIndex}
+      )`)
+      values.push(`%${search}%`)
+      paramIndex++
     }
 
-    // Get total count for pagination
-    const totalCount = await prisma.shipment.count({ where })
+    if (status) {
+      conditions.push(`s.status = $${paramIndex}`)
+      values.push(status)
+      paramIndex++
+    }
+
+    if (type) {
+      conditions.push(`s.type = $${paramIndex}`)
+      values.push(type)
+      paramIndex++
+    }
+
+    if (cariId) {
+      conditions.push(`s."cariId" = $${paramIndex}`)
+      values.push(cariId)
+      paramIndex++
+    }
+
+    if (startDate) {
+      conditions.push(`s."departureDate" >= $${paramIndex}`)
+      values.push(new Date(startDate))
+      paramIndex++
+    }
+
+    if (endDate) {
+      conditions.push(`s."departureDate" <= $${paramIndex}`)
+      values.push(new Date(endDate))
+      paramIndex++
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+
+    // Get total count
+    const countQuery = `
+      SELECT COUNT(*) as count
+      FROM shipments s
+      LEFT JOIN cariler c ON s."cariId" = c.id
+      ${whereClause}
+    `
+    const countResult = await client.query(countQuery, values)
+    const totalCount = parseInt(countResult.rows[0].count)
     const totalPages = Math.ceil(totalCount / limit)
 
-    // Fetch shipments with pagination and relations
-    const shipments = await prisma.shipment.findMany({
-      where,
-      include: {
-        cariler: {
-          select: { name: true, code: true, phone: true }
-        },
-        vehicle: {
-          select: { plate: true, brand: true, model: true }
-        },
-        items: {
-          include: {
-            product: {
-              select: { name: true, code: true, unit: true }
-            }
-          }
-        }
-      },
-      orderBy: {
-        [sortBy]: sortOrder
-      },
-      skip: (page - 1) * limit,
-      take: limit
-    })
+    // Fetch shipments with relations
+    const shipmentsQuery = `
+      SELECT 
+        s.*,
+        json_build_object(
+          'name', c.name,
+          'code', c.code,
+          'phone', c.phone
+        ) as cariler,
+        json_build_object(
+          'plate', v.plate,
+          'brand', v.brand,
+          'model', v.model
+        ) as vehicle
+      FROM shipments s
+      LEFT JOIN cariler c ON s."cariId" = c.id
+      LEFT JOIN vehicles v ON s."vehicleId" = v.id
+      ${whereClause}
+      ORDER BY s."${sortBy}" ${sortOrder}
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `
+    values.push(limit, (page - 1) * limit)
+    
+    const shipmentsResult = await client.query(shipmentsQuery, values)
+    const shipments = shipmentsResult.rows
+
+    // Get shipment items for each shipment
+    if (shipments.length > 0) {
+      const shipmentIds = shipments.map(s => s.id)
+      const itemsQuery = `
+        SELECT 
+          si.*,
+          json_build_object(
+            'name', p.name,
+            'code', p.code,
+            'unit', p.unit
+          ) as product
+        FROM "ShipmentItem" si
+        LEFT JOIN products p ON si."productId" = p.id
+        WHERE si."shipmentId" = ANY($1)
+      `
+      const itemsResult = await client.query(itemsQuery, [shipmentIds])
+      
+      // Group items by shipmentId
+      const itemsByShipment = itemsResult.rows.reduce((acc, item) => {
+        if (!acc[item.shipmentId]) acc[item.shipmentId] = []
+        acc[item.shipmentId].push(item)
+        return acc
+      }, {} as Record<string, any[]>)
+      
+      // Attach items to shipments
+      shipments.forEach(shipment => {
+        shipment.items = itemsByShipment[shipment.id] || []
+      })
+    }
 
     // Calculate statistics
-    const statistics = await prisma.shipment.aggregate({
-      where,
-      _count: { id: true },
-      _sum: {
-        cost: true,
-        weight: true,
-        volume: true
-      }
-    })
+    const statsQuery = `
+      SELECT 
+        COUNT(*) as total,
+        COALESCE(SUM(cost), 0) as "totalCost",
+        COALESCE(SUM(weight), 0) as "totalWeight",
+        COALESCE(SUM(volume), 0) as "totalVolume",
+        COUNT(CASE WHEN status = 'PLANNED' THEN 1 END) as planned,
+        COUNT(CASE WHEN status = 'IN_TRANSIT' THEN 1 END) as "inTransit",
+        COUNT(CASE WHEN status = 'DELIVERED' THEN 1 END) as delivered,
+        COUNT(CASE WHEN status = 'CANCELLED' THEN 1 END) as cancelled,
+        COUNT(CASE WHEN type = 'GIDEN' THEN 1 END) as outgoing,
+        COUNT(CASE WHEN type = 'GELEN' THEN 1 END) as incoming,
+        COUNT(CASE WHEN DATE("createdAt") = CURRENT_DATE THEN 1 END) as "todayCount"
+      FROM shipments s
+      LEFT JOIN cariler c ON s."cariId" = c.id
+      ${whereClause}
+    `
+    const statsResult = await client.query(statsQuery, values.slice(0, paramIndex - 3))
+    const stats = statsResult.rows[0]
 
-    const statusCounts = await prisma.shipment.groupBy({
-      by: ["status"],
-      _count: { id: true }
-    })
-
-    const typeCounts = await prisma.shipment.groupBy({
-      by: ["type"],
-      _count: { id: true }
-    })
-
-    // Count today's shipments
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const todayCount = await prisma.shipment.count({
-      where: {
-        createdAt: { gte: today }
-      }
-    })
-
-    const stats = {
-      total: statistics._count.id || 0,
-      totalCost: statistics._sum.cost || 0,
-      totalWeight: statistics._sum.weight || 0,
-      totalVolume: statistics._sum.volume || 0,
-      todayCount,
-      planned: statusCounts.find(s => s.status === "PLANNED")?._count.id || 0,
-      inTransit: statusCounts.find(s => s.status === "IN_TRANSIT")?._count.id || 0,
-      delivered: statusCounts.find(s => s.status === "DELIVERED")?._count.id || 0,
-      cancelled: statusCounts.find(s => s.status === "CANCELLED")?._count.id || 0,
-      outgoing: typeCounts.find(t => t.type === "GIDEN")?._count.id || 0,
-      incoming: typeCounts.find(t => t.type === "GELEN")?._count.id || 0
-    }
+    await client.end()
 
     return NextResponse.json({
       success: true,
       data: shipments,
-      statistics: stats,
+      statistics: {
+        total: parseInt(stats.total),
+        totalCost: parseFloat(stats.totalCost),
+        totalWeight: parseFloat(stats.totalWeight),
+        totalVolume: parseFloat(stats.totalVolume),
+        todayCount: parseInt(stats.todayCount),
+        planned: parseInt(stats.planned),
+        inTransit: parseInt(stats.inTransit),
+        delivered: parseInt(stats.delivered),
+        cancelled: parseInt(stats.cancelled),
+        outgoing: parseInt(stats.outgoing),
+        incoming: parseInt(stats.incoming)
+      },
       pagination: {
         page,
         limit,
@@ -171,6 +220,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error: any) {
     console.error("Error fetching shipments:", error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: error.message || "Failed to fetch shipments" },
       { status: 500 }
@@ -180,79 +230,115 @@ export async function GET(request: NextRequest) {
 
 // POST: Create new shipment
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
     const validatedData = createShipmentSchema.parse(body)
 
-    // Generate shipment code if needed (auto-generated on frontend)
+    // Generate shipment code if needed
     if (!validatedData.code) {
       const date = new Date()
       const year = date.getFullYear()
       const month = String(date.getMonth() + 1).padStart(2, '0')
       const day = String(date.getDate()).padStart(2, '0')
       
-      // Get today's shipment count for sequence
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      const todayCount = await prisma.shipment.count({
-        where: {
-          createdAt: { gte: today }
-        }
-      })
+      // Get today's shipment count
+      const countResult = await client.query(
+        `SELECT COUNT(*) as count FROM shipments WHERE DATE("createdAt") = CURRENT_DATE`
+      )
+      const todayCount = parseInt(countResult.rows[0].count)
       
       const sequence = String(todayCount + 1).padStart(4, '0')
       validatedData.code = `SEV-${year}${month}${day}-${sequence}`
     }
 
     // Check if customer exists
-    const customer = await prisma.cariler.findUnique({
-      where: { id: validatedData.cariId }
-    })
+    const customerResult = await client.query(
+      'SELECT id FROM cariler WHERE id = $1',
+      [validatedData.cariId]
+    )
 
-    if (!customer) {
+    if (customerResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Customer not found" },
         { status: 400 }
       )
     }
 
-    // Start transaction for shipment creation
-    const result = await prisma.$transaction(async (tx) => {
+    // Start transaction
+    await client.query('BEGIN')
+
+    try {
       // Create the shipment
       const { items, ...shipmentData } = validatedData
-      const shipment = await tx.shipment.create({
-        data: {
-          ...shipmentData,
-          departureDate: new Date(validatedData.departureDate),
-          arrivalDate: validatedData.arrivalDate ? new Date(validatedData.arrivalDate) : null
-        }
-      })
+      
+      const shipmentResult = await client.query(
+        `INSERT INTO shipments (
+          code, type, "cariId", "vehicleId", "departureDate", "arrivalDate",
+          origin, destination, status, weight, volume, cost, notes,
+          "logisticCompanyId", "logisticDriverId", "logisticVehicleId",
+          priority, "urgencyLevel", "specialInstructions", "requiresApproval",
+          "estimatedCost", "actualCost", "createdAt", "updatedAt"
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+          $14, $15, $16, $17, $18, $19, $20, $21, $22, NOW(), NOW()
+        ) RETURNING *`,
+        [
+          shipmentData.code,
+          shipmentData.type,
+          shipmentData.cariId,
+          shipmentData.vehicleId,
+          new Date(shipmentData.departureDate),
+          shipmentData.arrivalDate ? new Date(shipmentData.arrivalDate) : null,
+          shipmentData.origin,
+          shipmentData.destination,
+          shipmentData.status,
+          shipmentData.weight,
+          shipmentData.volume,
+          shipmentData.cost,
+          shipmentData.notes,
+          shipmentData.logisticCompanyId,
+          shipmentData.logisticDriverId,
+          shipmentData.logisticVehicleId,
+          shipmentData.priority,
+          shipmentData.urgencyLevel,
+          shipmentData.specialInstructions,
+          shipmentData.requiresApproval,
+          shipmentData.estimatedCost,
+          shipmentData.actualCost
+        ]
+      )
+
+      const shipment = shipmentResult.rows[0]
 
       // Create shipment items if provided
       if (items && items.length > 0) {
-        await tx.shipmentItem.createMany({
-          data: items.map(item => ({
-            shipmentId: shipment.id,
-            productId: item.productId,
-            quantity: item.quantity,
-            unit: item.unit
-          }))
-        })
-
-        // TODO: Add stock reservations for outgoing shipments
-        // Will be implemented after ensuring basic functionality works
+        for (const item of items) {
+          await client.query(
+            `INSERT INTO "ShipmentItem" ("shipmentId", "productId", quantity, unit, "createdAt", "updatedAt")
+             VALUES ($1, $2, $3, $4, NOW(), NOW())`,
+            [shipment.id, item.productId, item.quantity, item.unit]
+          )
+        }
       }
 
-      return shipment
-    })
+      await client.query('COMMIT')
+      await client.end()
 
-    return NextResponse.json({
-      success: true,
-      data: result,
-      message: "Shipment created successfully"
-    })
+      return NextResponse.json({
+        success: true,
+        data: shipment,
+        message: "Shipment created successfully"
+      })
+    } catch (txError) {
+      await client.query('ROLLBACK')
+      throw txError
+    }
   } catch (error: any) {
     console.error("Error creating shipment:", error)
+    await client.end()
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -270,68 +356,94 @@ export async function POST(request: NextRequest) {
 
 // PUT: Update shipment
 export async function PUT(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
     const validatedData = updateShipmentSchema.parse(body)
     const { id, items, ...updateData } = validatedData
 
     // Check if shipment exists
-    const existingShipment = await prisma.shipment.findUnique({
-      where: { id },
-      include: { items: true }
-    })
+    const existingResult = await client.query(
+      'SELECT * FROM shipments WHERE id = $1',
+      [id]
+    )
 
-    if (!existingShipment) {
+    if (existingResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Shipment not found" },
         { status: 404 }
       )
     }
 
-    // Start transaction for update
-    const result = await prisma.$transaction(async (tx) => {
-      // Update the shipment
-      const updatedShipment = await tx.shipment.update({
-        where: { id },
-        data: {
-          ...updateData,
-          departureDate: updateData.departureDate ? new Date(updateData.departureDate) : undefined,
-          arrivalDate: updateData.arrivalDate ? new Date(updateData.arrivalDate) : undefined
+    // Start transaction
+    await client.query('BEGIN')
+
+    try {
+      // Build update query dynamically
+      const updateFields: string[] = []
+      const updateValues: any[] = []
+      let paramIndex = 1
+
+      Object.entries(updateData).forEach(([key, value]) => {
+        if (value !== undefined) {
+          if (key === 'departureDate' || key === 'arrivalDate') {
+            updateFields.push(`"${key}" = $${paramIndex}`)
+            updateValues.push(value ? new Date(value as string) : null)
+          } else {
+            updateFields.push(`"${key}" = $${paramIndex}`)
+            updateValues.push(value)
+          }
+          paramIndex++
         }
       })
 
+      updateFields.push(`"updatedAt" = NOW()`)
+      updateValues.push(id)
+
+      const updateQuery = `
+        UPDATE shipments 
+        SET ${updateFields.join(', ')}
+        WHERE id = $${paramIndex}
+        RETURNING *
+      `
+
+      const updateResult = await client.query(updateQuery, updateValues)
+      const updatedShipment = updateResult.rows[0]
+
       // Update items if provided
-      if (items) {
+      if (items !== undefined) {
         // Delete existing items
-        await tx.shipmentItem.deleteMany({
-          where: { shipmentId: id }
-        })
+        await client.query('DELETE FROM "ShipmentItem" WHERE "shipmentId" = $1', [id])
 
         // Create new items
         if (items.length > 0) {
-          await tx.shipmentItem.createMany({
-            data: items.map(item => ({
-              shipmentId: id,
-              productId: item.productId,
-              quantity: item.quantity,
-              unit: item.unit
-            }))
-          })
+          for (const item of items) {
+            await client.query(
+              `INSERT INTO "ShipmentItem" ("shipmentId", "productId", quantity, unit, "createdAt", "updatedAt")
+               VALUES ($1, $2, $3, $4, NOW(), NOW())`,
+              [id, item.productId, item.quantity, item.unit]
+            )
+          }
         }
-        
-        // TODO: Add stock reservation update logic
       }
 
-      return updatedShipment
-    })
+      await client.query('COMMIT')
+      await client.end()
 
-    return NextResponse.json({
-      success: true,
-      data: result,
-      message: "Shipment updated successfully"
-    })
+      return NextResponse.json({
+        success: true,
+        data: updatedShipment,
+        message: "Shipment updated successfully"
+      })
+    } catch (txError) {
+      await client.query('ROLLBACK')
+      throw txError
+    }
   } catch (error: any) {
     console.error("Error updating shipment:", error)
+    await client.end()
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -349,11 +461,14 @@ export async function PUT(request: NextRequest) {
 
 // DELETE: Delete shipment
 export async function DELETE(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const searchParams = request.nextUrl.searchParams
     const id = searchParams.get("id")
 
     if (!id) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Shipment ID is required" },
         { status: 400 }
@@ -361,19 +476,24 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Check if shipment exists
-    const shipment = await prisma.shipment.findUnique({
-      where: { id }
-    })
+    const shipmentResult = await client.query(
+      'SELECT status FROM shipments WHERE id = $1',
+      [id]
+    )
 
-    if (!shipment) {
+    if (shipmentResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Shipment not found" },
         { status: 404 }
       )
     }
 
+    const shipment = shipmentResult.rows[0]
+
     // Don't delete if shipment is in transit or delivered
     if (shipment.status === "IN_TRANSIT" || shipment.status === "DELIVERED") {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Cannot delete shipment that is in transit or delivered" },
         { status: 400 }
@@ -381,9 +501,8 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Delete the shipment (cascade will handle related records)
-    await prisma.shipment.delete({
-      where: { id }
-    })
+    await client.query('DELETE FROM shipments WHERE id = $1', [id])
+    await client.end()
 
     return NextResponse.json({
       success: true,
@@ -391,6 +510,7 @@ export async function DELETE(request: NextRequest) {
     })
   } catch (error: any) {
     console.error("Error deleting shipment:", error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: error.message || "Failed to delete shipment" },
       { status: 500 }

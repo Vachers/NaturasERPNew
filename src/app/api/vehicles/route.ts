@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import prisma from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const searchParams = request.nextUrl.searchParams
     
@@ -11,65 +13,86 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get('search') || ''
     const status = searchParams.get('status')
     const sortBy = searchParams.get('sortBy') || 'createdAt'
-    const sortOrder = searchParams.get('sortOrder') || 'desc'
+    const sortOrder = (searchParams.get('sortOrder') || 'desc').toUpperCase()
     
     // Build where clause
-    const where: any = {}
+    const conditions: string[] = []
+    const values: any[] = []
+    let paramIndex = 1
     
     if (search) {
-      where.OR = [
-        { plate: { contains: search, mode: 'insensitive' } },
-        { brand: { contains: search, mode: 'insensitive' } },
-        { model: { contains: search, mode: 'insensitive' } }
-      ]
+      conditions.push(`(
+        v.plate ILIKE $${paramIndex} OR 
+        v.brand ILIKE $${paramIndex} OR 
+        v.model ILIKE $${paramIndex}
+      )`)
+      values.push(`%${search}%`)
+      paramIndex++
     }
     
-    // Only filter by isActive if needed
     if (status === 'active') {
-      where.isActive = true
+      conditions.push(`v."isActive" = true`)
     } else if (status === 'inactive') {
-      where.isActive = false
+      conditions.push(`v."isActive" = false`)
     }
     
-    // Execute queries
-    const [vehicles, total] = await Promise.all([
-      prisma.vehicle.findMany({
-        where,
-        include: {
-          shipments: {
-            where: {
-              status: { in: ['PLANNED', 'IN_TRANSIT'] }
-            },
-            select: {
-              id: true,
-              code: true,
-              status: true
-            }
-          },
-          _count: {
-            select: {
-              shipments: true
-            }
-          }
-        },
-        orderBy: {
-          [sortBy]: sortOrder
-        },
-        skip: (page - 1) * limit,
-        take: limit
-      }),
-      prisma.vehicle.count({ where })
-    ])
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    
+    // Get vehicles with shipments
+    const vehiclesQuery = `
+      SELECT 
+        v.*,
+        (SELECT COUNT(*) FROM shipments WHERE "vehicleId" = v.id) as "shipmentCount"
+      FROM vehicles v
+      ${whereClause}
+      ORDER BY v."${sortBy}" ${sortOrder}
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `
+    values.push(limit, (page - 1) * limit)
+    
+    const vehiclesResult = await client.query(vehiclesQuery, values)
+    const vehicles = vehiclesResult.rows
+    
+    // Get active shipments for each vehicle
+    if (vehicles.length > 0) {
+      const vehicleIds = vehicles.map(v => v.id)
+      const shipmentsQuery = `
+        SELECT id, code, status, "vehicleId"
+        FROM shipments
+        WHERE "vehicleId" = ANY($1) AND status IN ('PLANNED', 'IN_TRANSIT')
+      `
+      const shipmentsResult = await client.query(shipmentsQuery, [vehicleIds])
+      
+      const shipmentsByVehicle = shipmentsResult.rows.reduce((acc, shipment) => {
+        if (!acc[shipment.vehicleId]) acc[shipment.vehicleId] = []
+        acc[shipment.vehicleId].push(shipment)
+        return acc
+      }, {} as Record<string, any[]>)
+      
+      vehicles.forEach(vehicle => {
+        vehicle.shipments = shipmentsByVehicle[vehicle.id] || []
+        vehicle._count = { shipments: parseInt(vehicle.shipmentCount) || 0 }
+        delete vehicle.shipmentCount
+      })
+    }
+    
+    // Get total count
+    const countQuery = `SELECT COUNT(*) as count FROM vehicles v ${whereClause}`
+    const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3))
+    const total = parseInt(countResult.rows[0].count)
     
     // Get statistics
-    const [activeCount, inactiveCount, totalCapacity] = await Promise.all([
-      prisma.vehicle.count({ where: { isActive: true } }),
-      prisma.vehicle.count({ where: { isActive: false } }),
-      prisma.vehicle.aggregate({
-        where: { isActive: true },
-        _sum: { capacity: true }
-      })
-    ])
+    const statsQuery = `
+      SELECT 
+        COUNT(CASE WHEN "isActive" = true THEN 1 END) as active,
+        COUNT(CASE WHEN "isActive" = false THEN 1 END) as inactive,
+        COALESCE(SUM(CASE WHEN "isActive" = true THEN capacity ELSE 0 END), 0) as "totalCapacity"
+      FROM vehicles
+    `
+    const statsResult = await client.query(statsQuery)
+    const stats = statsResult.rows[0]
+    
+    await client.end()
     
     return NextResponse.json({
       success: true,
@@ -82,13 +105,14 @@ export async function GET(request: NextRequest) {
       },
       statistics: {
         total,
-        active: activeCount,
-        inactive: inactiveCount,
-        totalCapacity: totalCapacity._sum.capacity || 0
+        active: parseInt(stats.active),
+        inactive: parseInt(stats.inactive),
+        totalCapacity: parseFloat(stats.totalCapacity)
       }
     })
   } catch (error) {
     console.error('Error fetching vehicles:', error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: 'Failed to fetch vehicles' },
       { status: 500 }
@@ -97,11 +121,14 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
     
     // Validate required fields
     if (!body.plate) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: 'Plate is required' },
         { status: 400 }
@@ -109,11 +136,13 @@ export async function POST(request: NextRequest) {
     }
     
     // Check if plate already exists
-    const existingVehicle = await prisma.vehicle.findUnique({
-      where: { plate: body.plate }
-    })
+    const existingResult = await client.query(
+      'SELECT id FROM vehicles WHERE plate = $1',
+      [body.plate]
+    )
     
-    if (existingVehicle) {
+    if (existingResult.rows.length > 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: 'Vehicle with this plate already exists' },
         { status: 400 }
@@ -121,25 +150,33 @@ export async function POST(request: NextRequest) {
     }
     
     // Create vehicle
-    const vehicle = await prisma.vehicle.create({
-      data: {
-        plate: body.plate,
-        brand: body.brand || null,
-        model: body.model || null,
-        year: body.year ? parseInt(body.year) : null,
-        capacity: body.capacity ? parseFloat(body.capacity) : null,
-        driverName: body.driverName || null,
-        driverPhone: body.driverPhone || null,
-        isActive: body.isActive !== false
-      }
-    })
+    const vehicleResult = await client.query(
+      `INSERT INTO vehicles (
+        plate, brand, model, year, capacity, "driverName", "driverPhone", "isActive",
+        "createdAt", "updatedAt"
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
+      RETURNING *`,
+      [
+        body.plate,
+        body.brand || null,
+        body.model || null,
+        body.year ? parseInt(body.year) : null,
+        body.capacity ? parseFloat(body.capacity) : null,
+        body.driverName || null,
+        body.driverPhone || null,
+        body.isActive !== false
+      ]
+    )
+    
+    await client.end()
     
     return NextResponse.json({
       success: true,
-      data: vehicle
+      data: vehicleResult.rows[0]
     }, { status: 201 })
   } catch (error) {
     console.error('Error creating vehicle:', error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: 'Failed to create vehicle' },
       { status: 500 }
@@ -148,10 +185,13 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
     
     if (!body.id) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: 'Vehicle ID is required' },
         { status: 400 }
@@ -159,24 +199,30 @@ export async function PUT(request: NextRequest) {
     }
     
     // Check if vehicle exists
-    const existingVehicle = await prisma.vehicle.findUnique({
-      where: { id: body.id }
-    })
+    const existingResult = await client.query(
+      'SELECT * FROM vehicles WHERE id = $1',
+      [body.id]
+    )
     
-    if (!existingVehicle) {
+    if (existingResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: 'Vehicle not found' },
         { status: 404 }
       )
     }
     
+    const existingVehicle = existingResult.rows[0]
+    
     // Check if new plate already exists (if plate is being changed)
     if (body.plate && body.plate !== existingVehicle.plate) {
-      const plateExists = await prisma.vehicle.findUnique({
-        where: { plate: body.plate }
-      })
+      const plateResult = await client.query(
+        'SELECT id FROM vehicles WHERE plate = $1',
+        [body.plate]
+      )
       
-      if (plateExists) {
+      if (plateResult.rows.length > 0) {
+        await client.end()
         return NextResponse.json(
           { success: false, error: 'Another vehicle with this plate already exists' },
           { status: 400 }
@@ -185,26 +231,42 @@ export async function PUT(request: NextRequest) {
     }
     
     // Update vehicle
-    const updatedVehicle = await prisma.vehicle.update({
-      where: { id: body.id },
-      data: {
-        plate: body.plate || existingVehicle.plate,
-        brand: body.brand !== undefined ? body.brand : existingVehicle.brand,
-        model: body.model !== undefined ? body.model : existingVehicle.model,
-        year: body.year !== undefined ? (body.year ? parseInt(body.year) : null) : existingVehicle.year,
-        capacity: body.capacity !== undefined ? (body.capacity ? parseFloat(body.capacity) : null) : existingVehicle.capacity,
-        driverName: body.driverName !== undefined ? body.driverName : existingVehicle.driverName,
-        driverPhone: body.driverPhone !== undefined ? body.driverPhone : existingVehicle.driverPhone,
-        isActive: body.isActive !== undefined ? body.isActive : existingVehicle.isActive
-      },
-      include: {
-        _count: {
-          select: {
-            shipments: true
-          }
-        }
-      }
-    })
+    const updateResult = await client.query(
+      `UPDATE vehicles SET
+        plate = $1,
+        brand = $2,
+        model = $3,
+        year = $4,
+        capacity = $5,
+        "driverName" = $6,
+        "driverPhone" = $7,
+        "isActive" = $8,
+        "updatedAt" = NOW()
+      WHERE id = $9
+      RETURNING *`,
+      [
+        body.plate || existingVehicle.plate,
+        body.brand !== undefined ? body.brand : existingVehicle.brand,
+        body.model !== undefined ? body.model : existingVehicle.model,
+        body.year !== undefined ? (body.year ? parseInt(body.year) : null) : existingVehicle.year,
+        body.capacity !== undefined ? (body.capacity ? parseFloat(body.capacity) : null) : existingVehicle.capacity,
+        body.driverName !== undefined ? body.driverName : existingVehicle.driverName,
+        body.driverPhone !== undefined ? body.driverPhone : existingVehicle.driverPhone,
+        body.isActive !== undefined ? body.isActive : existingVehicle.isActive,
+        body.id
+      ]
+    )
+    
+    const updatedVehicle = updateResult.rows[0]
+    
+    // Get shipment count
+    const countResult = await client.query(
+      'SELECT COUNT(*) as count FROM shipments WHERE "vehicleId" = $1',
+      [body.id]
+    )
+    updatedVehicle._count = { shipments: parseInt(countResult.rows[0].count) }
+    
+    await client.end()
     
     return NextResponse.json({
       success: true,
@@ -212,6 +274,7 @@ export async function PUT(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error updating vehicle:', error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: 'Failed to update vehicle' },
       { status: 500 }
@@ -220,11 +283,14 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const searchParams = request.nextUrl.searchParams
     const id = searchParams.get('id')
     
     if (!id) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: 'Vehicle ID is required' },
         { status: 400 }
@@ -232,14 +298,16 @@ export async function DELETE(request: NextRequest) {
     }
     
     // Check if vehicle has active shipments
-    const activeShipments = await prisma.shipment.count({
-      where: {
-        vehicleId: id,
-        status: { in: ['PLANNED', 'IN_TRANSIT'] }
-      }
-    })
+    const activeShipmentsResult = await client.query(
+      `SELECT COUNT(*) as count FROM shipments 
+       WHERE "vehicleId" = $1 AND status IN ('PLANNED', 'IN_TRANSIT')`,
+      [id]
+    )
+    
+    const activeShipments = parseInt(activeShipmentsResult.rows[0].count)
     
     if (activeShipments > 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: 'Cannot delete vehicle with active shipments' },
         { status: 400 }
@@ -247,9 +315,8 @@ export async function DELETE(request: NextRequest) {
     }
     
     // Delete vehicle
-    await prisma.vehicle.delete({
-      where: { id }
-    })
+    await client.query('DELETE FROM vehicles WHERE id = $1', [id])
+    await client.end()
     
     return NextResponse.json({
       success: true,
@@ -257,6 +324,7 @@ export async function DELETE(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error deleting vehicle:', error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: 'Failed to delete vehicle' },
       { status: 500 }

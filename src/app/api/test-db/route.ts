@@ -1,19 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 
 // 🧪 DATABASE CONNECTION TEST ENDPOINT
 export async function GET(request: NextRequest) {
   const startTime = Date.now()
+  const client = await getDbClient()
   
   try {
     console.log('🧪 Starting database connection test...')
     
-    // Test basic connection
-    await prisma.$connect()
-    console.log('✅ Prisma $connect successful')
-    
     // Test simple query
-    const result = await prisma.$queryRaw`SELECT 1 as test`
+    const result = await client.query('SELECT 1 as test')
     console.log('✅ Database query successful')
     
     // Environment info
@@ -23,10 +20,12 @@ export async function GET(request: NextRequest) {
       HAS_DATABASE_URL: !!process.env.DATABASE_URL
     }
     
+    await client.end()
+    
     const response = {
       success: true,
       message: 'Database connection successful!',
-      queryResult: result,
+      queryResult: result.rows,
       environment: envInfo,
       timestamp: new Date().toISOString(),
       duration: Date.now() - startTime + 'ms'
@@ -38,6 +37,7 @@ export async function GET(request: NextRequest) {
     
   } catch (error) {
     console.error('❌ Database test failed:', error)
+    await client.end()
     
     return NextResponse.json({
       success: false,
@@ -51,27 +51,32 @@ export async function GET(request: NextRequest) {
 
 // Also support POST for more detailed testing
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     console.log('🧪 Running advanced database test...')
     
     // Try to run a more complex query
-    const result = await prisma.$queryRaw`
+    const result = await client.query(`
       SELECT 
         current_database() as database_name,
         current_user as current_user,
         version() as postgresql_version,
         current_timestamp as server_time
-    `
+    `)
+    
+    await client.end()
     
     return NextResponse.json({
       success: true,
       message: 'Advanced database test successful!',
-      databaseInfo: result,
+      databaseInfo: result.rows,
       timestamp: new Date().toISOString()
     })
     
   } catch (error) {
     console.error('❌ Advanced database test failed:', error)
+    await client.end()
     
     return NextResponse.json({
       success: false,
