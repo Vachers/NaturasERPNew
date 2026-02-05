@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import pool from '@/lib/db-direct'
+import { getDbClient } from '@/lib/db-direct'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 
@@ -7,6 +7,8 @@ const JWT_SECRET = process.env.JWT_SECRET || 'your-super-secret-jwt-key'
 const JWT_EXPIRES_IN = '7d' // Token expires in 7 days
 
 export async function POST(request: NextRequest) {
+  let client
+  
   try {
     console.log('🔐 LOGIN ATTEMPT - Starting...')
     
@@ -24,10 +26,13 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    console.log('🔍 Searching for user in database...')
+    console.log('🔍 Connecting to database...')
+    client = await getDbClient()
+    console.log('✅ Connected to database')
     
+    console.log('🔍 Searching for user...')
     // Find user by email using direct PostgreSQL
-    const result = await pool.query(
+    const result = await client.query(
       'SELECT id, email, name, password, role, "isActive", avatar, department FROM users WHERE LOWER(email) = LOWER($1)',
       [email]
     )
@@ -106,12 +111,14 @@ export async function POST(request: NextRequest) {
     })
 
     // Update last login time
-    await pool.query(
+    await client.query(
       'UPDATE users SET "lastLogin" = NOW() WHERE id = $1',
       [user.id]
     )
 
     console.log('✅ Login successful')
+    
+    await client.end()
 
     return response
   } catch (error) {
@@ -119,6 +126,15 @@ export async function POST(request: NextRequest) {
     console.error('Error type:', error?.constructor?.name)
     console.error('Error message:', error instanceof Error ? error.message : String(error))
     console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace')
+    
+    // Close client if it was opened
+    if (client) {
+      try {
+        await client.end()
+      } catch (e) {
+        console.error('Error closing client:', e)
+      }
+    }
     
     // Check if it's a Prisma error
     if (error && typeof error === 'object' && 'code' in error) {
