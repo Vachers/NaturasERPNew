@@ -16,6 +16,7 @@ const publicRoutes = [
   '/api/test-db',
   '/api/direct-db-test', // Direct PostgreSQL test
   '/api/check-users', // Check users in database
+  '/api/debug-login', // Debug login issues
   '/api/seed', // Database seeding endpoint
 ]
 
