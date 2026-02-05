@@ -1,48 +1,27 @@
 import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 
 export async function GET() {
+  const client = await getDbClient()
+  
   try {
-    // Database connection test
-    await prisma.$connect()
+    const result = await client.query('SELECT NOW() as time, version() as version')
+    await client.end()
     
-    // Simple query test
-    const userCount = await prisma.user.count()
-    
-    // Environment info (safe for production)
-    const envInfo = {
-      nodeEnv: process.env.NODE_ENV,
-      hasPostgresUrl: !!process.env.POSTGRES_URL,
-      hasDatabaseUrl: !!process.env.DATABASE_URL,
-      hasPostgresPrismaUrl: !!process.env.POSTGRES_PRISMA_URL,
-      hasPostgresUrlNonPooling: !!process.env.POSTGRES_URL_NON_POOLING,
+    return NextResponse.json({
+      success: true,
+      message: 'Database connection successful',
+      data: result.rows[0],
       timestamp: new Date().toISOString()
-    }
-    
-    return NextResponse.json({
-      status: 'healthy',
-      database: 'connected',
-      userCount,
-      environment: envInfo
     })
-    
-  } catch (error: any) {
-    console.error('❌ Database health check failed:', error)
+  } catch (error) {
+    await client.end()
     
     return NextResponse.json({
-      status: 'error',
-      database: 'disconnected',
-      error: error.message,
-      code: error.code,
-      environment: {
-        nodeEnv: process.env.NODE_ENV,
-        hasPostgresUrl: !!process.env.POSTGRES_URL,
-        hasDatabaseUrl: !!process.env.DATABASE_URL,
-        hasPostgresPrismaUrl: !!process.env.POSTGRES_PRISMA_URL,
-        hasPostgresUrlNonPooling: !!process.env.POSTGRES_URL_NON_POOLING
-      }
+      success: false,
+      error: 'Database connection failed',
+      details: error instanceof Error ? error.message : 'Unknown error',
+      timestamp: new Date().toISOString()
     }, { status: 500 })
-  } finally {
-    await prisma.$disconnect()
   }
 }

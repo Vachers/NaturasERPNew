@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
 // GET /api/laboratory - Tüm laboratuvar sonuçlarını getir
 export async function GET(req: NextRequest) {
+  const client = await getDbClient();
+  
   try {
     const searchParams = req.nextUrl.searchParams;
     const status = searchParams.get('status');
@@ -10,27 +12,46 @@ export async function GET(req: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '50');
     const offset = parseInt(searchParams.get('offset') || '0');
 
-    const where: any = {};
-    if (status) where.status = status;
-    if (productId) where.productId = productId;
+    const conditions: string[] = [];
+    const values: any[] = [];
+    let paramIndex = 1;
 
-    const [labResults, total] = await Promise.all([
-      prisma.labResult.findMany({
-        where,
-        include: {
-          product: {
-            select: { code: true, name: true }
-          },
-          production: {
-            select: { code: true }
-          }
-        },
-        orderBy: { createdAt: 'desc' },
-        take: limit,
-        skip: offset,
-      }),
-      prisma.labResult.count({ where })
-    ]);
+    if (status) {
+      conditions.push(`lr.status = $${paramIndex}`);
+      values.push(status);
+      paramIndex++;
+    }
+
+    if (productId) {
+      conditions.push(`lr."productId" = $${paramIndex}`);
+      values.push(productId);
+      paramIndex++;
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const query = `
+      SELECT 
+        lr.*,
+        json_build_object('code', p.code, 'name', p.name) as product,
+        json_build_object('code', prod.code) as production
+      FROM "LabResult" lr
+      LEFT JOIN products p ON lr."productId" = p.id
+      LEFT JOIN production prod ON lr."productionId" = prod.id
+      ${whereClause}
+      ORDER BY lr."createdAt" DESC
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `;
+    values.push(limit, offset);
+
+    const result = await client.query(query, values);
+    const labResults = result.rows;
+
+    const countQuery = `SELECT COUNT(*) as count FROM "LabResult" lr ${whereClause}`;
+    const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3));
+    const total = parseInt(countResult.rows[0].count);
+
+    await client.end();
 
     return NextResponse.json({
       success: true,
@@ -44,6 +65,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (error) {
     console.error('Laboratory API Error:', error);
+    await client.end();
     return NextResponse.json(
       { success: false, error: 'Laboratuvar sonuçları alınırken hata oluştu' },
       { status: 500 }
@@ -53,6 +75,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/laboratory - Yeni laboratuvar sonucu oluştur
 export async function POST(req: NextRequest) {
+  const client = await getDbClient();
+  
   try {
     const body = await req.json();
     const { 
@@ -68,10 +92,12 @@ export async function POST(req: NextRequest) {
 
     // Kod kontrolü
     if (code) {
-      const existingResult = await prisma.labResult.findUnique({
-        where: { code }
-      });
-      if (existingResult) {
+      const existingResult = await client.query(
+        'SELECT id FROM "LabResult" WHERE code = $1',
+        [code]
+      );
+      if (existingResult.rows.length > 0) {
+        await client.end();
         return NextResponse.json(
           { success: false, error: 'Bu kod zaten kullanılıyor' },
           { status: 400 }
@@ -79,34 +105,49 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const labResult = await prisma.labResult.create({
-      data: {
-        code: code || `LAB-${Date.now()}`,
+    const labResultQuery = await client.query(
+      `INSERT INTO "LabResult" (
+        code, "productId", "productionId", "testDate", result, status, "testedBy", notes,
+        "createdAt", "updatedAt"
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
+      RETURNING *`,
+      [
+        code || `LAB-${Date.now()}`,
         productId,
-        productionId,
-        testDate: new Date(testDate),
+        productionId || null,
+        new Date(testDate),
         result,
-        status: status as any,
-        testedBy,
-        notes
-      },
-      include: {
-        product: {
-          select: { code: true, name: true }
-        },
-        production: {
-          select: { code: true }
-        }
-      }
-    });
+        status,
+        testedBy || null,
+        notes || null
+      ]
+    );
+
+    const labResult = labResultQuery.rows[0];
+
+    // Get related data
+    const fullDataQuery = await client.query(
+      `SELECT 
+        lr.*,
+        json_build_object('code', p.code, 'name', p.name) as product,
+        json_build_object('code', prod.code) as production
+      FROM "LabResult" lr
+      LEFT JOIN products p ON lr."productId" = p.id
+      LEFT JOIN production prod ON lr."productionId" = prod.id
+      WHERE lr.id = $1`,
+      [labResult.id]
+    );
+
+    await client.end();
 
     return NextResponse.json({
       success: true,
-      data: labResult,
+      data: fullDataQuery.rows[0],
       message: 'Laboratuvar sonucu başarıyla oluşturuldu'
     }, { status: 201 });
   } catch (error) {
     console.error('Laboratory Create Error:', error);
+    await client.end();
     return NextResponse.json(
       { success: false, error: 'Laboratuvar sonucu oluşturulurken hata oluştu' },
       { status: 500 }

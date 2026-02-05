@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { getDbClient } from "@/lib/db-direct"
 import { z } from "zod"
 
 // Task validation schema
@@ -15,6 +15,8 @@ const taskSchema = z.object({
 
 // GET /api/tasks - Fetch all tasks with filtering and pagination
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const { searchParams } = new URL(request.url)
     const page = parseInt(searchParams.get("page") || "1")
@@ -25,75 +27,94 @@ export async function GET(request: NextRequest) {
     const type = searchParams.get("type")
     const assignedTo = searchParams.get("assignedTo")
     const sortBy = searchParams.get("sortBy") || "createdAt"
-    const sortOrder = searchParams.get("sortOrder") || "desc"
+    const sortOrder = (searchParams.get("sortOrder") || "desc").toUpperCase()
 
     const skip = (page - 1) * limit
 
-    // Build where clause for filtering
-    const where: any = {}
+    // Build where clause
+    const conditions: string[] = []
+    const values: any[] = []
+    let paramIndex = 1
     
     if (search) {
-      where.OR = [
-        { title: { contains: search, mode: "insensitive" } },
-        { description: { contains: search, mode: "insensitive" } }
-      ]
+      conditions.push(`(t.title ILIKE $${paramIndex} OR t.description ILIKE $${paramIndex})`)
+      values.push(`%${search}%`)
+      paramIndex++
     }
 
-    if (status) where.status = status
-    if (priority) where.priority = priority
-    if (type) where.type = type
-    if (assignedTo) where.assignedTo = assignedTo
+    if (status) {
+      conditions.push(`t.status = $${paramIndex}`)
+      values.push(status)
+      paramIndex++
+    }
 
-    // Fetch tasks with relations
-    const [tasks, total] = await Promise.all([
-      prisma.task.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: { [sortBy]: sortOrder },
-        include: {
-          assignedToUser: {
-            select: {
-              id: true,
-              name: true,
-              email: true
-            }
-          },
-          comments: {
-            include: {
-              user: {
-                select: {
-                  id: true,
-                  name: true,
-                  email: true
-                }
-              }
-            },
-            orderBy: { createdAt: "desc" },
-            take: 5
-          }
-        }
-      }),
-      prisma.task.count({ where })
-    ])
+    if (priority) {
+      conditions.push(`t.priority = $${paramIndex}`)
+      values.push(priority)
+      paramIndex++
+    }
 
-    const totalPages = Math.ceil(total / limit)
-    const hasNextPage = page < totalPages
-    const hasPrevPage = page > 1
+    if (type) {
+      conditions.push(`t.type = $${paramIndex}`)
+      values.push(type)
+      paramIndex++
+    }
 
-    // Calculate task statistics
-    const taskStats = await prisma.task.groupBy({
-      by: ['status'],
-      _count: true
-    })
+    if (assignedTo) {
+      conditions.push(`t."assignedTo" = $${paramIndex}`)
+      values.push(assignedTo)
+      paramIndex++
+    }
 
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+
+    // Fetch tasks
+    const query = `
+      SELECT 
+        t.*,
+        json_build_object(
+          'id', u.id,
+          'name', u.name,
+          'email', u.email
+        ) as "assignedToUser"
+      FROM tasks t
+      LEFT JOIN users u ON t."assignedTo" = u.id
+      ${whereClause}
+      ORDER BY t."${sortBy}" ${sortOrder}
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `
+    values.push(limit, skip)
+
+    const result = await client.query(query, values)
+    const tasks = result.rows
+
+    // Get total count
+    const countQuery = `SELECT COUNT(*) as count FROM tasks t ${whereClause}`
+    const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3))
+    const total = parseInt(countResult.rows[0].count)
+
+    // Get statistics
+    const statsQuery = `
+      SELECT 
+        status,
+        COUNT(*) as count
+      FROM tasks t
+      ${whereClause}
+      GROUP BY status
+    `
+    const statsResult = await client.query(statsQuery, values.slice(0, paramIndex - 3))
+    
     const statistics = {
       total,
-      byStatus: taskStats.reduce((acc, stat) => {
-        acc[stat.status] = stat._count
+      byStatus: statsResult.rows.reduce((acc, row) => {
+        acc[row.status] = parseInt(row.count)
         return acc
       }, {} as Record<string, number>)
     }
+
+    await client.end()
+
+    const totalPages = Math.ceil(total / limit)
 
     return NextResponse.json({
       success: true,
@@ -105,14 +126,15 @@ export async function GET(request: NextRequest) {
           limit,
           total,
           totalPages,
-          hasNextPage,
-          hasPrevPage
+          hasNextPage: page < totalPages,
+          hasPrevPage: page > 1
         }
       }
     })
 
   } catch (error) {
     console.error("Tasks GET error:", error)
+    await client.end()
     return NextResponse.json(
       { 
         success: false, 
@@ -126,24 +148,20 @@ export async function GET(request: NextRequest) {
 
 // POST /api/tasks - Create new task
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
-    
-    // Validate input data
     const validatedData = taskSchema.parse(body)
 
-    // Convert date strings to Date objects if provided
-    const taskData: any = {
-      ...validatedData,
-      dueDate: validatedData.dueDate ? new Date(validatedData.dueDate) : null
-    }
-
     // Validate assignee exists if provided
-    if (taskData.assignedTo) {
-      const assignee = await prisma.user.findUnique({
-        where: { id: taskData.assignedTo }
-      })
-      if (!assignee) {
+    if (validatedData.assignedTo) {
+      const assigneeResult = await client.query(
+        'SELECT id FROM users WHERE id = $1',
+        [validatedData.assignedTo]
+      )
+      if (assigneeResult.rows.length === 0) {
+        await client.end()
         return NextResponse.json(
           { success: false, error: "Atanan kullanıcı bulunamadı" },
           { status: 400 }
@@ -152,29 +170,35 @@ export async function POST(request: NextRequest) {
     }
 
     // Create task
-    const task = await prisma.task.create({
-      data: taskData,
-      include: {
-        assignedToUser: {
-          select: {
-            id: true,
-            name: true,
-            email: true
-          }
-        },
-        comments: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true
-              }
-            }
-          }
-        }
-      }
-    })
+    const taskResult = await client.query(
+      `INSERT INTO tasks (
+        title, description, status, priority, type, "assignedTo", "dueDate",
+        "createdAt", "updatedAt"
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+      RETURNING *`,
+      [
+        validatedData.title,
+        validatedData.description || null,
+        validatedData.status,
+        validatedData.priority,
+        validatedData.type,
+        validatedData.assignedTo || null,
+        validatedData.dueDate ? new Date(validatedData.dueDate) : null
+      ]
+    )
+
+    const task = taskResult.rows[0]
+
+    // Get full data with user
+    if (task.assignedTo) {
+      const userResult = await client.query(
+        'SELECT id, name, email FROM users WHERE id = $1',
+        [task.assignedTo]
+      )
+      task.assignedToUser = userResult.rows[0] || null
+    }
+
+    await client.end()
 
     return NextResponse.json({
       success: true,
@@ -184,6 +208,7 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error("Task POST error:", error)
+    await client.end()
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -212,57 +237,69 @@ export async function POST(request: NextRequest) {
 
 // PUT /api/tasks - Bulk update tasks
 export async function PUT(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
     const { ids, updates } = body
 
     if (!Array.isArray(ids) || ids.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Geçerli görev ID'leri gereklidir" },
         { status: 400 }
       )
     }
 
-    // Validate update data
+    // Build update query
+    const updateFields: string[] = []
+    const updateValues: any[] = []
+    let paramIndex = 1
+
     const allowedUpdates = ['status', 'priority', 'assignedTo', 'dueDate']
-    const validUpdates: any = {}
     
     for (const [key, value] of Object.entries(updates)) {
       if (allowedUpdates.includes(key)) {
         if (key === 'dueDate' && value) {
-          validUpdates[key] = new Date(value as string)
+          updateFields.push(`"${key}" = $${paramIndex}`)
+          updateValues.push(new Date(value as string))
         } else {
-          validUpdates[key] = value
+          updateFields.push(`"${key}" = $${paramIndex}`)
+          updateValues.push(value)
         }
+        paramIndex++
       }
     }
 
-    if (Object.keys(validUpdates).length === 0) {
+    if (updateFields.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Güncellenecek geçerli alan bulunamadı" },
         { status: 400 }
       )
     }
 
-    // Update tasks
-    const updatedTasks = await prisma.task.updateMany({
-      where: {
-        id: { in: ids }
-      },
-      data: {
-        ...validUpdates,
-        updatedAt: new Date()
-      }
-    })
+    updateFields.push(`"updatedAt" = NOW()`)
+    updateValues.push(ids)
+
+    const updateQuery = `
+      UPDATE tasks 
+      SET ${updateFields.join(', ')}
+      WHERE id = ANY($${paramIndex})
+    `
+
+    const result = await client.query(updateQuery, updateValues)
+    await client.end()
 
     return NextResponse.json({
       success: true,
-      message: `${updatedTasks.count} görev güncellendi`,
-      data: { updatedCount: updatedTasks.count }
+      message: `${result.rowCount} görev güncellendi`,
+      data: { updatedCount: result.rowCount }
     })
 
   } catch (error) {
     console.error("Tasks PUT error:", error)
+    await client.end()
     return NextResponse.json(
       { 
         success: false, 
@@ -276,11 +313,14 @@ export async function PUT(request: NextRequest) {
 
 // DELETE /api/tasks - Bulk delete tasks
 export async function DELETE(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const { searchParams } = new URL(request.url)
     const idsParam = searchParams.get("ids")
     
     if (!idsParam) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Görev ID'leri gereklidir" },
         { status: 400 }
@@ -290,6 +330,7 @@ export async function DELETE(request: NextRequest) {
     const ids = idsParam.split(",").filter(id => id.trim())
     
     if (ids.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Geçerli görev ID'leri gereklidir" },
         { status: 400 }
@@ -297,37 +338,38 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Check if tasks exist and can be deleted
-    const tasksToDelete = await prisma.task.findMany({
-      where: {
-        id: { in: ids },
-        status: { not: "COMPLETED" } // Don't allow deleting completed tasks
-      }
-    })
+    const checkResult = await client.query(
+      'SELECT id FROM tasks WHERE id = ANY($1) AND status != $2',
+      [ids, 'COMPLETED']
+    )
 
-    if (tasksToDelete.length === 0) {
+    if (checkResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Silinecek görev bulunamadı" },
         { status: 404 }
       )
     }
 
-    // Delete related records first (comments will be deleted by cascade)
+    const tasksToDelete = checkResult.rows.map(r => r.id)
 
     // Delete tasks
-    const deletedTasks = await prisma.task.deleteMany({
-      where: {
-        id: { in: tasksToDelete.map(t => t.id) }
-      }
-    })
+    const deleteResult = await client.query(
+      'DELETE FROM tasks WHERE id = ANY($1)',
+      [tasksToDelete]
+    )
+
+    await client.end()
 
     return NextResponse.json({
       success: true,
-      message: `${deletedTasks.count} görev silindi`,
-      data: { deletedCount: deletedTasks.count }
+      message: `${deleteResult.rowCount} görev silindi`,
+      data: { deletedCount: deleteResult.rowCount }
     })
 
   } catch (error) {
     console.error("Tasks DELETE error:", error)
+    await client.end()
     return NextResponse.json(
       { 
         success: false, 
