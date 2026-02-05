@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
 // GET /api/production - Üretim kayıtlarını getir
 export async function GET(req: NextRequest) {
+  const client = await getDbClient();
+  
   try {
     const searchParams = req.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
@@ -13,95 +15,100 @@ export async function GET(req: NextRequest) {
     const endDate = searchParams.get("endDate");
     const search = searchParams.get("search") || "";
 
-    const where: any = {};
+    const conditions: string[] = [];
+    const values: any[] = [];
+    let paramIndex = 1;
     
     if (status) {
-      where.status = status;
+      conditions.push(`p.status = $${paramIndex}`);
+      values.push(status);
+      paramIndex++;
     }
     
     if (productId) {
-      where.productId = productId;
+      conditions.push(`p."productId" = $${paramIndex}`);
+      values.push(productId);
+      paramIndex++;
     }
     
     if (startDate && endDate) {
-      where.plannedDate = {
-        gte: new Date(startDate),
-        lte: new Date(endDate)
-      };
+      conditions.push(`p."plannedDate" BETWEEN $${paramIndex} AND $${paramIndex + 1}`);
+      values.push(new Date(startDate), new Date(endDate));
+      paramIndex += 2;
     }
     
     if (search) {
-      where.OR = [
-        { code: { contains: search, mode: 'insensitive' } },
-        { notes: { contains: search, mode: 'insensitive' } },
-        { product: { name: { contains: search, mode: 'insensitive' } } }
-      ];
+      conditions.push(`(
+        p.code ILIKE $${paramIndex} OR 
+        p.notes ILIKE $${paramIndex} OR 
+        prod.name ILIKE $${paramIndex}
+      )`);
+      values.push(`%${search}%`);
+      paramIndex++;
     }
 
-    const [productions, totalCount] = await Promise.all([
-      prisma.production.findMany({
-        where,
-        include: {
-          product: {
-            select: { code: true, name: true, unit: true }
-          },
-          materials: {
-            include: {
-              material: {
-                select: { code: true, name: true, unit: true }
-              }
-            }
-          },
-          labResults: {
-            select: { id: true, code: true, status: true, testDate: true }
-          },
-          _count: {
-            select: {
-              materials: true,
-              labResults: true
-            }
-          }
-        },
-        orderBy: { createdAt: 'desc' },
-        take: pageSize,
-        skip: (page - 1) * pageSize,
-      }),
-      prisma.production.count({ where })
-    ]);
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    // Üretim istatistikleri
-    const stats = await prisma.production.aggregate({
-      where,
-      _sum: {
-        quantity: true,
-        cost: true
-      },
-      _avg: {
-        quantity: true,
-        cost: true
-      }
-    });
+    // Get productions
+    const query = `
+      SELECT 
+        p.*,
+        json_build_object(
+          'code', prod.code,
+          'name', prod.name,
+          'unit', prod.unit
+        ) as product
+      FROM production p
+      LEFT JOIN products prod ON p."productId" = prod.id
+      ${whereClause}
+      ORDER BY p."createdAt" DESC
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `;
+    values.push(pageSize, (page - 1) * pageSize);
 
-    // Durum bazlı sayılar
-    const statusCounts = await prisma.production.groupBy({
-      by: ['status'],
-      where,
-      _count: true
-    });
+    const result = await client.query(query, values);
+    const productions = result.rows;
+
+    // Get total count
+    const countQuery = `SELECT COUNT(*) as count FROM production p LEFT JOIN products prod ON p."productId" = prod.id ${whereClause}`;
+    const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3));
+    const totalCount = parseInt(countResult.rows[0].count);
+
+    // Get stats
+    const statsQuery = `
+      SELECT 
+        COALESCE(SUM(quantity), 0) as "totalQuantity",
+        COALESCE(AVG(quantity), 0) as "averageQuantity",
+        COALESCE(SUM(cost), 0) as "totalCost",
+        COALESCE(AVG(cost), 0) as "averageCost",
+        COUNT(CASE WHEN status = 'PLANNED' THEN 1 END) as planned,
+        COUNT(CASE WHEN status = 'IN_PROGRESS' THEN 1 END) as "inProgress",
+        COUNT(CASE WHEN status = 'COMPLETED' THEN 1 END) as completed,
+        COUNT(CASE WHEN status = 'CANCELLED' THEN 1 END) as cancelled
+      FROM production p
+      LEFT JOIN products prod ON p."productId" = prod.id
+      ${whereClause}
+    `;
+    const statsResult = await client.query(statsQuery, values.slice(0, paramIndex - 3));
+    const stats = statsResult.rows[0];
+
+    await client.end();
 
     return NextResponse.json({
       success: true,
       data: productions,
       stats: {
         totalRecords: totalCount,
-        totalQuantity: stats._sum.quantity || 0,
-        averageQuantity: stats._avg.quantity || 0,
-        totalCost: stats._sum.cost || 0,
-        averageCost: stats._avg.cost || 0,
-        statusCounts: statusCounts.reduce((acc, item) => {
-          acc[item.status] = item._count;
-          return acc;
-        }, {} as Record<string, number>)
+        totalQuantity: parseFloat(stats.totalQuantity),
+        averageQuantity: parseFloat(stats.averageQuantity),
+        totalCost: parseFloat(stats.totalCost),
+        averageCost: parseFloat(stats.averageCost),
+        statusCounts: {
+          PLANNED: parseInt(stats.planned),
+          IN_PROGRESS: parseInt(stats.inProgress),
+          COMPLETED: parseInt(stats.completed),
+          CANCELLED: parseInt(stats.cancelled)
+        }
       },
       pagination: {
         page,
@@ -112,6 +119,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (error) {
     console.error('Production API Error:', error);
+    await client.end();
     return NextResponse.json(
       { success: false, error: 'Üretim kayıtları alınırken hata oluştu' },
       { status: 500 }
@@ -121,6 +129,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/production - Yeni üretim kaydı oluştur
 export async function POST(req: NextRequest) {
+  const client = await getDbClient();
+  
   try {
     const body = await req.json();
     const { 
@@ -137,10 +147,12 @@ export async function POST(req: NextRequest) {
 
     // Kod benzersizliği kontrolü
     if (code) {
-      const existingProduction = await prisma.production.findUnique({
-        where: { code }
-      });
-      if (existingProduction) {
+      const existingResult = await client.query(
+        'SELECT id FROM production WHERE code = $1',
+        [code]
+      );
+      if (existingResult.rows.length > 0) {
+        await client.end();
         return NextResponse.json(
           { success: false, error: 'Bu üretim kodu zaten kullanılıyor' },
           { status: 400 }
@@ -149,71 +161,83 @@ export async function POST(req: NextRequest) {
     }
 
     // Ürün kontrolü
-    const product = await prisma.product.findUnique({
-      where: { id: productId }
-    });
+    const productResult = await client.query(
+      'SELECT id FROM products WHERE id = $1',
+      [productId]
+    );
 
-    if (!product) {
+    if (productResult.rows.length === 0) {
+      await client.end();
       return NextResponse.json(
         { success: false, error: 'Ürün bulunamadı' },
         { status: 404 }
       );
     }
 
-    // Transaction ile üretim ve malzemeleri oluştur
-    const production = await prisma.$transaction(async (tx) => {
+    // Transaction başlat
+    await client.query('BEGIN');
+
+    try {
       // Üretim kaydını oluştur
-      const newProduction = await tx.production.create({
-        data: {
-          code: code || `PROD-${Date.now()}`,
+      const productionResult = await client.query(
+        `INSERT INTO production (
+          code, "productId", quantity, "plannedDate", "startDate", "endDate",
+          cost, notes, status, "createdAt", "updatedAt"
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PLANNED', NOW(), NOW())
+        RETURNING *`,
+        [
+          code || `PROD-${Date.now()}`,
           productId,
-          quantity: parseFloat(quantity),
-          plannedDate: new Date(plannedDate),
-          startDate: startDate ? new Date(startDate) : null,
-          endDate: endDate ? new Date(endDate) : null,
-          cost: cost ? parseFloat(cost) : null,
-          notes,
-          status: 'PLANNED'
-        }
-      });
+          parseFloat(quantity),
+          new Date(plannedDate),
+          startDate ? new Date(startDate) : null,
+          endDate ? new Date(endDate) : null,
+          cost ? parseFloat(cost) : null,
+          notes
+        ]
+      );
+
+      const production = productionResult.rows[0];
 
       // Malzemeleri ekle
       if (materials.length > 0) {
-        await tx.productionMaterial.createMany({
-          data: materials.map((material: any) => ({
-            productionId: newProduction.id,
-            materialId: material.materialId,
-            quantity: parseFloat(material.quantity),
-            unit: material.unit
-          }))
-        });
+        for (const material of materials) {
+          await client.query(
+            `INSERT INTO "ProductionMaterial" (
+              "productionId", "materialId", quantity, unit, "createdAt", "updatedAt"
+            ) VALUES ($1, $2, $3, $4, NOW(), NOW())`,
+            [production.id, material.materialId, parseFloat(material.quantity), material.unit]
+          );
+        }
       }
 
-      // Tam veriyi döndür
-      return await tx.production.findUnique({
-        where: { id: newProduction.id },
-        include: {
-          product: {
-            select: { code: true, name: true, unit: true }
-          },
-          materials: {
-            include: {
-              material: {
-                select: { code: true, name: true, unit: true }
-              }
-            }
-          }
-        }
-      });
-    });
+      await client.query('COMMIT');
 
-    return NextResponse.json({
-      success: true,
-      data: production,
-      message: 'Üretim kaydı başarıyla oluşturuldu'
-    }, { status: 201 });
+      // Get full data with product
+      const fullDataResult = await client.query(
+        `SELECT 
+          p.*,
+          json_build_object('code', prod.code, 'name', prod.name, 'unit', prod.unit) as product
+        FROM production p
+        LEFT JOIN products prod ON p."productId" = prod.id
+        WHERE p.id = $1`,
+        [production.id]
+      );
+
+      await client.end();
+
+      return NextResponse.json({
+        success: true,
+        data: fullDataResult.rows[0],
+        message: 'Üretim kaydı başarıyla oluşturuldu'
+      }, { status: 201 });
+    } catch (txError) {
+      await client.query('ROLLBACK');
+      throw txError;
+    }
   } catch (error) {
     console.error('Production Create Error:', error);
+    await client.end();
     return NextResponse.json(
       { success: false, error: 'Üretim kaydı oluşturulurken hata oluştu' },
       { status: 500 }

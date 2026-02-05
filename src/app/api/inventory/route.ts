@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
 // GET /api/inventory - Stok bilgilerini getir
 export async function GET(req: NextRequest) {
+  const client = await getDbClient();
+  
   try {
     const searchParams = req.nextUrl.searchParams;
     const warehouseId = searchParams.get("warehouseId");
@@ -12,85 +14,95 @@ export async function GET(req: NextRequest) {
     const pageSize = parseInt(searchParams.get("pageSize") || "50");
     const search = searchParams.get("search") || "";
 
-    const where: any = {};
+    const conditions: string[] = [];
+    const values: any[] = [];
+    let paramIndex = 1;
     
     if (warehouseId) {
-      where.warehouseId = warehouseId;
+      conditions.push(`s."warehouseId" = $${paramIndex}`);
+      values.push(warehouseId);
+      paramIndex++;
     }
     
     if (productId) {
-      where.productId = productId;
+      conditions.push(`s."productId" = $${paramIndex}`);
+      values.push(productId);
+      paramIndex++;
     }
     
-    // Düşük stok filtresi
     if (lowStock) {
-      where.OR = [
-        { AND: [{ minLevel: { not: null } }, { quantity: { lte: prisma.stock.fields.minLevel } }] },
-        { quantity: { lte: 10 } } // Genel düşük stok eşiği
-      ];
+      conditions.push(`(s.quantity <= COALESCE(s."minLevel", 10))`);
     }
     
-    // Ürün adı veya kodu arama
     if (search) {
-      where.product = {
-        OR: [
-          { name: { contains: search, mode: 'insensitive' } },
-          { code: { contains: search, mode: 'insensitive' } }
-        ]
-      };
+      conditions.push(`(p.name ILIKE $${paramIndex} OR p.code ILIKE $${paramIndex})`);
+      values.push(`%${search}%`);
+      paramIndex++;
     }
 
-    const [stocks, totalCount] = await Promise.all([
-      prisma.stock.findMany({
-        where,
-        include: {
-          product: {
-            select: { code: true, name: true, category: true, unit: true, price: true }
-          },
-          warehouse: {
-            select: { code: true, name: true }
-          },
-          _count: {
-            select: { movements: true }
-          }
-        },
-        orderBy: { updatedAt: 'desc' },
-        take: pageSize,
-        skip: (page - 1) * pageSize,
-      }),
-      prisma.stock.count({ where })
-    ]);
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    // Stok istatistikleri
-    const stats = await prisma.stock.aggregate({
-      where,
-      _sum: {
-        quantity: true
-      },
-      _avg: {
-        quantity: true
-      }
-    });
+    // Get stocks
+    const query = `
+      SELECT 
+        s.*,
+        json_build_object(
+          'code', p.code,
+          'name', p.name,
+          'category', p.category,
+          'unit', p.unit,
+          'price', p.price
+        ) as product,
+        json_build_object(
+          'code', w.code,
+          'name', w.name
+        ) as warehouse
+      FROM stock s
+      LEFT JOIN products p ON s."productId" = p.id
+      LEFT JOIN warehouses w ON s."warehouseId" = w.id
+      ${whereClause}
+      ORDER BY s."updatedAt" DESC
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `;
+    values.push(pageSize, (page - 1) * pageSize);
 
-    // Düşük stok sayısı
-    const lowStockCount = await prisma.stock.count({
-      where: {
-        ...where,
-        OR: [
-          { AND: [{ minLevel: { not: null } }, { quantity: { lte: prisma.stock.fields.minLevel } }] },
-          { quantity: { lte: 10 } }
-        ]
-      }
-    });
+    const result = await client.query(query, values);
+    const stocks = result.rows;
+
+    // Get total count
+    const countQuery = `
+      SELECT COUNT(*) as count 
+      FROM stock s
+      LEFT JOIN products p ON s."productId" = p.id
+      LEFT JOIN warehouses w ON s."warehouseId" = w.id
+      ${whereClause}
+    `;
+    const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3));
+    const totalCount = parseInt(countResult.rows[0].count);
+
+    // Get stats
+    const statsQuery = `
+      SELECT 
+        COALESCE(SUM(s.quantity), 0) as "totalQuantity",
+        COALESCE(AVG(s.quantity), 0) as "averageQuantity",
+        COUNT(CASE WHEN s.quantity <= COALESCE(s."minLevel", 10) THEN 1 END) as "lowStockCount"
+      FROM stock s
+      LEFT JOIN products p ON s."productId" = p.id
+      ${whereClause}
+    `;
+    const statsResult = await client.query(statsQuery, values.slice(0, paramIndex - 3));
+    const stats = statsResult.rows[0];
+
+    await client.end();
 
     return NextResponse.json({
       success: true,
       data: stocks,
       stats: {
         totalRecords: totalCount,
-        totalQuantity: stats._sum.quantity || 0,
-        averageQuantity: stats._avg.quantity || 0,
-        lowStockCount
+        totalQuantity: parseFloat(stats.totalQuantity),
+        averageQuantity: parseFloat(stats.averageQuantity),
+        lowStockCount: parseInt(stats.lowStockCount)
       },
       pagination: {
         page,
@@ -101,6 +113,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (error) {
     console.error('Inventory API Error:', error);
+    await client.end();
     return NextResponse.json(
       { success: false, error: 'Stok bilgileri alınırken hata oluştu' },
       { status: 500 }
@@ -110,6 +123,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/inventory - Manuel stok ayarlaması
 export async function POST(req: NextRequest) {
+  const client = await getDbClient();
+  
   try {
     const body = await req.json();
     const { 
@@ -123,109 +138,131 @@ export async function POST(req: NextRequest) {
     } = body;
 
     // Ürün ve depo kontrolü
-    const [product, warehouse] = await Promise.all([
-      prisma.product.findUnique({ where: { id: productId } }),
-      prisma.warehouse.findUnique({ where: { id: warehouseId } })
-    ]);
+    const productResult = await client.query('SELECT id, unit FROM products WHERE id = $1', [productId]);
+    const warehouseResult = await client.query('SELECT id FROM warehouses WHERE id = $1', [warehouseId]);
 
-    if (!product) {
-      return NextResponse.json(
-        { success: false, error: 'Ürün bulunamadı' },
-        { status: 404 }
-      );
+    if (productResult.rows.length === 0) {
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Ürün bulunamadı' }, { status: 404 });
     }
 
-    if (!warehouse) {
-      return NextResponse.json(
-        { success: false, error: 'Depo bulunamadı' },
-        { status: 404 }
-      );
+    if (warehouseResult.rows.length === 0) {
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Depo bulunamadı' }, { status: 404 });
     }
+
+    const product = productResult.rows[0];
 
     // Mevcut stok kaydını kontrol et
-    const existingStock = await prisma.stock.findUnique({
-      where: {
-        productId_warehouseId: {
-          productId,
-          warehouseId
+    const existingStockResult = await client.query(
+      'SELECT * FROM stock WHERE "productId" = $1 AND "warehouseId" = $2',
+      [productId, warehouseId]
+    );
+
+    await client.query('BEGIN');
+
+    try {
+      let stockResult;
+
+      if (existingStockResult.rows.length > 0) {
+        // Mevcut stoku güncelle
+        const existingStock = existingStockResult.rows[0];
+        const quantityDifference = parseFloat(quantity) - existingStock.quantity;
+        
+        const updateResult = await client.query(
+          `UPDATE stock SET
+            quantity = $1,
+            "minLevel" = $2,
+            "maxLevel" = $3,
+            location = $4,
+            "updatedAt" = NOW()
+          WHERE id = $5
+          RETURNING *`,
+          [
+            parseFloat(quantity),
+            minLevel ? parseFloat(minLevel) : existingStock.minLevel,
+            maxLevel ? parseFloat(maxLevel) : existingStock.maxLevel,
+            location || existingStock.location,
+            existingStock.id
+          ]
+        );
+        stockResult = updateResult.rows[0];
+
+        // Stok hareketi oluştur
+        if (quantityDifference !== 0) {
+          const movementType = quantityDifference > 0 ? 'IN' : 'OUT';
+          const movementQuantity = Math.abs(quantityDifference);
+
+          await client.query(
+            `INSERT INTO "StockMovement" (
+              "stockId", type, quantity, description, reference, "createdAt", "updatedAt"
+            ) VALUES ($1, $2, $3, $4, 'MANUAL_ADJUSTMENT', NOW(), NOW())`,
+            [
+              existingStock.id,
+              movementType,
+              movementQuantity,
+              `${adjustmentReason} - Önceki: ${existingStock.quantity}, Yeni: ${quantity}`
+            ]
+          );
         }
+      } else {
+        // Yeni stok kaydı oluştur
+        const insertResult = await client.query(
+          `INSERT INTO stock (
+            "productId", "warehouseId", quantity, "minLevel", "maxLevel",
+            unit, location, "createdAt", "updatedAt"
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+          RETURNING *`,
+          [
+            productId,
+            warehouseId,
+            parseFloat(quantity),
+            minLevel ? parseFloat(minLevel) : null,
+            maxLevel ? parseFloat(maxLevel) : null,
+            product.unit,
+            location
+          ]
+        );
+        stockResult = insertResult.rows[0];
+
+        // Stok hareketi oluştur
+        await client.query(
+          `INSERT INTO "StockMovement" (
+            "stockId", type, quantity, description, reference, "createdAt", "updatedAt"
+          ) VALUES ($1, 'IN', $2, $3, 'INITIAL_STOCK', NOW(), NOW())`,
+          [stockResult.id, parseFloat(quantity), `İlk stok girişi - ${adjustmentReason}`]
+        );
       }
-    });
 
-    let stockResult;
-    let movementType: 'IN' | 'OUT' | 'ADJUSTMENT' = 'ADJUSTMENT';
-    let movementQuantity = parseFloat(quantity);
+      await client.query('COMMIT');
 
-    if (existingStock) {
-      // Mevcut stoku güncelle
-      const quantityDifference = parseFloat(quantity) - existingStock.quantity;
-      
-      stockResult = await prisma.stock.update({
-        where: { id: existingStock.id },
-        data: {
-          quantity: parseFloat(quantity),
-          minLevel: minLevel ? parseFloat(minLevel) : existingStock.minLevel,
-          maxLevel: maxLevel ? parseFloat(maxLevel) : existingStock.maxLevel,
-          location: location || existingStock.location
-        },
-        include: {
-          product: { select: { code: true, name: true, unit: true } },
-          warehouse: { select: { code: true, name: true } }
-        }
-      });
+      // Get full data
+      const fullDataResult = await client.query(
+        `SELECT 
+          s.*,
+          json_build_object('code', p.code, 'name', p.name, 'unit', p.unit) as product,
+          json_build_object('code', w.code, 'name', w.name) as warehouse
+        FROM stock s
+        LEFT JOIN products p ON s."productId" = p.id
+        LEFT JOIN warehouses w ON s."warehouseId" = w.id
+        WHERE s.id = $1`,
+        [stockResult.id]
+      );
 
-      // Stok hareketi oluştur
-      if (quantityDifference !== 0) {
-        movementType = quantityDifference > 0 ? 'IN' : 'OUT';
-        movementQuantity = Math.abs(quantityDifference);
+      await client.end();
 
-        await prisma.stockMovement.create({
-          data: {
-            stockId: existingStock.id,
-            type: movementType,
-            quantity: movementQuantity,
-            description: `${adjustmentReason} - Önceki: ${existingStock.quantity}, Yeni: ${quantity}`,
-            reference: 'MANUAL_ADJUSTMENT'
-          }
-        });
-      }
-    } else {
-      // Yeni stok kaydı oluştur
-      stockResult = await prisma.stock.create({
-        data: {
-          productId,
-          warehouseId,
-          quantity: parseFloat(quantity),
-          minLevel: minLevel ? parseFloat(minLevel) : null,
-          maxLevel: maxLevel ? parseFloat(maxLevel) : null,
-          unit: product.unit,
-          location
-        },
-        include: {
-          product: { select: { code: true, name: true, unit: true } },
-          warehouse: { select: { code: true, name: true } }
-        }
-      });
-
-      // Stok hareketi oluştur
-      await prisma.stockMovement.create({
-        data: {
-          stockId: stockResult.id,
-          type: 'IN',
-          quantity: parseFloat(quantity),
-          description: `İlk stok girişi - ${adjustmentReason}`,
-          reference: 'INITIAL_STOCK'
-        }
-      });
+      return NextResponse.json({
+        success: true,
+        data: fullDataResult.rows[0],
+        message: 'Stok başarıyla güncellendi'
+      }, { status: existingStockResult.rows.length > 0 ? 200 : 201 });
+    } catch (txError) {
+      await client.query('ROLLBACK');
+      throw txError;
     }
-
-    return NextResponse.json({
-      success: true,
-      data: stockResult,
-      message: 'Stok başarıyla güncellendi'
-    }, { status: existingStock ? 200 : 201 });
   } catch (error) {
     console.error('Inventory Update Error:', error);
+    await client.end();
     return NextResponse.json(
       { success: false, error: 'Stok güncellenirken hata oluştu' },
       { status: 500 }

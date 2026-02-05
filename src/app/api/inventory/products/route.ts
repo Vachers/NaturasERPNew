@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
 // GET /api/inventory/products - Ürünleri getir
 export async function GET(req: NextRequest) {
+  const client = await getDbClient();
+  
   try {
     const searchParams = req.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
@@ -11,45 +13,67 @@ export async function GET(req: NextRequest) {
     const category = searchParams.get("category") || "all";
     const isActive = searchParams.get("isActive") || "all";
     const sortBy = searchParams.get("sortBy") || "createdAt";
-    const sortOrder = searchParams.get("sortOrder") as "asc" | "desc" || "desc";
+    const sortOrder = (searchParams.get("sortOrder") || "desc").toUpperCase();
 
-    const where: any = {};
+    const conditions: string[] = [];
+    const values: any[] = [];
+    let paramIndex = 1;
     
     if (search) {
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { code: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } }
-      ];
+      conditions.push(`(
+        name ILIKE $${paramIndex} OR 
+        code ILIKE $${paramIndex} OR 
+        description ILIKE $${paramIndex}
+      )`);
+      values.push(`%${search}%`);
+      paramIndex++;
     }
     
     if (category !== "all") {
-      where.category = category;
+      conditions.push(`category = $${paramIndex}`);
+      values.push(category);
+      paramIndex++;
     }
     
     if (isActive !== "all") {
-      where.isActive = isActive === "true";
+      conditions.push(`"isActive" = $${paramIndex}`);
+      values.push(isActive === "true");
+      paramIndex++;
     }
 
-    const [products, totalCount] = await Promise.all([
-      prisma.product.findMany({
-        where,
-        include: {
-          _count: {
-            select: {
-              stocks: true,
-              productions: true,
-              shipmentItems: true,
-              labResults: true
-            }
-          }
-        },
-        orderBy: { [sortBy]: sortOrder },
-        take: pageSize,
-        skip: (page - 1) * pageSize,
-      }),
-      prisma.product.count({ where })
-    ]);
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    // Get products
+    const query = `
+      SELECT 
+        p.*,
+        (SELECT COUNT(*) FROM stock WHERE "productId" = p.id) as "stockCount",
+        (SELECT COUNT(*) FROM production WHERE "productId" = p.id) as "productionCount",
+        (SELECT COUNT(*) FROM "ShipmentItem" WHERE "productId" = p.id) as "shipmentCount"
+      FROM products p
+      ${whereClause}
+      ORDER BY "${sortBy}" ${sortOrder}
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `;
+    values.push(pageSize, (page - 1) * pageSize);
+
+    const result = await client.query(query, values);
+    const products = result.rows.map(p => ({
+      ...p,
+      _count: {
+        stocks: parseInt(p.stockCount) || 0,
+        productions: parseInt(p.productionCount) || 0,
+        shipmentItems: parseInt(p.shipmentCount) || 0,
+        labResults: 0
+      }
+    }));
+
+    // Get total count
+    const countQuery = `SELECT COUNT(*) as count FROM products ${whereClause}`;
+    const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3));
+    const totalCount = parseInt(countResult.rows[0].count);
+
+    await client.end();
 
     return NextResponse.json({
       success: true,
@@ -63,6 +87,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (error) {
     console.error('Products API Error:', error);
+    await client.end();
     return NextResponse.json(
       { success: false, error: 'Ürün listesi alınırken hata oluştu' },
       { status: 500 }
@@ -72,6 +97,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/inventory/products - Yeni ürün oluştur
 export async function POST(req: NextRequest) {
+  const client = await getDbClient();
+  
   try {
     const body = await req.json();
     const { 
@@ -87,10 +114,12 @@ export async function POST(req: NextRequest) {
 
     // Kod benzersizliği kontrolü
     if (code) {
-      const existingProduct = await prisma.product.findUnique({
-        where: { code }
-      });
-      if (existingProduct) {
+      const existingResult = await client.query(
+        'SELECT id FROM products WHERE code = $1',
+        [code]
+      );
+      if (existingResult.rows.length > 0) {
+        await client.end();
         return NextResponse.json(
           { success: false, error: 'Bu ürün kodu zaten kullanılıyor' },
           { status: 400 }
@@ -98,28 +127,33 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const product = await prisma.product.create({
-      data: {
-        code: code || `PRD-${Date.now()}`,
+    const productResult = await client.query(
+      `INSERT INTO products (
+        code, name, category, unit, price, cost, description, "isActive",
+        "createdAt", "updatedAt"
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
+      RETURNING *`,
+      [
+        code || `PRD-${Date.now()}`,
         name,
         category,
         unit,
-        price: price ? parseFloat(price) : null,
-        cost: cost ? parseFloat(cost) : null,
+        price ? parseFloat(price) : null,
+        cost ? parseFloat(cost) : null,
         description,
         isActive
-      },
-      include: {
-        _count: {
-          select: {
-            stocks: true,
-            productions: true,
-            shipmentItems: true,
-            labResults: true
-          }
-        }
-      }
-    });
+      ]
+    );
+
+    const product = productResult.rows[0];
+    product._count = {
+      stocks: 0,
+      productions: 0,
+      shipmentItems: 0,
+      labResults: 0
+    };
+
+    await client.end();
 
     return NextResponse.json({
       success: true,
@@ -128,6 +162,7 @@ export async function POST(req: NextRequest) {
     }, { status: 201 });
   } catch (error) {
     console.error('Product Create Error:', error);
+    await client.end();
     return NextResponse.json(
       { success: false, error: 'Ürün oluşturulurken hata oluştu' },
       { status: 500 }
