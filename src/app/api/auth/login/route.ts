@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import pool from '@/lib/db-direct'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 
@@ -26,20 +26,13 @@ export async function POST(request: NextRequest) {
 
     console.log('🔍 Searching for user in database...')
     
-    // Find user by email
-    const user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase() },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        password: true,
-        role: true,
-        isActive: true,
-        avatar: true,
-        department: true
-      }
-    })
+    // Find user by email using direct PostgreSQL
+    const result = await pool.query(
+      'SELECT id, email, name, password, role, "isActive", avatar, department FROM users WHERE LOWER(email) = LOWER($1)',
+      [email]
+    )
+    
+    const user = result.rows[0]
 
     console.log('✅ User query completed. Found:', !!user)
 
@@ -54,6 +47,7 @@ export async function POST(request: NextRequest) {
 
     // Check if user is active
     if (!user.isActive) {
+      console.log('❌ User is not active')
       return NextResponse.json(
         { success: false, error: 'Hesabınız devre dışı bırakılmış. Yönetici ile iletişime geçin.' },
         { status: 403 }
@@ -63,11 +57,14 @@ export async function POST(request: NextRequest) {
     // Verify password
     const isPasswordValid = await bcrypt.compare(password, user.password)
     if (!isPasswordValid) {
+      console.log('❌ Invalid password')
       return NextResponse.json(
         { success: false, error: 'Email veya şifre hatalı' },
         { status: 401 }
       )
     }
+
+    console.log('✅ Password verified')
 
     // Generate JWT token
     const tokenExpiry = rememberMe ? '30d' : JWT_EXPIRES_IN
@@ -109,10 +106,12 @@ export async function POST(request: NextRequest) {
     })
 
     // Update last login time
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastLogin: new Date() }
-    })
+    await pool.query(
+      'UPDATE users SET "lastLogin" = NOW() WHERE id = $1',
+      [user.id]
+    )
+
+    console.log('✅ Login successful')
 
     return response
   } catch (error) {
