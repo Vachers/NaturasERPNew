@@ -1,40 +1,36 @@
 import { PrismaClient } from '@prisma/client'
 
-// 🚨 FORCE CORRECT DATABASE URL
-// Vercel's Neon integration injects POSTGRES_PRISMA_URL which breaks everything
-// We need to explicitly override it
-
+// 🚨 FORCE CORRECT DATABASE URL - BYPASS ALL VERCEL INJECTIONS
 const CORRECT_DATABASE_URL = 'postgresql://neondb_owner:npg_iXMf53mxqZIp@ep-late-rice-aenwof8y.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require'
 
-// CRITICAL: Delete all Vercel-injected Neon variables
-delete process.env.POSTGRES_PRISMA_URL
-delete process.env.POSTGRES_URL
-delete process.env.POSTGRES_URL_NON_POOLING
-delete process.env.POSTGRES_URL_NO_SSL
+// Delete ALL Vercel/Neon injected variables
+delete (globalThis as any).process?.env?.POSTGRES_PRISMA_URL
+delete (globalThis as any).process?.env?.POSTGRES_URL
+delete (globalThis as any).process?.env?.POSTGRES_URL_NON_POOLING
+delete (globalThis as any).process?.env?.POSTGRES_URL_NO_SSL
 
-// Force our correct URL
-process.env.DATABASE_URL = CORRECT_DATABASE_URL
+// Force our URL
+if (typeof process !== 'undefined' && process.env) {
+  process.env.DATABASE_URL = CORRECT_DATABASE_URL
+}
 
-console.log('🔗 FORCED DATABASE URL OVERRIDE')
-console.log('Environment:', {
-  NODE_ENV: process.env.NODE_ENV,
-  VERCEL: !!process.env.VERCEL,
-  DATABASE_URL: process.env.DATABASE_URL?.substring(0, 50) + '...'
-})
+console.log('🔗 PRISMA CLIENT - FORCED CORRECT URL')
+console.log('📍 Using:', CORRECT_DATABASE_URL.substring(0, 60) + '...')
 
 const globalForPrisma = globalThis as unknown as { prisma: PrismaClient | undefined }
 
 const createPrismaClient = () => {
-  console.log('🛠️ Creating Prisma client with forced URL...')
+  console.log('🛠️ Creating Prisma client with forced datasource URL...')
   
   try {
+    // Create client with explicit datasource URL override
     const client = new PrismaClient({
       datasources: {
         db: {
           url: CORRECT_DATABASE_URL
         }
       },
-      log: ['error', 'warn'],
+      log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
       errorFormat: 'pretty'
     })
     
@@ -48,7 +44,7 @@ const createPrismaClient = () => {
 
 export const prisma = globalForPrisma.prisma ?? createPrismaClient()
 
-// Store in global only in development to prevent hot reload issues
+// Store in global only in development
 if (process.env.NODE_ENV !== 'production') {
   globalForPrisma.prisma = prisma
 }
