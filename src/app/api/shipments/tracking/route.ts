@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
 // GET /api/shipments/tracking - Get shipment tracking data
 export async function GET(request: NextRequest) {
+  const client = await getDbClient();
+  
   try {
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
@@ -10,45 +12,83 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search") || "";
     const status = searchParams.get("status");
 
-    // Build where clause for tracking data
-    const where: any = {};
+    const conditions: string[] = [];
+    const values: any[] = [];
+    let paramIndex = 1;
     
     if (search) {
-      where.OR = [
-        { code: { contains: search, mode: "insensitive" } },
-        { cariler: { name: { contains: search, mode: "insensitive" } } }
-      ];
+      conditions.push(`(s.code ILIKE $${paramIndex} OR c.name ILIKE $${paramIndex})`);
+      values.push(`%${search}%`);
+      paramIndex++;
     }
     
     if (status) {
-      where.status = status;
+      conditions.push(`s.status = $${paramIndex}`);
+      values.push(status);
+      paramIndex++;
     }
 
-    // Get shipments with tracking information
-    const shipments = await prisma.shipment.findMany({
-      where,
-      include: {
-        cariler: {
-          select: { name: true, code: true, phone: true }
-        },
-        vehicle: {
-          select: { plate: true, brand: true, model: true }
-        },
-        items: {
-          include: {
-            product: {
-              select: { name: true, code: true, unit: true }
-            }
-          }
-        }
-      },
-      orderBy: { createdAt: 'desc' },
-      skip: (page - 1) * limit,
-      take: limit
-    });
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    // Get total count for pagination
-    const totalCount = await prisma.shipment.count({ where });
+    // Get shipments with tracking information
+    const query = `
+      SELECT 
+        s.*,
+        json_build_object(
+          'name', c.name,
+          'code', c.code,
+          'phone', c.phone
+        ) as cariler,
+        json_build_object(
+          'plate', v.plate,
+          'brand', v.brand,
+          'model', v.model
+        ) as vehicle
+      FROM shipments s
+      LEFT JOIN cariler c ON s."cariId" = c.id
+      LEFT JOIN vehicles v ON s."vehicleId" = v.id
+      ${whereClause}
+      ORDER BY s."createdAt" DESC
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `;
+    values.push(limit, (page - 1) * limit);
+
+    const result = await client.query(query, values);
+    const shipments = result.rows;
+
+    // Get shipment items
+    if (shipments.length > 0) {
+      const shipmentIds = shipments.map(s => s.id);
+      const itemsQuery = `
+        SELECT 
+          si.*,
+          json_build_object('name', p.name, 'code', p.code, 'unit', p.unit) as product
+        FROM "ShipmentItem" si
+        LEFT JOIN products p ON si."productId" = p.id
+        WHERE si."shipmentId" = ANY($1)
+      `;
+      const itemsResult = await client.query(itemsQuery, [shipmentIds]);
+      
+      const itemsByShipment = itemsResult.rows.reduce((acc, item) => {
+        if (!acc[item.shipmentId]) acc[item.shipmentId] = [];
+        acc[item.shipmentId].push(item);
+        return acc;
+      }, {} as Record<string, any[]>);
+      
+      shipments.forEach(shipment => {
+        shipment.items = itemsByShipment[shipment.id] || [];
+      });
+    }
+
+    // Get total count
+    const countQuery = `
+      SELECT COUNT(*) as count
+      FROM shipments s
+      LEFT JOIN cariler c ON s."cariId" = c.id
+      ${whereClause}
+    `;
+    const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3));
+    const totalCount = parseInt(countResult.rows[0].count);
 
     // Add tracking status information
     const trackingData = shipments.map(shipment => ({
@@ -64,6 +104,8 @@ export async function GET(request: NextRequest) {
       }
     }));
 
+    await client.end();
+
     return NextResponse.json({
       success: true,
       data: trackingData,
@@ -76,6 +118,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (error: any) {
     console.error("Error fetching tracking data:", error);
+    await client.end();
     return NextResponse.json(
       { success: false, error: error.message || "Failed to fetch tracking data" },
       { status: 500 }
