@@ -14,6 +14,7 @@ const publicRoutes = [
   '/api/health/database',
   '/api/debug-connection',
   '/api/test-db',
+  '/api/direct-db-test', // Direct PostgreSQL test
   '/api/seed', // Database seeding endpoint
 ]
 
