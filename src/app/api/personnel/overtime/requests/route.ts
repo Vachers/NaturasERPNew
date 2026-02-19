@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
     const empCheck = await client.query('SELECT id FROM employees WHERE id = $1', [data.employeeId])
     if (empCheck.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Employee not found' }, { status: 404 }); }
 
-    let totalPayment = null;
+    let totalPayment: number | null = null;
     if (data.hourlyRate) totalPayment = data.totalHours * data.hourlyRate * (data.multiplier || 1.5);
 
     const overlap = await client.query(`SELECT id FROM overtime_requests WHERE "employeeId" = $1 AND "startDateTime" <= $2 AND "endDateTime" >= $3 AND status IN ('PENDING','APPROVED')`, [data.employeeId, data.endDateTime, data.startDateTime])
@@ -116,7 +116,7 @@ export async function PUT(request: NextRequest) {
       let seq = 1;
       if (lastReq.rows.length > 0) seq = parseInt(lastReq.rows[0].requestNumber.slice(-4)) + 1;
       const requestNumber = `OT${yr}${mo}${seq.toString().padStart(4, '0')}`;
-      let totalPayment = null;
+      let totalPayment: number | null = null;
       if (data.hourlyRate) totalPayment = data.totalHours * data.hourlyRate * (data.multiplier || 1.5);
 
       const result = await client.query(`
