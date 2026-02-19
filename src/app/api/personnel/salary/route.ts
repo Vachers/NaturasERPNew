@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
-// GET /api/personnel/salary - Maaş kayıtlarını getir
+// GET /api/personnel/salary
 export async function GET(req: NextRequest) {
+  const client = await getDbClient()
   try {
     const searchParams = req.nextUrl.searchParams;
     const employeeId = searchParams.get("employeeId");
@@ -12,161 +13,82 @@ export async function GET(req: NextRequest) {
     const page = parseInt(searchParams.get("page") || "1");
     const pageSize = parseInt(searchParams.get("pageSize") || "50");
 
-    const where: any = {};
-    
-    if (employeeId) {
-      where.employeeId = employeeId;
-    }
-    
-    if (year) {
-      where.year = parseInt(year);
-    }
-    
-    if (month) {
-      where.month = parseInt(month);
-    }
-    
-    if (status) {
-      where.status = status;
-    }
+    const conditions: string[] = []
+    const values: any[] = []
+    let idx = 1
 
-    const [salaries, totalCount] = await Promise.all([
-      prisma.salary.findMany({
-        where,
-        include: {
-          employee: {
-            select: { code: true, fullName: true, departmentId: true, positionId: true }
-          }
-        },
-        orderBy: [{ year: 'desc' }, { month: 'desc' }],
-        take: pageSize,
-        skip: (page - 1) * pageSize,
-      }),
-      prisma.salary.count({ where })
-    ]);
+    if (employeeId) { conditions.push(`s."employeeId" = $${idx}`); values.push(employeeId); idx++ }
+    if (year) { conditions.push(`s.year = $${idx}`); values.push(parseInt(year)); idx++ }
+    if (month) { conditions.push(`s.month = $${idx}`); values.push(parseInt(month)); idx++ }
+    if (status) { conditions.push(`s.status = $${idx}`); values.push(status); idx++ }
 
-    // Maaş istatistiklerini hesapla
-    const stats = await prisma.salary.aggregate({
-      where,
-      _avg: {
-        grossSalary: true,
-        netSalary: true,
-        deductions: true,
-        bonuses: true
-      },
-      _sum: {
-        grossSalary: true,
-        netSalary: true,
-        deductions: true,
-        bonuses: true
-      }
-    });
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
+    const countResult = await client.query(`SELECT COUNT(*) as count FROM salaries s ${whereClause}`, values)
+    const totalCount = parseInt(countResult.rows[0].count)
+
+    const statsResult = await client.query(`
+      SELECT AVG("grossSalary") as avg_gross, AVG("netSalary") as avg_net,
+        SUM("grossSalary") as sum_gross, SUM("netSalary") as sum_net,
+        SUM(deductions) as sum_ded, SUM(bonuses) as sum_bon
+      FROM salaries s ${whereClause}
+    `, values)
+    const st = statsResult.rows[0]
+
+    const query = `
+      SELECT s.*, json_build_object('code', e.code, 'fullName', e."fullName", 'departmentId', e."departmentId", 'positionId', e."positionId") as employee
+      FROM salaries s LEFT JOIN employees e ON s."employeeId" = e.id
+      ${whereClause} ORDER BY s.year DESC, s.month DESC LIMIT $${idx} OFFSET $${idx + 1}
+    `
+    values.push(pageSize, (page - 1) * pageSize)
+    const result = await client.query(query, values)
+
+    await client.end()
     return NextResponse.json({
-      success: true,
-      data: salaries,
-      stats: {
-        totalRecords: totalCount,
-        averageGrossSalary: stats._avg.grossSalary || 0,
-        totalGrossSalary: stats._sum.grossSalary || 0,
-        averageNetSalary: stats._avg.netSalary || 0,
-        totalNetSalary: stats._sum.netSalary || 0,
-        totalDeductions: stats._sum.deductions || 0,
-        totalBonuses: stats._sum.bonuses || 0
-      },
-      pagination: {
-        page,
-        pageSize,
-        totalCount,
-        totalPages: Math.ceil(totalCount / pageSize)
-      }
+      success: true, data: result.rows,
+      stats: { totalRecords: totalCount, averageGrossSalary: parseFloat(st.avg_gross) || 0, totalGrossSalary: parseFloat(st.sum_gross) || 0, averageNetSalary: parseFloat(st.avg_net) || 0, totalNetSalary: parseFloat(st.sum_net) || 0, totalDeductions: parseFloat(st.sum_ded) || 0, totalBonuses: parseFloat(st.sum_bon) || 0 },
+      pagination: { page, pageSize, totalCount, totalPages: Math.ceil(totalCount / pageSize) }
     });
   } catch (error) {
     console.error('Salary API Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Maaş kayıtları alınırken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Maaş kayıtları alınırken hata oluştu' }, { status: 500 });
   }
 }
 
-// POST /api/personnel/salary - Yeni maaş kaydı oluştur
+// POST /api/personnel/salary
 export async function POST(req: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await req.json();
-    const { 
-      employeeId,
-      month,
-      year,
-      grossSalary,
-      netSalary,
-      deductions = 0,
-      bonuses = 0,
-      paymentDate,
-      status = 'PENDING',
-      notes
-    } = body;
+    const { employeeId, month, year, grossSalary, netSalary, deductions = 0, bonuses = 0, paymentDate, status = 'PENDING', notes } = body;
 
-    // Aynı çalışan, ay ve yıl için kayıt var mı kontrol et
-    const existingSalary = await prisma.salary.findUnique({
-      where: {
-        employeeId_month_year: {
-          employeeId,
-          month: parseInt(month),
-          year: parseInt(year)
-        }
-      }
-    });
-
-    if (existingSalary) {
-      return NextResponse.json(
-        { success: false, error: 'Bu çalışan için bu ay/yıl kombinasyonunda zaten maaş kaydı bulunuyor' },
-        { status: 400 }
-      );
+    const existing = await client.query('SELECT id FROM salaries WHERE "employeeId" = $1 AND month = $2 AND year = $3', [employeeId, parseInt(month), parseInt(year)])
+    if (existing.rows.length > 0) {
+      await client.end()
+      return NextResponse.json({ success: false, error: 'Bu çalışan için bu ay/yıl kombinasyonunda zaten maaş kaydı bulunuyor' }, { status: 400 });
     }
 
-    // Çalışan var mı kontrol et
-    const employee = await prisma.employee.findUnique({
-      where: { id: employeeId }
-    });
-
-    if (!employee) {
-      return NextResponse.json(
-        { success: false, error: 'Çalışan bulunamadı' },
-        { status: 404 }
-      );
+    const empCheck = await client.query('SELECT id FROM employees WHERE id = $1', [employeeId])
+    if (empCheck.rows.length === 0) {
+      await client.end()
+      return NextResponse.json({ success: false, error: 'Çalışan bulunamadı' }, { status: 404 });
     }
 
-    const salary = await prisma.salary.create({
-      data: {
-        employeeId,
-        month: parseInt(month),
-        year: parseInt(year),
-        grossSalary: parseFloat(grossSalary),
-        netSalary: parseFloat(netSalary),
-        deductions: deductions ? parseFloat(deductions) : null,
-        bonuses: bonuses ? parseFloat(bonuses) : null,
-        paymentDate: paymentDate ? new Date(paymentDate) : null,
-        status: status as any,
-        notes
-      },
-      include: {
-        employee: {
-          select: { code: true, fullName: true, departmentId: true, positionId: true }
-        }
-      }
-    });
+    const result = await client.query(`
+      INSERT INTO salaries ("employeeId", month, year, "grossSalary", "netSalary", deductions, bonuses, "paymentDate", status, notes, "createdAt", "updatedAt")
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW(),NOW()) RETURNING *
+    `, [employeeId, parseInt(month), parseInt(year), parseFloat(grossSalary), parseFloat(netSalary), deductions ? parseFloat(deductions) : null, bonuses ? parseFloat(bonuses) : null, paymentDate ? new Date(paymentDate) : null, status, notes])
 
-    return NextResponse.json({
-      success: true,
-      data: salary,
-      message: 'Maaş kaydı başarıyla oluşturuldu'
-    }, { status: 201 });
+    const sal = result.rows[0]
+    const empResult = await client.query('SELECT code, "fullName", "departmentId", "positionId" FROM employees WHERE id = $1', [employeeId])
+    sal.employee = empResult.rows[0]
+
+    await client.end()
+    return NextResponse.json({ success: true, data: sal, message: 'Maaş kaydı başarıyla oluşturuldu' }, { status: 201 });
   } catch (error) {
     console.error('Salary Create Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Maaş kaydı oluşturulurken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Maaş kaydı oluşturulurken hata oluştu' }, { status: 500 });
   }
 }

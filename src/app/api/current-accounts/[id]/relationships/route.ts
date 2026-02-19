@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { getDbClient } from '@/lib/db-direct';
 import { z } from 'zod';
 
-// Relationship validation schema
 const createRelationshipSchema = z.object({
-  toAccountId: z.string().min(1, 'Hedef hesap ID zorunludur'),
+  toAccountId: z.string().min(1),
   type: z.enum(['BUSINESS_PARTNER', 'SUPPLIER', 'CUSTOMER', 'COMPETITOR', 'SUBSIDIARY', 'PARENT_COMPANY', 'OTHER']).default('BUSINESS_PARTNER'),
   strength: z.enum(['WEAK', 'MEDIUM', 'STRONG', 'STRATEGIC']).default('MEDIUM'),
   status: z.enum(['ACTIVE', 'INACTIVE', 'TERMINATED', 'PENDING']).default('ACTIVE'),
@@ -17,406 +16,150 @@ const createRelationshipSchema = z.object({
   createdByName: z.string().default('Current User'),
 });
 
-const updateRelationshipSchema = createRelationshipSchema.partial();
-
-// GET /api/current-accounts/[id]/relationships
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// GET
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
-
-    // Parse query parameters
+    const { id: accountId } = await params;
     const url = new URL(request.url);
     const type = url.searchParams.get('type');
     const status = url.searchParams.get('status');
 
-    // Verify account exists
-    const account = await prisma.cariler.findUnique({
-      where: { id: accountId }
-    });
+    const accRes = await client.query('SELECT id FROM cariler WHERE id=$1', [accountId]);
+    if (accRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 }); }
 
-    if (!account) {
-      return NextResponse.json(
-        { success: false, error: 'Cari hesap bulunamadı' },
-        { status: 404 }
-      );
-    }
+    const conds: string[] = ['("fromAccountId"=$1 OR "toAccountId"=$1)']; const p: any[] = [accountId]; let i = 2;
+    if (type && type !== 'all') { conds.push('r.type=$' + i); p.push(type); i++; }
+    if (status && status !== 'all') { conds.push('r.status=$' + i); p.push(status); i++; }
 
-    // Build filter conditions
-    const whereClause: any = {
-      OR: [
-        { fromAccountId: accountId },
-        { toAccountId: accountId }
-      ]
-    };
-    
-    if (type && type !== 'all') {
-      whereClause.type = type;
-    }
+    const res = await client.query(
+      `SELECT r.*,
+        json_build_object('id',fa.id,'code',fa.code,'name',fa.name,'type',fa.type,'status',fa.status) as "fromAccount",
+        json_build_object('id',ta.id,'code',ta.code,'name',ta.name,'type',ta.type,'status',ta.status) as "toAccount"
+      FROM account_relationships r
+      LEFT JOIN cariler fa ON r."fromAccountId"=fa.id
+      LEFT JOIN cariler ta ON r."toAccountId"=ta.id
+      WHERE ${conds.join(' AND ')} ORDER BY r."createdAt" DESC`, p
+    );
 
-    if (status && status !== 'all') {
-      whereClause.status = status;
-    }
-
-    // Fetch relationships with related account data
-    const relationships = await prisma.account_relationships.findMany({
-      where: whereClause,
-      include: {
-        fromAccount: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            type: true,
-            status: true,
-          }
-        },
-        toAccount: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            type: true,
-            status: true,
-          }
-        }
-      },
-      orderBy: [
-        { createdAt: 'desc' }
-      ]
-    });
-
-    // Transform data
-    const transformedRelationships = relationships.map(rel => ({
-      ...rel,
-      tags: rel.tags ? JSON.parse(rel.tags) : [],
-      // Determine if this account is the source or target
+    const data = res.rows.map((rel: any) => ({
+      ...rel, tags: rel.tags ? JSON.parse(rel.tags) : [],
       isSource: rel.fromAccountId === accountId,
       relatedAccount: rel.fromAccountId === accountId ? rel.toAccount : rel.fromAccount,
     }));
-
-    return NextResponse.json({
-      success: true,
-      data: transformedRelationships,
-      count: relationships.length
-    });
-  } catch (error) {
-    console.error('Error fetching relationships:', error);
-    return NextResponse.json(
-      { success: false, error: 'İlişkiler getirilirken hata oluştu' },
-      { status: 500 }
-    );
-  }
+    await client.end();
+    return NextResponse.json({ success: true, data, count: data.length });
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'İlişkiler getirilirken hata oluştu' }, { status: 500 }); }
 }
 
-// POST /api/current-accounts/[id]/relationships
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// POST
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const body = await request.json();
+    const d = createRelationshipSchema.parse(body);
 
-    // Validate input
-    const validatedData = createRelationshipSchema.parse(body);
-
-    // Verify both accounts exist
-    const [fromAccount, toAccount] = await Promise.all([
-      prisma.cariler.findUnique({ where: { id: accountId } }),
-      prisma.cariler.findUnique({ where: { id: validatedData.toAccountId } })
+    const [fromRes, toRes] = await Promise.all([
+      client.query('SELECT id,name FROM cariler WHERE id=$1', [accountId]),
+      client.query('SELECT id,name FROM cariler WHERE id=$1', [d.toAccountId])
     ]);
+    if (fromRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Kaynak hesap bulunamadı' }, { status: 404 }); }
+    if (toRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Hedef hesap bulunamadı' }, { status: 404 }); }
 
-    if (!fromAccount) {
-      return NextResponse.json(
-        { success: false, error: 'Kaynak hesap bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    if (!toAccount) {
-      return NextResponse.json(
-        { success: false, error: 'Hedef hesap bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Check if relationship already exists
-    const existingRelationship = await prisma.account_relationships.findFirst({
-      where: {
-        OR: [
-          { fromAccountId: accountId, toAccountId: validatedData.toAccountId },
-          { fromAccountId: validatedData.toAccountId, toAccountId: accountId }
-        ]
-      }
-    });
-
-    if (existingRelationship) {
-      return NextResponse.json(
-        { success: false, error: 'Bu hesaplar arasında zaten bir ilişki mevcut' },
-        { status: 400 }
-      );
-    }
-
-    // Create relationship
-    const relationship = await prisma.account_relationships.create({
-      data: {
-        fromAccountId: accountId,
-        toAccountId: validatedData.toAccountId,
-        type: validatedData.type,
-        strength: validatedData.strength,
-        status: validatedData.status,
-        description: validatedData.description,
-        establishedDate: validatedData.establishedDate ? new Date(validatedData.establishedDate) : undefined,
-        lastInteractionDate: validatedData.lastInteractionDate ? new Date(validatedData.lastInteractionDate) : undefined,
-        notes: validatedData.notes,
-        tags: validatedData.tags ? JSON.stringify(validatedData.tags) : undefined,
-        createdBy: validatedData.createdBy,
-        createdByName: validatedData.createdByName,
-      },
-      include: {
-        toAccount: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            type: true,
-            status: true,
-          }
-        }
-      }
-    });
-
-    // Create activity log
-    await prisma.account_activities.create({
-      data: {
-        accountId,
-        type: 'SISTEM_EYLEMI',
-        category: 'SISTEM',
-        title: 'Yeni İlişki Eklendi',
-        description: `${toAccount.name} ile ${validatedData.type} türünde ilişki kuruldu`,
-        referenceId: relationship.id,
-        referenceType: 'RELATIONSHIP',
-        status: 'BASARILI',
-        priority: 'DUSUK',
-        userId: validatedData.createdBy,
-        userName: validatedData.createdByName,
-        userRole: 'User',
-        metadata: JSON.stringify({
-          relatedAccountName: toAccount.name,
-          relationshipType: validatedData.type,
-          relationshipStrength: validatedData.strength,
-        }),
-        tags: JSON.stringify(['ilişki', 'ekleme']),
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        ...relationship,
-        tags: relationship.tags ? JSON.parse(relationship.tags) : [],
-        isSource: true,
-        relatedAccount: relationship.toAccount,
-      },
-      message: 'İlişki başarıyla eklendi'
-    });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { success: false, error: 'Geçersiz veri formatı', details: error.issues },
-        { status: 400 }
-      );
-    }
-
-    console.error('Error creating relationship:', error);
-    return NextResponse.json(
-      { success: false, error: 'İlişki eklenirken hata oluştu' },
-      { status: 500 }
+    const existRes = await client.query(
+      'SELECT id FROM account_relationships WHERE ("fromAccountId"=$1 AND "toAccountId"=$2) OR ("fromAccountId"=$2 AND "toAccountId"=$1)',
+      [accountId, d.toAccountId]
     );
+    if (existRes.rows.length > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Bu hesaplar arasında zaten bir ilişki mevcut' }, { status: 400 }); }
+
+    const res = await client.query(
+      `INSERT INTO account_relationships (id,"fromAccountId","toAccountId",type,strength,status,description,"establishedDate","lastInteractionDate",notes,tags,"createdBy","createdByName","createdAt","updatedAt")
+       VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW(),NOW()) RETURNING *`,
+      [accountId, d.toAccountId, d.type, d.strength, d.status, d.description||null,
+       d.establishedDate ? new Date(d.establishedDate) : null, d.lastInteractionDate ? new Date(d.lastInteractionDate) : null,
+       d.notes||null, d.tags ? JSON.stringify(d.tags) : null, d.createdBy, d.createdByName]
+    );
+
+    await client.query(
+      `INSERT INTO account_activities (id,"accountId",type,category,title,description,"referenceId","referenceType",status,priority,"userId","userName","userRole",metadata,tags,"createdAt","updatedAt")
+       VALUES (gen_random_uuid(),$1,'SISTEM_EYLEMI','SISTEM','Yeni İlişki Eklendi',$2,$3,'RELATIONSHIP','BASARILI','DUSUK',$4,$5,'User',$6,$7,NOW(),NOW())`,
+      [accountId, toRes.rows[0].name + ' ile ' + d.type + ' türünde ilişki kuruldu', res.rows[0].id, d.createdBy, d.createdByName,
+       JSON.stringify({ relatedAccountName: toRes.rows[0].name, relationshipType: d.type, relationshipStrength: d.strength }),
+       JSON.stringify(['ilişki', 'ekleme'])]
+    );
+
+    const toAccRes = await client.query('SELECT id,code,name,type,status FROM cariler WHERE id=$1', [d.toAccountId]);
+    await client.end();
+    return NextResponse.json({ success: true, data: { ...res.rows[0], tags: res.rows[0].tags ? JSON.parse(res.rows[0].tags) : [], isSource: true, relatedAccount: toAccRes.rows[0] }, message: 'İlişki başarıyla eklendi' });
+  } catch (error) {
+    await client.end();
+    if (error instanceof z.ZodError) return NextResponse.json({ success: false, error: 'Geçersiz veri formatı', details: error.issues }, { status: 400 });
+    console.error('Error:', error);
+    return NextResponse.json({ success: false, error: 'İlişki eklenirken hata oluştu' }, { status: 500 });
   }
 }
 
-// PUT /api/current-accounts/[id]/relationships/[relationshipId]
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// PUT
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const url = new URL(request.url);
     const relationshipId = url.pathname.split('/').pop();
-    
-    if (!relationshipId) {
-      return NextResponse.json(
-        { success: false, error: 'İlişki ID gerekli' },
-        { status: 400 }
-      );
-    }
+    if (!relationshipId) { await client.end(); return NextResponse.json({ success: false, error: 'İlişki ID gerekli' }, { status: 400 }); }
 
     const body = await request.json();
-    const validatedData = updateRelationshipSchema.parse(body);
+    const exRes = await client.query('SELECT id FROM account_relationships WHERE id=$1 AND ("fromAccountId"=$2 OR "toAccountId"=$2)', [relationshipId, accountId]);
+    if (exRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'İlişki bulunamadı' }, { status: 404 }); }
 
-    // Verify relationship exists and involves this account
-    const existingRelationship = await prisma.account_relationships.findFirst({
-      where: { 
-        id: relationshipId,
-        OR: [
-          { fromAccountId: accountId },
-          { toAccountId: accountId }
-        ]
-      }
-    });
+    const sets: string[] = ['"updatedAt"=NOW()']; const vals: any[] = []; let idx = 1;
+    for (const f of ['type','strength','status','description','notes']) { if (body[f] !== undefined) { sets.push('"' + f + '"=$' + idx); vals.push(body[f]); idx++; } }
+    if (body.tags) { sets.push('tags=$' + idx); vals.push(JSON.stringify(body.tags)); idx++; }
+    if (body.establishedDate) { sets.push('"establishedDate"=$' + idx); vals.push(new Date(body.establishedDate)); idx++; }
+    if (body.lastInteractionDate) { sets.push('"lastInteractionDate"=$' + idx); vals.push(new Date(body.lastInteractionDate)); idx++; }
 
-    if (!existingRelationship) {
-      return NextResponse.json(
-        { success: false, error: 'İlişki bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Update relationship
-    const relationship = await prisma.account_relationships.update({
-      where: { id: relationshipId },
-      data: {
-        ...validatedData,
-        tags: validatedData.tags ? JSON.stringify(validatedData.tags) : undefined,
-        establishedDate: validatedData.establishedDate ? new Date(validatedData.establishedDate) : undefined,
-        lastInteractionDate: validatedData.lastInteractionDate ? new Date(validatedData.lastInteractionDate) : undefined,
-      },
-      include: {
-        fromAccount: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            type: true,
-            status: true,
-          }
-        },
-        toAccount: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            type: true,
-            status: true,
-          }
-        }
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        ...relationship,
-        tags: relationship.tags ? JSON.parse(relationship.tags) : [],
-        isSource: relationship.fromAccountId === accountId,
-        relatedAccount: relationship.fromAccountId === accountId ? relationship.toAccount : relationship.fromAccount,
-      },
-      message: 'İlişki başarıyla güncellendi'
-    });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { success: false, error: 'Geçersiz veri formatı', details: error.issues },
-        { status: 400 }
-      );
-    }
-
-    console.error('Error updating relationship:', error);
-    return NextResponse.json(
-      { success: false, error: 'İlişki güncellenirken hata oluştu' },
-      { status: 500 }
+    vals.push(relationshipId);
+    await client.query('UPDATE account_relationships SET ' + sets.join(',') + ' WHERE id=$' + idx, vals);
+    const updRes = await client.query(
+      `SELECT r.*, json_build_object('id',fa.id,'code',fa.code,'name',fa.name,'type',fa.type,'status',fa.status) as "fromAccount",
+        json_build_object('id',ta.id,'code',ta.code,'name',ta.name,'type',ta.type,'status',ta.status) as "toAccount"
+      FROM account_relationships r LEFT JOIN cariler fa ON r."fromAccountId"=fa.id LEFT JOIN cariler ta ON r."toAccountId"=ta.id
+      WHERE r.id=$1`, [relationshipId]
     );
-  }
+    const rel = updRes.rows[0];
+    await client.end();
+    return NextResponse.json({ success: true, data: { ...rel, tags: rel.tags ? JSON.parse(rel.tags) : [], isSource: rel.fromAccountId === accountId, relatedAccount: rel.fromAccountId === accountId ? rel.toAccount : rel.fromAccount }, message: 'İlişki başarıyla güncellendi' });
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'İlişki güncellenirken hata oluştu' }, { status: 500 }); }
 }
 
-// DELETE /api/current-accounts/[id]/relationships/[relationshipId]  
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// DELETE
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const url = new URL(request.url);
     const relationshipId = url.pathname.split('/').pop();
-    
-    if (!relationshipId) {
-      return NextResponse.json(
-        { success: false, error: 'İlişki ID gerekli' },
-        { status: 400 }
-      );
-    }
+    if (!relationshipId) { await client.end(); return NextResponse.json({ success: false, error: 'İlişki ID gerekli' }, { status: 400 }); }
 
-    // Verify relationship exists and involves this account
-    const existingRelationship = await prisma.account_relationships.findFirst({
-      where: { 
-        id: relationshipId,
-        OR: [
-          { fromAccountId: accountId },
-          { toAccountId: accountId }
-        ]
-      },
-      include: {
-        fromAccount: { select: { name: true } },
-        toAccount: { select: { name: true } }
-      }
-    });
-
-    if (!existingRelationship) {
-      return NextResponse.json(
-        { success: false, error: 'İlişki bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Delete relationship
-    await prisma.account_relationships.delete({
-      where: { id: relationshipId }
-    });
-
-    // Create activity log
-    const relatedAccountName = existingRelationship.fromAccountId === accountId ? 
-      existingRelationship.toAccount.name : existingRelationship.fromAccount.name;
-
-    await prisma.account_activities.create({
-      data: {
-        accountId,
-        type: 'SISTEM_EYLEMI',
-        category: 'SISTEM',
-        title: 'İlişki Silindi',
-        description: `${relatedAccountName} ile olan ilişki silindi`,
-        referenceId: relationshipId,
-        referenceType: 'RELATIONSHIP',
-        status: 'BASARILI',
-        priority: 'DUSUK',
-        userId: 'current-user',
-        userName: 'Current User',
-        userRole: 'User',
-        metadata: JSON.stringify({
-          relatedAccountName,
-          relationshipType: existingRelationship.type,
-        }),
-        tags: JSON.stringify(['ilişki', 'silme']),
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: 'İlişki başarıyla silindi'
-    });
-  } catch (error) {
-    console.error('Error deleting relationship:', error);
-    return NextResponse.json(
-      { success: false, error: 'İlişki silinirken hata oluştu' },
-      { status: 500 }
+    const exRes = await client.query(
+      `SELECT r.*, fa.name as "fromName", ta.name as "toName" FROM account_relationships r
+       LEFT JOIN cariler fa ON r."fromAccountId"=fa.id LEFT JOIN cariler ta ON r."toAccountId"=ta.id
+       WHERE r.id=$1 AND (r."fromAccountId"=$2 OR r."toAccountId"=$2)`, [relationshipId, accountId]
     );
-  }
+    if (exRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'İlişki bulunamadı' }, { status: 404 }); }
+    const rel = exRes.rows[0];
+
+    await client.query('DELETE FROM account_relationships WHERE id=$1', [relationshipId]);
+    const relatedName = rel.fromAccountId === accountId ? rel.toName : rel.fromName;
+    await client.query(
+      `INSERT INTO account_activities (id,"accountId",type,category,title,description,"referenceId","referenceType",status,priority,"userId","userName","userRole",metadata,tags,"createdAt","updatedAt")
+       VALUES (gen_random_uuid(),$1,'SISTEM_EYLEMI','SISTEM','İlişki Silindi',$2,$3,'RELATIONSHIP','BASARILI','DUSUK','current-user','Current User','User',$4,$5,NOW(),NOW())`,
+      [accountId, relatedName + ' ile olan ilişki silindi', relationshipId,
+       JSON.stringify({ relatedAccountName: relatedName, relationshipType: rel.type }),
+       JSON.stringify(['ilişki', 'silme'])]
+    );
+    await client.end();
+    return NextResponse.json({ success: true, message: 'İlişki başarıyla silindi' });
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'İlişki silinirken hata oluştu' }, { status: 500 }); }
 }

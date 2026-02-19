@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 import { z } from 'zod'
 
 const UpdateRecipeSchema = z.object({
@@ -53,112 +53,150 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const client = await getDbClient()
+  
   try {
     const { id } = await params
-    const recipe = await prisma.dosageRecipe.findUnique({
-      where: { id },
-      include: {
-        items: {
-          include: {
-            bunkerConfig: {
-              select: {
-                id: true,
-                bunkerNumber: true,
-                name: true,
-                capacity: true,
-                unit: true,
-                isActive: true,
-                product: {
-                  select: {
-                    id: true,
-                    code: true,
-                    name: true,
-                    unit: true,
-                    category: true,
-                  }
-                }
-              }
-            }
-          },
-          orderBy: { priority: 'asc' }
-        },
-        executions: {
-          orderBy: { createdAt: 'desc' },
-          take: 10,
-          select: {
-            id: true,
-            executionCode: true,
-            status: true,
-            plannedBatchSize: true,
-            actualBatchSize: true,
-            efficiency: true,
-            accuracy: true,
-            qualityScore: true,
-            createdAt: true,
-          }
-        },
-        qualityChecks: {
-          orderBy: { createdAt: 'desc' },
-          take: 5,
-          select: {
-            id: true,
-            checkType: true,
-            result: true,
-            score: true,
-            deviationFromTarget: true,
-            status: true,
-            createdAt: true,
-          }
-        },
-        calculationLogs: {
-          orderBy: { createdAt: 'desc' },
-          take: 5,
-          select: {
-            id: true,
-            calculationType: true,
-            algorithm: true,
-            status: true,
-            accuracy: true,
-            efficiency: true,
-            executionTime: true,
-            createdAt: true,
-          }
-        },
-        optimizations: {
-          orderBy: { createdAt: 'desc' },
-          take: 3,
-          select: {
-            id: true,
-            optimizationType: true,
-            algorithm: true,
-            status: true,
-            improvementScore: true,
-            confidenceLevel: true,
-            isImplemented: true,
-            createdAt: true,
-          }
-        },
-        _count: {
-          select: {
-            executions: true,
-            qualityChecks: true,
-            calculationLogs: true,
-            optimizations: true,
-          }
-        }
-      }
-    })
+    
+    const recipeQuery = `
+      SELECT 
+        dr.*,
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', dri.id,
+              'bunkerConfigId', dri."bunkerConfigId",
+              'minPercentage', dri."minPercentage",
+              'maxPercentage', dri."maxPercentage",
+              'targetPercentage', dri."targetPercentage",
+              'priority', dri.priority,
+              'proteinContribution', dri."proteinContribution",
+              'fatContribution', dri."fatContribution",
+              'moistureContribution', dri."moistureContribution",
+              'ashContribution', dri."ashContribution",
+              'costPerKg', dri."costPerKg",
+              'availabilityFactor', dri."availabilityFactor",
+              'qualityFactor', dri."qualityFactor",
+              'minBatchSize', dri."minBatchSize",
+              'maxBatchSize', dri."maxBatchSize",
+              'dischargeDuration', dri."dischargeDuration",
+              'bunkerConfig', json_build_object(
+                'id', abc.id,
+                'bunkerNumber', abc."bunkerNumber",
+                'name', abc.name,
+                'capacity', abc.capacity,
+                'unit', abc.unit,
+                'isActive', abc."isActive",
+                'product', json_build_object(
+                  'id', p.id,
+                  'code', p.code,
+                  'name', p.name,
+                  'unit', p.unit,
+                  'category', p.category
+                )
+              )
+            ) ORDER BY dri.priority ASC
+          )
+          FROM "DosageRecipeItem" dri
+          LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+          LEFT JOIN products p ON abc."productId" = p.id
+          WHERE dri."recipeId" = dr.id
+        ) as items,
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', de.id,
+              'executionCode', de."executionCode",
+              'status', de.status,
+              'plannedBatchSize', de."plannedBatchSize",
+              'actualBatchSize', de."actualBatchSize",
+              'efficiency', de.efficiency,
+              'accuracy', de.accuracy,
+              'qualityScore', de."qualityScore",
+              'createdAt', de."createdAt"
+            ) ORDER BY de."createdAt" DESC
+          )
+          FROM (SELECT * FROM "DosageExecution" WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 10) de
+        ) as executions,
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', dqc.id,
+              'checkType', dqc."checkType",
+              'result', dqc.result,
+              'score', dqc.score,
+              'deviationFromTarget', dqc."deviationFromTarget",
+              'status', dqc.status,
+              'createdAt', dqc."createdAt"
+            ) ORDER BY dqc."createdAt" DESC
+          )
+          FROM (SELECT * FROM "DosageQualityCheck" WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 5) dqc
+        ) as "qualityChecks",
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', dcl.id,
+              'calculationType', dcl."calculationType",
+              'algorithm', dcl.algorithm,
+              'status', dcl.status,
+              'accuracy', dcl.accuracy,
+              'efficiency', dcl.efficiency,
+              'executionTime', dcl."executionTime",
+              'createdAt', dcl."createdAt"
+            ) ORDER BY dcl."createdAt" DESC
+          )
+          FROM (SELECT * FROM "DosageCalculationLog" WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 5) dcl
+        ) as "calculationLogs",
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', do2.id,
+              'optimizationType', do2."optimizationType",
+              'algorithm', do2.algorithm,
+              'status', do2.status,
+              'improvementScore', do2."improvementScore",
+              'confidenceLevel', do2."confidenceLevel",
+              'isImplemented', do2."isImplemented",
+              'createdAt', do2."createdAt"
+            ) ORDER BY do2."createdAt" DESC
+          )
+          FROM (SELECT * FROM "DosageOptimization" WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 3) do2
+        ) as optimizations,
+        (SELECT COUNT(*) FROM "DosageExecution" WHERE "recipeId" = dr.id) as "executionCount",
+        (SELECT COUNT(*) FROM "DosageQualityCheck" WHERE "recipeId" = dr.id) as "qualityCheckCount",
+        (SELECT COUNT(*) FROM "DosageCalculationLog" WHERE "recipeId" = dr.id) as "calculationLogCount",
+        (SELECT COUNT(*) FROM "DosageOptimization" WHERE "recipeId" = dr.id) as "optimizationCount"
+      FROM "DosageRecipe" dr
+      WHERE dr.id = $1
+    `
+    
+    const result = await client.query(recipeQuery, [id])
+    await client.end()
 
-    if (!recipe) {
+    if (result.rows.length === 0) {
       return NextResponse.json(
         { error: 'Recipe not found' },
         { status: 404 }
       )
     }
 
+    const recipe = result.rows[0]
+    recipe.items = recipe.items || []
+    recipe.executions = recipe.executions || []
+    recipe.qualityChecks = recipe.qualityChecks || []
+    recipe.calculationLogs = recipe.calculationLogs || []
+    recipe.optimizations = recipe.optimizations || []
+    recipe._count = {
+      executions: parseInt(recipe.executionCount || 0),
+      qualityChecks: parseInt(recipe.qualityCheckCount || 0),
+      calculationLogs: parseInt(recipe.calculationLogCount || 0),
+      optimizations: parseInt(recipe.optimizationCount || 0)
+    }
+
     return NextResponse.json(recipe)
   } catch (error) {
     console.error('Error fetching recipe:', error)
+    await client.end()
     return NextResponse.json(
       { error: 'Failed to fetch recipe' },
       { status: 500 }
@@ -171,31 +209,38 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const client = await getDbClient()
+  
   try {
     const { id } = await params
     const body = await request.json()
     const validatedData = UpdateRecipeSchema.parse(body)
 
     // Check if recipe exists
-    const existingRecipe = await prisma.dosageRecipe.findUnique({
-      where: { id },
-      include: { items: true }
-    })
+    const existingResult = await client.query(
+      'SELECT id, code FROM "DosageRecipe" WHERE id = $1',
+      [id]
+    )
 
-    if (!existingRecipe) {
+    if (existingResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { error: 'Recipe not found' },
         { status: 404 }
       )
     }
 
+    const existingRecipe = existingResult.rows[0]
+
     // Check if code is being changed and already exists
     if (validatedData.code && validatedData.code !== existingRecipe.code) {
-      const codeExists = await prisma.dosageRecipe.findUnique({
-        where: { code: validatedData.code }
-      })
+      const codeResult = await client.query(
+        'SELECT id FROM "DosageRecipe" WHERE code = $1',
+        [validatedData.code]
+      )
       
-      if (codeExists) {
+      if (codeResult.rows.length > 0) {
+        await client.end()
         return NextResponse.json(
           { error: 'Recipe code already exists' },
           { status: 400 }
@@ -207,12 +252,13 @@ export async function PUT(
     if (validatedData.items) {
       // Validate all bunker configurations exist
       const bunkerIds = validatedData.items.map(item => item.bunkerConfigId)
-      const bunkers = await prisma.advancedBunkerConfig.findMany({
-        where: { id: { in: bunkerIds } },
-        select: { id: true }
-      })
+      const bunkersResult = await client.query(
+        'SELECT id FROM "AdvancedBunkerConfig" WHERE id = ANY($1)',
+        [bunkerIds]
+      )
 
-      if (bunkers.length !== bunkerIds.length) {
+      if (bunkersResult.rows.length !== bunkerIds.length) {
+        await client.end()
         return NextResponse.json(
           { error: 'One or more bunker configurations not found' },
           { status: 400 }
@@ -221,7 +267,8 @@ export async function PUT(
 
       // Validate percentage totals
       const totalTargetPercentage = validatedData.items.reduce((sum, item) => sum + item.targetPercentage, 0)
-      if (Math.abs(totalTargetPercentage - 100) > 0.01) { // Allow small floating point differences
+      if (Math.abs(totalTargetPercentage - 100) > 0.01) {
+        await client.end()
         return NextResponse.json(
           { 
             error: 'Target percentages must total 100%',
@@ -234,56 +281,120 @@ export async function PUT(
 
     const { items, ...recipeData } = validatedData
 
-    // Update recipe with transaction
-    const updatedRecipe = await prisma.$transaction(async (tx) => {
+    // Start transaction
+    await client.query('BEGIN')
+
+    try {
       // If items are provided, replace all items
       if (items) {
         // Delete existing items
-        await tx.dosageRecipeItem.deleteMany({
-          where: { recipeId: id }
-        })
+        await client.query('DELETE FROM "DosageRecipeItem" WHERE "recipeId" = $1', [id])
 
         // Create new items
-        await tx.dosageRecipeItem.createMany({
-          data: items.map(item => ({
-            ...item,
-            recipeId: id
-          }))
-        })
+        for (const item of items) {
+          await client.query(`
+            INSERT INTO "DosageRecipeItem" (
+              "recipeId", "bunkerConfigId", "minPercentage", "maxPercentage", "targetPercentage",
+              priority, "proteinContribution", "fatContribution", "moistureContribution", "ashContribution",
+              "costPerKg", "availabilityFactor", "qualityFactor", "minBatchSize", "maxBatchSize",
+              "dischargeDuration", "createdAt", "updatedAt"
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW())
+          `, [
+            id,
+            item.bunkerConfigId,
+            item.minPercentage,
+            item.maxPercentage,
+            item.targetPercentage,
+            item.priority,
+            item.proteinContribution || null,
+            item.fatContribution || null,
+            item.moistureContribution || null,
+            item.ashContribution || null,
+            item.costPerKg || null,
+            item.availabilityFactor,
+            item.qualityFactor,
+            item.minBatchSize || null,
+            item.maxBatchSize || null,
+            item.dischargeDuration || null
+          ])
+        }
       }
 
       // Update recipe
-      return await tx.dosageRecipe.update({
-        where: { id },
-        data: recipeData,
-        include: {
-          items: {
-            include: {
-              bunkerConfig: {
-                select: {
-                  id: true,
-                  bunkerNumber: true,
-                  name: true,
-                  product: {
-                    select: {
-                      id: true,
-                      code: true,
-                      name: true,
-                      unit: true,
-                    }
-                  }
-                }
-              }
-            },
-            orderBy: { priority: 'asc' }
-          }
-        }
-      })
-    })
+      if (Object.keys(recipeData).length > 0) {
+        const updateFields: string[] = []
+        const updateValues: any[] = []
+        let paramIndex = 1
 
-    return NextResponse.json(updatedRecipe)
+        Object.entries(recipeData).forEach(([key, value]) => {
+          if (value !== undefined) {
+            updateFields.push(`"${key}" = $${paramIndex}`)
+            updateValues.push(value)
+            paramIndex++
+          }
+        })
+
+        updateFields.push(`"updatedAt" = NOW()`)
+        updateValues.push(id)
+
+        const updateQuery = `
+          UPDATE "DosageRecipe" 
+          SET ${updateFields.join(', ')}
+          WHERE id = $${paramIndex}
+        `
+
+        await client.query(updateQuery, updateValues)
+      }
+
+      // Fetch updated recipe with relations
+      const fullRecipeQuery = `
+        SELECT 
+          dr.*,
+          (
+            SELECT json_agg(
+              json_build_object(
+                'id', dri.id,
+                'bunkerConfigId', dri."bunkerConfigId",
+                'minPercentage', dri."minPercentage",
+                'maxPercentage', dri."maxPercentage",
+                'targetPercentage', dri."targetPercentage",
+                'priority', dri.priority,
+                'bunkerConfig', json_build_object(
+                  'id', abc.id,
+                  'bunkerNumber', abc."bunkerNumber",
+                  'name', abc.name,
+                  'product', json_build_object(
+                    'id', p.id,
+                    'code', p.code,
+                    'name', p.name,
+                    'unit', p.unit
+                  )
+                )
+              ) ORDER BY dri.priority ASC
+            )
+            FROM "DosageRecipeItem" dri
+            LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+            LEFT JOIN products p ON abc."productId" = p.id
+            WHERE dri."recipeId" = dr.id
+          ) as items
+        FROM "DosageRecipe" dr
+        WHERE dr.id = $1
+      `
+      const fullRecipeResult = await client.query(fullRecipeQuery, [id])
+      const updatedRecipe = fullRecipeResult.rows[0]
+      updatedRecipe.items = updatedRecipe.items || []
+
+      await client.query('COMMIT')
+      await client.end()
+
+      return NextResponse.json(updatedRecipe)
+    } catch (txError) {
+      await client.query('ROLLBACK')
+      throw txError
+    }
   } catch (error) {
     console.error('Error updating recipe:', error)
+    await client.end()
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -304,44 +415,45 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const client = await getDbClient()
+  
   try {
     const { id } = await params
-    // Check if recipe exists
-    const existingRecipe = await prisma.dosageRecipe.findUnique({
-      where: { id },
-      include: {
-        _count: {
-          select: {
-            executions: true,
-          }
-        }
-      }
-    })
+    
+    // Check if recipe exists and has executions
+    const checkQuery = `
+      SELECT 
+        dr.id,
+        (SELECT COUNT(*) FROM "DosageExecution" WHERE "recipeId" = dr.id) as "executionCount"
+      FROM "DosageRecipe" dr
+      WHERE dr.id = $1
+    `
+    const checkResult = await client.query(checkQuery, [id])
 
-    if (!existingRecipe) {
+    if (checkResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { error: 'Recipe not found' },
         { status: 404 }
       )
     }
 
-    // Check if recipe is in use (has executions)
-    if (existingRecipe._count.executions > 0) {
+    const executionCount = parseInt(checkResult.rows[0].executionCount)
+
+    if (executionCount > 0) {
+      await client.end()
       return NextResponse.json(
         { 
           error: 'Cannot delete recipe that has been executed',
-          details: {
-            executionCount: existingRecipe._count.executions
-          }
+          details: { executionCount }
         },
         { status: 409 }
       )
     }
 
     // Delete recipe (items will be deleted due to cascade)
-    await prisma.dosageRecipe.delete({
-      where: { id }
-    })
+    await client.query('DELETE FROM "DosageRecipe" WHERE id = $1', [id])
+    await client.end()
 
     return NextResponse.json(
       { message: 'Recipe deleted successfully' },
@@ -349,6 +461,7 @@ export async function DELETE(
     )
   } catch (error) {
     console.error('Error deleting recipe:', error)
+    await client.end()
     return NextResponse.json(
       { error: 'Failed to delete recipe' },
       { status: 500 }

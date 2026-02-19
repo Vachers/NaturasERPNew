@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
-// GET /api/personnel/departments - Tüm departmanları getir
+// GET /api/personnel/departments
 export async function GET(req: NextRequest) {
+  const client = await getDbClient()
   try {
     const searchParams = req.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
@@ -10,201 +11,105 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get("search") || "";
     const parentId = searchParams.get("parentId") || "";
     const isActive = searchParams.get("isActive") || "all";
-    const includeHierarchy = searchParams.get("includeHierarchy") === "true";
     const sortBy = searchParams.get("sortBy") || "name";
-    const sortOrder = searchParams.get("sortOrder") as "asc" | "desc" || "asc";
+    const sortOrder = (searchParams.get("sortOrder") || "asc").toUpperCase();
 
-    // Build where conditions
-    const where: any = {};
-    
+    const conditions: string[] = []
+    const values: any[] = []
+    let pi = 1
+
     if (search) {
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { code: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-        { costCenter: { contains: search, mode: 'insensitive' } }
-      ];
+      conditions.push(`(d.name ILIKE $${pi} OR d.code ILIKE $${pi} OR d.description ILIKE $${pi})`)
+      values.push(`%${search}%`); pi++
     }
-    
     if (parentId) {
-      where.parentDepartmentId = parentId === "null" ? null : parentId;
+      if (parentId === "null") { conditions.push(`d."parentDepartmentId" IS NULL`) }
+      else { conditions.push(`d."parentDepartmentId" = $${pi}`); values.push(parentId); pi++ }
     }
-    
     if (isActive !== "all") {
-      where.isActive = isActive === "true";
+      conditions.push(`d."isActive" = $${pi}`); values.push(isActive === "true"); pi++
     }
 
-    const include: any = {
-      parentDepartment: {
-        select: {
-          id: true,
-          name: true,
-          code: true
-        }
-      },
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+
+    const countResult = await client.query(`SELECT COUNT(*) as count FROM departments d ${whereClause}`, values)
+    const totalCount = parseInt(countResult.rows[0].count)
+
+    const deptQuery = `
+      SELECT 
+        d.*,
+        json_build_object('id', pd.id, 'name', pd.name, 'code', pd.code) as "parentDepartment",
+        (SELECT COUNT(*) FROM departments WHERE "parentDepartmentId" = d.id) as "subDepartmentCount",
+        (SELECT COUNT(*) FROM positions WHERE "departmentId" = d.id) as "positionCount",
+        (SELECT COUNT(*) FROM employees WHERE "departmentId" = d.id) as "employeeCount"
+      FROM departments d
+      LEFT JOIN departments pd ON d."parentDepartmentId" = pd.id
+      ${whereClause}
+      ORDER BY d."${sortBy}" ${sortOrder}
+      LIMIT $${pi} OFFSET $${pi + 1}
+    `
+    values.push(pageSize, (page - 1) * pageSize)
+    const deptResult = await client.query(deptQuery, values)
+
+    const departments = deptResult.rows.map(d => ({
+      ...d,
+      parentDepartment: d.parentDepartmentId ? d.parentDepartment : null,
       _count: {
-        select: {
-          subDepartments: true,
-          positions: true,
-          employees: true
-        }
+        subDepartments: parseInt(d.subDepartmentCount || 0),
+        positions: parseInt(d.positionCount || 0),
+        employees: parseInt(d.employeeCount || 0)
       }
-    };
+    }))
 
-    if (includeHierarchy) {
-      include.subDepartments = {
-        include: {
-          _count: {
-            select: {
-              subDepartments: true,
-              positions: true,
-              employees: true
-            }
-          }
-        }
-      };
-    }
-
-    const [departments, totalCount] = await Promise.all([
-      prisma.department.findMany({
-        where,
-        include,
-        orderBy: { [sortBy]: sortOrder },
-        take: pageSize,
-        skip: (page - 1) * pageSize,
-      }),
-      prisma.department.count({ where })
-    ]);
-
-    return NextResponse.json({
-      success: true,
-      data: departments,
-      pagination: {
-        page,
-        pageSize,
-        totalCount,
-        totalPages: Math.ceil(totalCount / pageSize)
-      }
-    });
+    await client.end()
+    return NextResponse.json({ success: true, data: departments, pagination: { page, pageSize, totalCount, totalPages: Math.ceil(totalCount / pageSize) } });
   } catch (error) {
     console.error('Department API Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Departman listesi alınırken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Departman listesi alınırken hata oluştu' }, { status: 500 });
   }
 }
 
-// POST /api/personnel/departments - Yeni departman oluştur
+// POST /api/personnel/departments
 export async function POST(req: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await req.json();
-    const { 
-      code,
-      name,
-      description,
-      parentDepartmentId,
-      managerId,
-      costCenter,
-      budget,
-      location
-    } = body;
+    const { code, name, description, parentDepartmentId, managerId, costCenter, budget, location } = body;
 
-    // Zorunlu alan kontrolü
-    if (!name || !code) {
-      return NextResponse.json(
-        { success: false, error: 'Departman adı ve kodu zorunludur' },
-        { status: 400 }
-      );
-    }
+    if (!name || !code) { await client.end(); return NextResponse.json({ success: false, error: 'Departman adı ve kodu zorunludur' }, { status: 400 }); }
 
-    // Kod benzersizliği kontrolü
-    const existingDepartment = await prisma.department.findUnique({
-      where: { code }
-    });
-    if (existingDepartment) {
-      return NextResponse.json(
-        { success: false, error: 'Bu departman kodu zaten kullanılıyor' },
-        { status: 400 }
-      );
-    }
+    const existing = await client.query('SELECT id FROM departments WHERE code = $1', [code])
+    if (existing.rows.length > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Bu departman kodu zaten kullanılıyor' }, { status: 400 }); }
 
-    // Üst departman varlık kontrolü
     if (parentDepartmentId) {
-      const parentDepartment = await prisma.department.findUnique({
-        where: { id: parentDepartmentId }
-      });
-      if (!parentDepartment) {
-        return NextResponse.json(
-          { success: false, error: 'Geçersiz üst departman' },
-          { status: 400 }
-        );
-      }
+      const parent = await client.query('SELECT id FROM departments WHERE id = $1', [parentDepartmentId])
+      if (parent.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Geçersiz üst departman' }, { status: 400 }); }
     }
 
-    // Manager varlık kontrolü
-    if (managerId) {
-      const manager = await prisma.employee.findUnique({
-        where: { id: managerId }
-      });
-      if (!manager) {
-        return NextResponse.json(
-          { success: false, error: 'Geçersiz departman müdürü' },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Hierarchical level hesaplama
-    let level = 1;
+    let level = 1
     if (parentDepartmentId) {
-      const parent = await prisma.department.findUnique({
-        where: { id: parentDepartmentId }
-      });
-      level = (parent?.level || 0) + 1;
+      const parent = await client.query('SELECT level FROM departments WHERE id = $1', [parentDepartmentId])
+      level = (parent.rows[0]?.level || 0) + 1
     }
 
-    const department = await prisma.department.create({
-      data: {
-        code,
-        name,
-        description,
-        parentDepartmentId: parentDepartmentId || null,
-        managerId: managerId || null,
-        costCenter,
-        budget: budget ? parseFloat(budget) : null,
-        location,
-        level,
-        isActive: true
-      },
-      include: {
-        parentDepartment: {
-          select: {
-            id: true,
-            name: true,
-            code: true
-          }
-        },
-        _count: {
-          select: {
-            subDepartments: true,
-            positions: true,
-            employees: true
-          }
-        }
-      }
-    });
+    const insertQuery = `
+      INSERT INTO departments (code, name, description, "parentDepartmentId", "managerId", "costCenter", budget, location, level, "isActive", "createdAt", "updatedAt")
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,NOW(),NOW()) RETURNING *
+    `
+    const result = await client.query(insertQuery, [
+      code, name, description, parentDepartmentId || null, managerId || null,
+      costCenter, budget ? parseFloat(budget) : null, location, level
+    ])
 
-    return NextResponse.json({
-      success: true,
-      data: department,
-      message: 'Departman başarıyla oluşturuldu'
-    }, { status: 201 });
+    const dept = result.rows[0]
+    dept._count = { subDepartments: 0, positions: 0, employees: 0 }
+
+    await client.end()
+    return NextResponse.json({ success: true, data: dept, message: 'Departman başarıyla oluşturuldu' }, { status: 201 });
   } catch (error) {
     console.error('Department Create Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Departman oluşturulurken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Departman oluşturulurken hata oluştu' }, { status: 500 });
   }
 }

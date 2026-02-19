@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 import { z } from 'zod'
 
 // Note: This is a placeholder for advanced calculation features

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 import { z } from 'zod'
 
-// Bunker Configuration Schema
 const CreateBunkerSchema = z.object({
   bunkerNumber: z.number().min(1).max(4),
   name: z.string().min(1),
@@ -11,148 +10,86 @@ const CreateBunkerSchema = z.object({
   unit: z.string().default('kg'),
   isActive: z.boolean().default(true),
   location: z.string().optional(),
-  dimensions: z.string().optional(), // JSON string
+  dimensions: z.string().optional(),
   materialType: z.string().optional(),
   minLevel: z.number().optional(),
   maxLevel: z.number().optional(),
   optimalLevel: z.number().optional(),
   fillRate: z.number().optional(),
   dischargeRate: z.number().optional(),
-  temperatureRange: z.string().optional(), // JSON string
-  humidityRange: z.string().optional(), // JSON string
+  temperatureRange: z.string().optional(),
+  humidityRange: z.string().optional(),
   plcAddress: z.string().optional(),
-  sensorIds: z.string().optional(), // JSON string
+  sensorIds: z.string().optional(),
 })
 
-const UpdateBunkerSchema = CreateBunkerSchema.partial()
-
-// GET /api/dosage/bunkers - List all bunker configurations
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const { searchParams } = new URL(request.url)
     const page = parseInt(searchParams.get('page') || '1')
     const limit = parseInt(searchParams.get('limit') || '10')
     const isActive = searchParams.get('isActive')
     const bunkerNumber = searchParams.get('bunkerNumber')
-    
-    const skip = (page - 1) * limit
-    
-    const where: any = {}
-    if (isActive !== null && isActive !== undefined) {
-      where.isActive = isActive === 'true'
+    const offset = (page - 1) * limit
+
+    const conds: string[] = ['1=1']
+    const p: any[] = []
+    let i = 1
+    if (isActive && isActive !== '') {
+      conds.push('b."isActive" = $' + i); p.push(isActive === 'true'); i++
     }
     if (bunkerNumber) {
-      where.bunkerNumber = parseInt(bunkerNumber)
+      conds.push('b."bunkerNumber" = $' + i); p.push(parseInt(bunkerNumber)); i++
     }
+    const wh = conds.join(' AND ')
 
-    const [bunkers, total] = await Promise.all([
-      prisma.advancedBunkerConfig.findMany({
-        where,
-        include: {
-          product: {
-            select: {
-              id: true,
-              code: true,
-              name: true,
-              unit: true,
-            }
-          },
-          _count: {
-            select: {
-              recipeItems: true,
-              executionItems: true,
-              maintenanceRecords: true,
-              alerts: true,
-            }
-          }
-        },
-        orderBy: { bunkerNumber: 'asc' },
-        skip,
-        take: limit,
-      }),
-      prisma.advancedBunkerConfig.count({ where })
+    const [dataRes, countRes] = await Promise.all([
+      client.query(
+        'SELECT b.*, CASE WHEN pr.id IS NOT NULL THEN json_build_object(\'id\',pr.id,\'code\',pr.code,\'name\',pr.name,\'unit\',pr.unit) ELSE NULL END as product, (SELECT COUNT(*) FROM "DosageRecipeItem" WHERE "bunkerConfigId"=b.id) as ri_cnt, (SELECT COUNT(*) FROM "DosageExecutionItem" WHERE "bunkerConfigId"=b.id) as ei_cnt FROM "AdvancedBunkerConfig" b LEFT JOIN "Product" pr ON b."productId"=pr.id WHERE ' + wh + ' ORDER BY b."bunkerNumber" ASC LIMIT $' + i + ' OFFSET $' + (i+1),
+        [...p, limit, offset]
+      ),
+      client.query('SELECT COUNT(*) FROM "AdvancedBunkerConfig" b WHERE ' + wh, p)
     ])
-
-    return NextResponse.json({
-      data: bunkers,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit)
-      }
-    })
+    const total = parseInt(countRes.rows[0].count)
+    const bunkers = dataRes.rows.map((r: any) => ({
+      ...r, _count: { recipeItems: parseInt(r.ri_cnt)||0, executionItems: parseInt(r.ei_cnt)||0 }
+    }))
+    await client.end()
+    return NextResponse.json({ data: bunkers, pagination: { page, limit, total, pages: Math.ceil(total/limit) } })
   } catch (error) {
+    await client.end()
     console.error('Error fetching bunkers:', error)
-    return NextResponse.json(
-      { error: 'Failed to fetch bunkers' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Failed to fetch bunkers' }, { status: 500 })
   }
 }
 
-// POST /api/dosage/bunkers - Create new bunker configuration
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await request.json()
-    const validatedData = CreateBunkerSchema.parse(body)
-
-    // Check if bunker number already exists
-    const existingBunker = await prisma.advancedBunkerConfig.findUnique({
-      where: { bunkerNumber: validatedData.bunkerNumber }
-    })
-
-    if (existingBunker) {
-      return NextResponse.json(
-        { error: 'Bunker number already exists' },
-        { status: 400 }
-      )
+    const d = CreateBunkerSchema.parse(body)
+    const exRes = await client.query('SELECT id FROM "AdvancedBunkerConfig" WHERE "bunkerNumber"=$1', [d.bunkerNumber])
+    if (exRes.rows.length > 0) { await client.end(); return NextResponse.json({ error: 'Bunker number already exists' }, { status: 400 }) }
+    if (d.productId) {
+      const pR = await client.query('SELECT id FROM "Product" WHERE id=$1', [d.productId])
+      if (pR.rows.length === 0) { await client.end(); return NextResponse.json({ error: 'Product not found' }, { status: 400 }) }
     }
-
-    // Validate product exists if provided
-    if (validatedData.productId) {
-      const product = await prisma.product.findUnique({
-        where: { id: validatedData.productId }
-      })
-      if (!product) {
-        return NextResponse.json(
-          { error: 'Product not found' },
-          { status: 400 }
-        )
-      }
-    }
-
-    const bunker = await prisma.advancedBunkerConfig.create({
-      data: {
-        ...validatedData,
-        createdBy: 'system', // TODO: Get from auth context
-      },
-      include: {
-        product: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            unit: true,
-          }
-        }
-      }
-    })
-
-    return NextResponse.json(bunker, { status: 201 })
-  } catch (error) {
-    console.error('Error creating bunker:', error)
-    
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: 'Validation error', details: error.issues },
-        { status: 400 }
-      )
-    }
-
-    return NextResponse.json(
-      { error: 'Failed to create bunker' },
-      { status: 500 }
+    const res = await client.query(
+      'INSERT INTO "AdvancedBunkerConfig" (id,"bunkerNumber",name,"productId",capacity,unit,"isActive",location,dimensions,"materialType","minLevel","maxLevel","optimalLevel","fillRate","dischargeRate","temperatureRange","humidityRange","plcAddress","sensorIds","createdBy","createdAt","updatedAt") VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,\'system\',NOW(),NOW()) RETURNING *',
+      [d.bunkerNumber,d.name,d.productId||null,d.capacity,d.unit,d.isActive,d.location||null,d.dimensions||null,d.materialType||null,d.minLevel||null,d.maxLevel||null,d.optimalLevel||null,d.fillRate||null,d.dischargeRate||null,d.temperatureRange||null,d.humidityRange||null,d.plcAddress||null,d.sensorIds||null]
     )
+    let product = null
+    if (d.productId) {
+      const pR = await client.query('SELECT id,code,name,unit FROM "Product" WHERE id=$1', [d.productId])
+      if (pR.rows.length > 0) product = pR.rows[0]
+    }
+    await client.end()
+    return NextResponse.json({ ...res.rows[0], product }, { status: 201 })
+  } catch (error) {
+    await client.end()
+    console.error('Error creating bunker:', error)
+    if (error instanceof z.ZodError) return NextResponse.json({ error: 'Validation error', details: error.issues }, { status: 400 })
+    return NextResponse.json({ error: 'Failed to create bunker' }, { status: 500 })
   }
 }

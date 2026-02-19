@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { getDbClient } from '@/lib/db-direct';
 import { z } from 'zod';
 
-// Contact validation schema
 const createContactSchema = z.object({
-  firstName: z.string().min(1, 'Ad zorunludur'),
-  lastName: z.string().min(1, 'Soyad zorunludur'),
+  firstName: z.string().min(1),
+  lastName: z.string().min(1),
   title: z.string().optional(),
   department: z.string().optional(),
   role: z.enum(['ANA_KISI', 'MUHASEBE', 'SATIN_ALMA', 'SATIS', 'TEKNIK', 'YONETIM', 'INSAN_KAYNAKLARI', 'OTHER']).default('OTHER'),
   isPrimary: z.boolean().default(false),
   isActive: z.boolean().default(true),
-  email: z.string().email('Geçerli e-posta adresi giriniz').optional().or(z.literal('')),
+  email: z.string().email().optional().or(z.literal('')),
   phone: z.string().optional(),
   mobile: z.string().optional(),
   extension: z.string().optional(),
@@ -28,340 +27,126 @@ const createContactSchema = z.object({
   createdByName: z.string().default('Current User'),
 });
 
-const updateContactSchema = createContactSchema.partial();
-
-// GET /api/current-accounts/[id]/contacts
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// GET
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
+    const accRes = await client.query('SELECT id FROM cariler WHERE id=$1', [accountId]);
+    if (accRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 }); }
 
-    // Verify account exists
-    const account = await prisma.cariler.findUnique({
-      where: { id: accountId }
-    });
-
-    if (!account) {
-      return NextResponse.json(
-        { success: false, error: 'Cari hesap bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Fetch contacts
-    const contacts = await prisma.account_contacts.findMany({
-      where: { accountId },
-      orderBy: [
-        { isPrimary: 'desc' },
-        { createdAt: 'desc' }
-      ]
-    });
-
-    // Transform data
-    const transformedContacts = contacts.map(contact => ({
-      ...contact,
-      tags: contact.tags ? JSON.parse(contact.tags) : [],
-      birthday: contact.birthday?.toISOString(),
-    }));
-
-    return NextResponse.json({
-      success: true,
-      data: transformedContacts,
-      count: contacts.length
-    });
-  } catch (error) {
-    console.error('Error fetching contacts:', error);
-    return NextResponse.json(
-      { success: false, error: 'Kişiler getirilirken hata oluştu' },
-      { status: 500 }
-    );
-  }
+    const res = await client.query('SELECT * FROM account_contacts WHERE "accountId"=$1 ORDER BY "isPrimary" DESC, "createdAt" DESC', [accountId]);
+    const data = res.rows.map((c: any) => ({ ...c, tags: c.tags ? JSON.parse(c.tags) : [], birthday: c.birthday?.toISOString() }));
+    await client.end();
+    return NextResponse.json({ success: true, data, count: data.length });
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Kişiler getirilirken hata oluştu' }, { status: 500 }); }
 }
 
-// POST /api/current-accounts/[id]/contacts
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// POST
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const body = await request.json();
+    const d = createContactSchema.parse(body);
 
-    // Validate input
-    const validatedData = createContactSchema.parse(body);
+    const accRes = await client.query('SELECT id FROM cariler WHERE id=$1', [accountId]);
+    if (accRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 }); }
 
-    // Verify account exists
-    const account = await prisma.cariler.findUnique({
-      where: { id: accountId }
-    });
-
-    if (!account) {
-      return NextResponse.json(
-        { success: false, error: 'Cari hesap bulunamadı' },
-        { status: 404 }
-      );
+    if (d.isPrimary) {
+      await client.query('UPDATE account_contacts SET "isPrimary"=false WHERE "accountId"=$1 AND "isPrimary"=true', [accountId]);
     }
 
-    // If this is set as primary, remove primary from others
-    if (validatedData.isPrimary) {
-      await prisma.account_contacts.updateMany({
-        where: { 
-          accountId,
-          isPrimary: true 
-        },
-        data: { isPrimary: false }
-      });
-    }
-
-    // Create contact
-    const contact = await prisma.account_contacts.create({
-      data: {
-        accountId,
-        firstName: validatedData.firstName,
-        lastName: validatedData.lastName,
-        title: validatedData.title,
-        department: validatedData.department,
-        role: validatedData.role,
-        isPrimary: validatedData.isPrimary,
-        isActive: validatedData.isActive,
-        email: validatedData.email || undefined,
-        phone: validatedData.phone,
-        mobile: validatedData.mobile,
-        extension: validatedData.extension,
-        address: validatedData.address,
-        city: validatedData.city,
-        country: validatedData.country,
-        birthday: validatedData.birthday ? new Date(validatedData.birthday) : undefined,
-        notes: validatedData.notes,
-        tags: validatedData.tags ? JSON.stringify(validatedData.tags) : undefined,
-        preferredContactMethod: validatedData.preferredContactMethod,
-        allowMarketing: validatedData.allowMarketing,
-        language: validatedData.language,
-        createdBy: validatedData.createdBy,
-        createdByName: validatedData.createdByName,
-        contactCount: 0,
-      }
-    });
-
-    // Create activity log
-    await prisma.account_activities.create({
-      data: {
-        accountId,
-        type: 'KISI_EKLENDI',
-        category: 'KULLANICI_EYLEMI',
-        title: 'Yeni Kişi Eklendi',
-        description: `${validatedData.firstName} ${validatedData.lastName} kişi listesine eklendi`,
-        referenceId: contact.id,
-        referenceType: 'CONTACT',
-        status: 'BASARILI',
-        priority: 'DUSUK',
-        userId: validatedData.createdBy,
-        userName: validatedData.createdByName,
-        userRole: 'User',
-        metadata: JSON.stringify({
-          contactName: `${validatedData.firstName} ${validatedData.lastName}`,
-          contactTitle: validatedData.title,
-          contactRole: validatedData.role,
-        }),
-        tags: JSON.stringify(['kişi', 'ekleme']),
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        ...contact,
-        tags: contact.tags ? JSON.parse(contact.tags) : [],
-      },
-      message: 'Kişi başarıyla eklendi'
-    });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { success: false, error: 'Geçersiz veri formatı', details: error.issues },
-        { status: 400 }
-      );
-    }
-
-    console.error('Error creating contact:', error);
-    return NextResponse.json(
-      { success: false, error: 'Kişi eklenirken hata oluştu' },
-      { status: 500 }
+    const res = await client.query(
+      `INSERT INTO account_contacts (id,"accountId","firstName","lastName",title,department,role,"isPrimary","isActive",email,phone,mobile,extension,address,city,country,birthday,notes,tags,"preferredContactMethod","allowMarketing",language,"createdBy","createdByName","contactCount","createdAt","updatedAt")
+       VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,0,NOW(),NOW()) RETURNING *`,
+      [accountId, d.firstName, d.lastName, d.title||null, d.department||null, d.role, d.isPrimary, d.isActive,
+       d.email||null, d.phone||null, d.mobile||null, d.extension||null, d.address||null, d.city||null, d.country,
+       d.birthday ? new Date(d.birthday) : null, d.notes||null, d.tags ? JSON.stringify(d.tags) : null,
+       d.preferredContactMethod, d.allowMarketing, d.language, d.createdBy, d.createdByName]
     );
+
+    await client.query(
+      `INSERT INTO account_activities (id,"accountId",type,category,title,description,"referenceId","referenceType",status,priority,"userId","userName","userRole",metadata,tags,"createdAt","updatedAt")
+       VALUES (gen_random_uuid(),$1,'KISI_EKLENDI','KULLANICI_EYLEMI','Yeni Kişi Eklendi',$2,$3,'CONTACT','BASARILI','DUSUK',$4,$5,'User',$6,$7,NOW(),NOW())`,
+      [accountId, d.firstName + ' ' + d.lastName + ' kişi listesine eklendi', res.rows[0].id, d.createdBy, d.createdByName,
+       JSON.stringify({ contactName: d.firstName + ' ' + d.lastName, contactTitle: d.title, contactRole: d.role }),
+       JSON.stringify(['kişi', 'ekleme'])]
+    );
+
+    await client.end();
+    return NextResponse.json({ success: true, data: { ...res.rows[0], tags: res.rows[0].tags ? JSON.parse(res.rows[0].tags) : [] }, message: 'Kişi başarıyla eklendi' });
+  } catch (error) {
+    await client.end();
+    if (error instanceof z.ZodError) return NextResponse.json({ success: false, error: 'Geçersiz veri formatı', details: error.issues }, { status: 400 });
+    console.error('Error:', error);
+    return NextResponse.json({ success: false, error: 'Kişi eklenirken hata oluştu' }, { status: 500 });
   }
 }
 
-// PUT /api/current-accounts/[id]/contacts/[contactId]
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// PUT
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const url = new URL(request.url);
     const contactId = url.pathname.split('/').pop();
-    
-    if (!contactId) {
-      return NextResponse.json(
-        { success: false, error: 'Kişi ID gerekli' },
-        { status: 400 }
-      );
-    }
+    if (!contactId) { await client.end(); return NextResponse.json({ success: false, error: 'Kişi ID gerekli' }, { status: 400 }); }
 
     const body = await request.json();
-    const validatedData = updateContactSchema.parse(body);
+    const exRes = await client.query('SELECT * FROM account_contacts WHERE id=$1 AND "accountId"=$2', [contactId, accountId]);
+    if (exRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Kişi bulunamadı' }, { status: 404 }); }
 
-    // Verify contact exists and belongs to account
-    const existingContact = await prisma.account_contacts.findFirst({
-      where: { 
-        id: contactId,
-        accountId 
-      }
-    });
-
-    if (!existingContact) {
-      return NextResponse.json(
-        { success: false, error: 'Kişi bulunamadı' },
-        { status: 404 }
-      );
+    if (body.isPrimary && !exRes.rows[0].isPrimary) {
+      await client.query('UPDATE account_contacts SET "isPrimary"=false WHERE "accountId"=$1 AND "isPrimary"=true AND id!=$2', [accountId, contactId]);
     }
 
-    // If setting as primary, remove primary from others
-    if (validatedData.isPrimary && !existingContact.isPrimary) {
-      await prisma.account_contacts.updateMany({
-        where: { 
-          accountId,
-          isPrimary: true,
-          id: { not: contactId }
-        },
-        data: { isPrimary: false }
-      });
+    const sets: string[] = ['"updatedAt"=NOW()']; const vals: any[] = []; let idx = 1;
+    for (const f of ['firstName','lastName','title','department','role','isPrimary','isActive','email','phone','mobile','extension','address','city','country','notes','preferredContactMethod','allowMarketing','language']) {
+      if (body[f] !== undefined) { sets.push('"' + f + '"=$' + idx); vals.push(body[f]); idx++; }
     }
+    if (body.tags) { sets.push('tags=$' + idx); vals.push(JSON.stringify(body.tags)); idx++; }
+    if (body.birthday) { sets.push('birthday=$' + idx); vals.push(new Date(body.birthday)); idx++; }
 
-    // Update contact
-    const contact = await prisma.account_contacts.update({
-      where: { id: contactId },
-      data: {
-        ...validatedData,
-        tags: validatedData.tags ? JSON.stringify(validatedData.tags) : undefined,
-        birthday: validatedData.birthday ? new Date(validatedData.birthday) : undefined,
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        ...contact,
-        tags: contact.tags ? JSON.parse(contact.tags) : [],
-      },
-      message: 'Kişi başarıyla güncellendi'
-    });
+    vals.push(contactId);
+    const res = await client.query('UPDATE account_contacts SET ' + sets.join(',') + ' WHERE id=$' + idx + ' RETURNING *', vals);
+    await client.end();
+    return NextResponse.json({ success: true, data: { ...res.rows[0], tags: res.rows[0].tags ? JSON.parse(res.rows[0].tags) : [] }, message: 'Kişi başarıyla güncellendi' });
   } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { success: false, error: 'Geçersiz veri formatı', details: error.issues },
-        { status: 400 }
-      );
-    }
-
-    console.error('Error updating contact:', error);
-    return NextResponse.json(
-      { success: false, error: 'Kişi güncellenirken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end();
+    if (error instanceof z.ZodError) return NextResponse.json({ success: false, error: 'Geçersiz veri formatı', details: error.issues }, { status: 400 });
+    console.error('Error:', error);
+    return NextResponse.json({ success: false, error: 'Kişi güncellenirken hata oluştu' }, { status: 500 });
   }
 }
 
-// DELETE /api/current-accounts/[id]/contacts/[contactId]  
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// DELETE
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const url = new URL(request.url);
     const contactId = url.pathname.split('/').pop();
-    
-    if (!contactId) {
-      return NextResponse.json(
-        { success: false, error: 'Kişi ID gerekli' },
-        { status: 400 }
-      );
+    if (!contactId) { await client.end(); return NextResponse.json({ success: false, error: 'Kişi ID gerekli' }, { status: 400 }); }
+
+    const exRes = await client.query('SELECT * FROM account_contacts WHERE id=$1 AND "accountId"=$2', [contactId, accountId]);
+    if (exRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Kişi bulunamadı' }, { status: 404 }); }
+    const contact = exRes.rows[0];
+
+    if (contact.isPrimary) {
+      const cntRes = await client.query('SELECT COUNT(*) FROM account_contacts WHERE "accountId"=$1', [accountId]);
+      if (parseInt(cntRes.rows[0].count) === 1) { await client.end(); return NextResponse.json({ success: false, error: 'Son kişi silinemez' }, { status: 400 }); }
     }
 
-    // Verify contact exists and belongs to account
-    const existingContact = await prisma.account_contacts.findFirst({
-      where: { 
-        id: contactId,
-        accountId 
-      }
-    });
-
-    if (!existingContact) {
-      return NextResponse.json(
-        { success: false, error: 'Kişi bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Prevent deleting primary contact if it's the only contact
-    if (existingContact.isPrimary) {
-      const contactCount = await prisma.account_contacts.count({
-        where: { accountId }
-      });
-
-      if (contactCount === 1) {
-        return NextResponse.json(
-          { success: false, error: 'Son kişi silinemez' },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Delete contact
-    await prisma.account_contacts.delete({
-      where: { id: contactId }
-    });
-
-    // Create activity log
-    await prisma.account_activities.create({
-      data: {
-        accountId,
-        type: 'KISI_SILINDI',
-        category: 'KULLANICI_EYLEMI',
-        title: 'Kişi Silindi',
-        description: `${existingContact.firstName} ${existingContact.lastName} kişi listesinden silindi`,
-        referenceId: contactId,
-        referenceType: 'CONTACT',
-        status: 'BASARILI',
-        priority: 'DUSUK',
-        userId: 'current-user',
-        userName: 'Current User',
-        userRole: 'User',
-        metadata: JSON.stringify({
-          contactName: `${existingContact.firstName} ${existingContact.lastName}`,
-          contactTitle: existingContact.title,
-          contactRole: existingContact.role,
-        }),
-        tags: JSON.stringify(['kişi', 'silme']),
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: 'Kişi başarıyla silindi'
-    });
-  } catch (error) {
-    console.error('Error deleting contact:', error);
-    return NextResponse.json(
-      { success: false, error: 'Kişi silinirken hata oluştu' },
-      { status: 500 }
+    await client.query('DELETE FROM account_contacts WHERE id=$1', [contactId]);
+    await client.query(
+      `INSERT INTO account_activities (id,"accountId",type,category,title,description,"referenceId","referenceType",status,priority,"userId","userName","userRole",metadata,tags,"createdAt","updatedAt")
+       VALUES (gen_random_uuid(),$1,'KISI_SILINDI','KULLANICI_EYLEMI','Kişi Silindi',$2,$3,'CONTACT','BASARILI','DUSUK','current-user','Current User','User',$4,$5,NOW(),NOW())`,
+      [accountId, contact.firstName + ' ' + contact.lastName + ' kişi listesinden silindi', contactId,
+       JSON.stringify({ contactName: contact.firstName + ' ' + contact.lastName, contactTitle: contact.title, contactRole: contact.role }),
+       JSON.stringify(['kişi', 'silme'])]
     );
-  }
+    await client.end();
+    return NextResponse.json({ success: true, message: 'Kişi başarıyla silindi' });
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Kişi silinirken hata oluştu' }, { status: 500 }); }
 }

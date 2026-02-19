@@ -1,19 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { getDbClient } from '@/lib/db-direct';
 import { z } from 'zod';
 
-// Activity validation schema
 const createActivitySchema = z.object({
-  type: z.enum([
-    'HAREKET_OLUSTURULDU', 'HAREKET_GUNCELLENDI', 'HAREKET_SILINDI', 'ODEME_ALINDI', 
-    'ODEME_YAPILDI', 'BELGE_YUKLENDI', 'BELGE_INDIRILDI', 'BELGE_SILINDI', 
-    'ILETISIM_GONDERILDI', 'ILETISIM_ALINDI', 'KISI_EKLENDI', 'KISI_GUNCELLENDI', 
-    'KISI_SILINDI', 'HESAP_OLUSTURULDU', 'HESAP_GUNCELLENDI', 'HESAP_PASIF_EDILDI', 
-    'HESAP_AKTIF_EDILDI', 'KREDI_LIMITI_DEGISTI', 'UYARI_TETIKLENDI', 'NOT_EKLENDI', 
-    'SISTEM_EYLEMI'
-  ]).default('SISTEM_EYLEMI'),
+  type: z.enum(['HAREKET_OLUSTURULDU','HAREKET_GUNCELLENDI','HAREKET_SILINDI','ODEME_ALINDI','ODEME_YAPILDI','BELGE_YUKLENDI','BELGE_INDIRILDI','BELGE_SILINDI','ILETISIM_GONDERILDI','ILETISIM_ALINDI','KISI_EKLENDI','KISI_GUNCELLENDI','KISI_SILINDI','HESAP_OLUSTURULDU','HESAP_GUNCELLENDI','HESAP_PASIF_EDILDI','HESAP_AKTIF_EDILDI','KREDI_LIMITI_DEGISTI','UYARI_TETIKLENDI','NOT_EKLENDI','SISTEM_EYLEMI']).default('SISTEM_EYLEMI'),
   category: z.enum(['MALI', 'BELGE', 'ILETISIM', 'SISTEM', 'KULLANICI_EYLEMI', 'GUVENLIK']).default('KULLANICI_EYLEMI'),
-  title: z.string().min(1, 'Başlık zorunludur'),
+  title: z.string().min(1),
   description: z.string().optional(),
   amount: z.number().optional(),
   currency: z.string().default('TRY'),
@@ -35,16 +27,11 @@ const createActivitySchema = z.object({
   deviceInfo: z.string().optional(),
 });
 
-// GET /api/current-accounts/[id]/activities
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// GET
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
-
-    // Parse query parameters
+    const { id: accountId } = await params;
     const url = new URL(request.url);
     const type = url.searchParams.get('type');
     const category = url.searchParams.get('category');
@@ -54,324 +41,132 @@ export async function GET(
     const page = parseInt(url.searchParams.get('page') || '1');
     const limit = parseInt(url.searchParams.get('limit') || '50');
 
-    // Verify account exists
-    const account = await prisma.cariler.findUnique({
-      where: { id: accountId }
-    });
+    const accRes = await client.query('SELECT id FROM cariler WHERE id=$1', [accountId]);
+    if (accRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 }); }
 
-    if (!account) {
-      return NextResponse.json(
-        { success: false, error: 'Cari hesap bulunamadı' },
-        { status: 404 }
-      );
-    }
+    const conds: string[] = ['"accountId"=$1']; const p: any[] = [accountId]; let i = 2;
+    if (type && type !== 'ALL') { conds.push('type=$' + i); p.push(type); i++; }
+    if (category && category !== 'ALL') { conds.push('category=$' + i); p.push(category); i++; }
+    if (status && status !== 'ALL') { conds.push('status=$' + i); p.push(status); i++; }
 
-    // Build filter conditions
-    const whereClause: any = { accountId };
-    
-    if (type && type !== 'ALL') {
-      whereClause.type = type;
-    }
-
-    if (category && category !== 'ALL') {
-      whereClause.category = category;
-    }
-
-    if (status && status !== 'ALL') {
-      whereClause.status = status;
-    }
-
-    // Date range filter
-    if (dateRange) {
-      const now = new Date();
+    if (dateRange && dateRange !== 'all') {
       let startDate: Date;
-      
+      const now = new Date();
       switch (dateRange) {
-        case 'today':
-          startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-          break;
-        case 'week':
-          startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-          break;
-        case 'month':
-          startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-          break;
-        default:
-          startDate = new Date(0);
+        case 'today': startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate()); break;
+        case 'week': startDate = new Date(now.getTime() - 7*24*60*60*1000); break;
+        case 'month': startDate = new Date(now.getTime() - 30*24*60*60*1000); break;
+        default: startDate = new Date(0);
       }
-      
-      if (dateRange !== 'all') {
-        whereClause.createdAt = { gte: startDate };
-      }
+      conds.push('"createdAt">=$' + i); p.push(startDate); i++;
     }
+    if (search) { conds.push('(title ILIKE $' + i + ' OR description ILIKE $' + i + ' OR "userName" ILIKE $' + i + ' OR "documentNumber" ILIKE $' + i + ')'); p.push('%'+search+'%'); i++; }
 
-    if (search) {
-      whereClause.OR = [
-        { title: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-        { userName: { contains: search, mode: 'insensitive' } },
-        { documentNumber: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
-    // Calculate pagination
+    const wh = conds.join(' AND ');
     const skip = (page - 1) * limit;
 
-    // Fetch activities with pagination
-    const [activities, totalCount] = await Promise.all([
-      prisma.account_activities.findMany({
-        where: whereClause,
-        orderBy: [
-          { createdAt: 'desc' }
-        ],
-        skip,
-        take: limit,
-      }),
-      prisma.account_activities.count({
-        where: whereClause,
-      })
+    const [dataRes, countRes] = await Promise.all([
+      client.query('SELECT * FROM account_activities WHERE ' + wh + ' ORDER BY "createdAt" DESC LIMIT $' + i + ' OFFSET $' + (i+1), [...p, limit, skip]),
+      client.query('SELECT COUNT(*) FROM account_activities WHERE ' + wh, p)
     ]);
 
-    // Transform data
-    const transformedActivities = activities.map(activity => ({
-      ...activity,
-      metadata: activity.metadata ? JSON.parse(activity.metadata) : null,
-      tags: activity.tags ? JSON.parse(activity.tags) : [],
-      relatedActivities: activity.relatedActivities ? JSON.parse(activity.relatedActivities) : [],
+    const totalCount = parseInt(countRes.rows[0].count);
+    const data = dataRes.rows.map((a: any) => ({
+      ...a, metadata: a.metadata ? JSON.parse(a.metadata) : null,
+      tags: a.tags ? JSON.parse(a.tags) : [],
+      relatedActivities: a.relatedActivities ? JSON.parse(a.relatedActivities) : [],
     }));
 
+    await client.end();
     return NextResponse.json({
-      success: true,
-      data: transformedActivities,
-      pagination: {
-        page,
-        limit,
-        total: totalCount,
-        totalPages: Math.ceil(totalCount / limit),
-        hasNext: page * limit < totalCount,
-        hasPrev: page > 1,
-      },
-      count: activities.length
+      success: true, data,
+      pagination: { page, limit, total: totalCount, totalPages: Math.ceil(totalCount / limit), hasNext: page * limit < totalCount, hasPrev: page > 1 },
+      count: data.length
     });
-  } catch (error) {
-    console.error('Error fetching activities:', error);
-    return NextResponse.json(
-      { success: false, error: 'Aktiviteler getirilirken hata oluştu' },
-      { status: 500 }
-    );
-  }
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Aktiviteler getirilirken hata oluştu' }, { status: 500 }); }
 }
 
-// POST /api/current-accounts/[id]/activities
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// POST
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const body = await request.json();
+    const d = createActivitySchema.parse(body);
 
-    // Validate input
-    const validatedData = createActivitySchema.parse(body);
+    const accRes = await client.query('SELECT id FROM cariler WHERE id=$1', [accountId]);
+    if (accRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 }); }
 
-    // Verify account exists
-    const account = await prisma.cariler.findUnique({
-      where: { id: accountId }
-    });
+    const res = await client.query(
+      `INSERT INTO account_activities (id,"accountId",type,category,title,description,amount,currency,"referenceId","referenceType","documentNumber",status,priority,"userId","userName","userRole","completedAt",metadata,tags,"relatedActivities","parentActivityId","ipAddress","userAgent","deviceInfo","createdAt","updatedAt")
+       VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW(),NOW()) RETURNING *`,
+      [accountId, d.type, d.category, d.title, d.description||null, d.amount||null, d.currency,
+       d.referenceId||null, d.referenceType||null, d.documentNumber||null, d.status, d.priority,
+       d.userId, d.userName, d.userRole, d.completedAt ? new Date(d.completedAt) : null,
+       d.metadata ? JSON.stringify(d.metadata) : null, d.tags ? JSON.stringify(d.tags) : null,
+       d.relatedActivities ? JSON.stringify(d.relatedActivities) : null, d.parentActivityId||null,
+       d.ipAddress||null, d.userAgent||null, d.deviceInfo||null]
+    );
 
-    if (!account) {
-      return NextResponse.json(
-        { success: false, error: 'Cari hesap bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Create activity
-    const activity = await prisma.account_activities.create({
-      data: {
-        accountId,
-        type: validatedData.type,
-        category: validatedData.category,
-        title: validatedData.title,
-        description: validatedData.description,
-        amount: validatedData.amount,
-        currency: validatedData.currency,
-        referenceId: validatedData.referenceId,
-        referenceType: validatedData.referenceType,
-        documentNumber: validatedData.documentNumber,
-        status: validatedData.status,
-        priority: validatedData.priority,
-        userId: validatedData.userId,
-        userName: validatedData.userName,
-        userRole: validatedData.userRole,
-        completedAt: validatedData.completedAt ? new Date(validatedData.completedAt) : undefined,
-        metadata: validatedData.metadata ? JSON.stringify(validatedData.metadata) : undefined,
-        tags: validatedData.tags ? JSON.stringify(validatedData.tags) : undefined,
-        relatedActivities: validatedData.relatedActivities ? JSON.stringify(validatedData.relatedActivities) : undefined,
-        parentActivityId: validatedData.parentActivityId,
-        ipAddress: validatedData.ipAddress,
-        userAgent: validatedData.userAgent,
-        deviceInfo: validatedData.deviceInfo,
-      }
-    });
-
+    await client.end();
+    const row = res.rows[0];
     return NextResponse.json({
       success: true,
-      data: {
-        ...activity,
-        metadata: activity.metadata ? JSON.parse(activity.metadata) : null,
-        tags: activity.tags ? JSON.parse(activity.tags) : [],
-        relatedActivities: activity.relatedActivities ? JSON.parse(activity.relatedActivities) : [],
-      },
+      data: { ...row, metadata: row.metadata ? JSON.parse(row.metadata) : null, tags: row.tags ? JSON.parse(row.tags) : [], relatedActivities: row.relatedActivities ? JSON.parse(row.relatedActivities) : [] },
       message: 'Aktivite kaydı başarıyla eklendi'
     });
   } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { success: false, error: 'Geçersiz veri formatı', details: error.issues },
-        { status: 400 }
-      );
-    }
-
-    console.error('Error creating activity:', error);
-    return NextResponse.json(
-      { success: false, error: 'Aktivite kaydı eklenirken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end();
+    if (error instanceof z.ZodError) return NextResponse.json({ success: false, error: 'Geçersiz veri formatı', details: error.issues }, { status: 400 });
+    console.error('Error:', error);
+    return NextResponse.json({ success: false, error: 'Aktivite kaydı eklenirken hata oluştu' }, { status: 500 });
   }
 }
 
-// DELETE /api/current-accounts/[id]/activities/[activityId]  
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// DELETE
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const url = new URL(request.url);
     const activityId = url.pathname.split('/').pop();
-    
-    if (!activityId) {
-      return NextResponse.json(
-        { success: false, error: 'Aktivite ID gerekli' },
-        { status: 400 }
-      );
-    }
+    if (!activityId) { await client.end(); return NextResponse.json({ success: false, error: 'Aktivite ID gerekli' }, { status: 400 }); }
 
-    // Verify activity exists and belongs to account
-    const existingActivity = await prisma.account_activities.findFirst({
-      where: { 
-        id: activityId,
-        accountId 
-      }
-    });
+    const exRes = await client.query('SELECT id FROM account_activities WHERE id=$1 AND "accountId"=$2', [activityId, accountId]);
+    if (exRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Aktivite kaydı bulunamadı' }, { status: 404 }); }
 
-    if (!existingActivity) {
-      return NextResponse.json(
-        { success: false, error: 'Aktivite kaydı bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Delete activity
-    await prisma.account_activities.delete({
-      where: { id: activityId }
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: 'Aktivite kaydı başarıyla silindi'
-    });
-  } catch (error) {
-    console.error('Error deleting activity:', error);
-    return NextResponse.json(
-      { success: false, error: 'Aktivite kaydı silinirken hata oluştu' },
-      { status: 500 }
-    );
-  }
+    await client.query('DELETE FROM account_activities WHERE id=$1', [activityId]);
+    await client.end();
+    return NextResponse.json({ success: true, message: 'Aktivite kaydı başarıyla silindi' });
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Aktivite kaydı silinirken hata oluştu' }, { status: 500 }); }
 }
 
-// GET /api/current-accounts/[id]/activities/stats - Activity statistics
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// PATCH - stats
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const url = new URL(request.url);
-    
-    if (!url.pathname.endsWith('/stats')) {
-      return NextResponse.json(
-        { success: false, error: 'Geçersiz istek' },
-        { status: 400 }
-      );
-    }
+    if (!url.pathname.endsWith('/stats')) { await client.end(); return NextResponse.json({ success: false, error: 'Geçersiz istek' }, { status: 400 }); }
 
-    // Verify account exists
-    const account = await prisma.cariler.findUnique({
-      where: { id: accountId }
-    });
+    const accRes = await client.query('SELECT id FROM cariler WHERE id=$1', [accountId]);
+    if (accRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 }); }
 
-    if (!account) {
-      return NextResponse.json(
-        { success: false, error: 'Cari hesap bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Get activity statistics
-    const [
-      totalCount,
-      successCount,
-      pendingCount,
-      failedCount,
-      financialCount,
-      thisWeekCount
-    ] = await Promise.all([
-      prisma.account_activities.count({
-        where: { accountId }
-      }),
-      prisma.account_activities.count({
-        where: { accountId, status: 'BASARILI' }
-      }),
-      prisma.account_activities.count({
-        where: { accountId, status: 'BEKLEMEDE' }
-      }),
-      prisma.account_activities.count({
-        where: { accountId, status: 'BASARISIZ' }
-      }),
-      prisma.account_activities.count({
-        where: { accountId, category: 'MALI' }
-      }),
-      prisma.account_activities.count({
-        where: {
-          accountId,
-          createdAt: {
-            gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-          }
-        }
-      })
-    ]);
-
+    const res = await client.query(
+      `SELECT
+        COUNT(*) as total,
+        COUNT(*) FILTER (WHERE status='BASARILI') as success,
+        COUNT(*) FILTER (WHERE status='BEKLEMEDE') as pending,
+        COUNT(*) FILTER (WHERE status='BASARISIZ') as failed,
+        COUNT(*) FILTER (WHERE category='MALI') as financial,
+        COUNT(*) FILTER (WHERE "createdAt" >= NOW() - INTERVAL '7 days') as this_week
+      FROM account_activities WHERE "accountId"=$1`, [accountId]
+    );
+    const s = res.rows[0];
+    await client.end();
     return NextResponse.json({
       success: true,
-      data: {
-        total: totalCount,
-        success: successCount,
-        pending: pendingCount,
-        failed: failedCount,
-        financial: financialCount,
-        thisWeek: thisWeekCount,
-      }
+      data: { total: parseInt(s.total), success: parseInt(s.success), pending: parseInt(s.pending), failed: parseInt(s.failed), financial: parseInt(s.financial), thisWeek: parseInt(s.this_week) }
     });
-  } catch (error) {
-    console.error('Error fetching activity stats:', error);
-    return NextResponse.json(
-      { success: false, error: 'Aktivite istatistikleri getirilirken hata oluştu' },
-      { status: 500 }
-    );
-  }
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Aktivite istatistikleri getirilirken hata oluştu' }, { status: 500 }); }
 }

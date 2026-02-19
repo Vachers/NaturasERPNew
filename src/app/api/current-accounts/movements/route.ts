@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import prisma from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const searchParams = request.nextUrl.searchParams
     
@@ -13,58 +15,74 @@ export async function GET(request: NextRequest) {
     const type = searchParams.get('type')
     const startDate = searchParams.get('startDate')
     const endDate = searchParams.get('endDate')
-    const isPaid = searchParams.get('isPaid')
     const sortBy = searchParams.get('sortBy') || 'date'
     const sortOrder = searchParams.get('sortOrder') || 'desc'
     
     // Build where clause
-    const where: any = {}
+    const conditions: string[] = []
+    const values: any[] = []
+    let paramIndex = 1
     
     if (accountId) {
-      where.cariId = accountId
+      conditions.push(`cm."cariId" = $${paramIndex}`)
+      values.push(accountId)
+      paramIndex++
     }
     
     if (type && ['BORC', 'ALACAK'].includes(type)) {
-      where.type = type
+      conditions.push(`cm.type = $${paramIndex}`)
+      values.push(type)
+      paramIndex++
     }
     
-    if (startDate || endDate) {
-      where.date = {}
-      if (startDate) {
-        where.date.gte = new Date(startDate)
-      }
-      if (endDate) {
-        where.date.lte = new Date(endDate)
-      }
+    if (startDate) {
+      conditions.push(`cm.date >= $${paramIndex}`)
+      values.push(new Date(startDate))
+      paramIndex++
     }
     
-    // Skip isPaid filter since cari_movements doesn't have this field
+    if (endDate) {
+      conditions.push(`cm.date <= $${paramIndex}`)
+      values.push(new Date(endDate))
+      paramIndex++
+    }
     
     if (search) {
-      where.OR = [
-        { description: { contains: search, mode: 'insensitive' } },
-        { reference: { contains: search, mode: 'insensitive' } },
-        { cariler: {
-          OR: [
-            { name: { contains: search, mode: 'insensitive' } },
-            { code: { contains: search, mode: 'insensitive' } }
-          ]
-        }}
-      ]
+      conditions.push(`(
+        cm.description ILIKE $${paramIndex} OR 
+        cm.reference ILIKE $${paramIndex} OR
+        c.name ILIKE $${paramIndex} OR
+        c.code ILIKE $${paramIndex}
+      )`)
+      values.push(`%${search}%`)
+      paramIndex++
     }
     
-    // Execute queries
-    const [movements, total] = await Promise.all([
-      prisma.cari_movements.findMany({
-        where,
-        orderBy: {
-          [sortBy]: sortOrder
-        },
-        skip: (page - 1) * limit,
-        take: limit
-      }),
-      prisma.cari_movements.count({ where })
-    ])
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    
+    // Get total count
+    const countQuery = `
+      SELECT COUNT(*) as count 
+      FROM cari_movements cm
+      LEFT JOIN cariler c ON cm."cariId" = c.id
+      ${whereClause}
+    `
+    const countResult = await client.query(countQuery, values)
+    const total = parseInt(countResult.rows[0].count)
+    
+    // Fetch movements
+    const movementsQuery = `
+      SELECT cm.* 
+      FROM cari_movements cm
+      LEFT JOIN cariler c ON cm."cariId" = c.id
+      ${whereClause}
+      ORDER BY cm."${sortBy}" ${sortOrder.toUpperCase()}
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `
+    values.push(limit, (page - 1) * limit)
+    
+    const movementsResult = await client.query(movementsQuery, values)
+    const movements = movementsResult.rows
     
     // Calculate running balance for each movement
     const movementsWithBalance = movements.map((movement, index) => {
@@ -80,33 +98,23 @@ export async function GET(request: NextRequest) {
     })
     
     // Calculate summary statistics
-    const stats = await prisma.cari_movements.aggregate({
-      where,
-      _sum: {
-        amount: true
-      },
-      _count: {
-        id: true
-      }
-    })
+    const statsQuery = `
+      SELECT 
+        COUNT(*) as total,
+        COALESCE(SUM(CASE WHEN type = 'BORC' THEN amount ELSE 0 END), 0) as "totalDebit",
+        COALESCE(SUM(CASE WHEN type = 'ALACAK' THEN amount ELSE 0 END), 0) as "totalCredit",
+        COUNT(CASE WHEN type = 'BORC' THEN 1 END) as "debitCount",
+        COUNT(CASE WHEN type = 'ALACAK' THEN 1 END) as "creditCount"
+      FROM cari_movements cm
+      LEFT JOIN cariler c ON cm."cariId" = c.id
+      ${whereClause}
+    `
+    const statsResult = await client.query(statsQuery, values.slice(0, paramIndex - 2))
+    const stats = statsResult.rows[0]
     
-    const debitStats = await prisma.cari_movements.aggregate({
-      where: { ...where, type: 'BORC' },
-      _sum: { amount: true },
-      _count: { id: true }
-    })
+    await client.end()
     
-    const creditStats = await prisma.cari_movements.aggregate({
-      where: { ...where, type: 'ALACAK' },
-      _sum: { amount: true },
-      _count: { id: true }
-    })
-    
-    // For now, since cari_movements doesn't have isPaid field, return 0
-    const unpaidInvoices = 0
-    const overdueInvoices = 0
-    
-    // Transform data to match frontend expectations (using only available fields)
+    // Transform data to match frontend expectations
     const transformedMovements = movementsWithBalance.map(movement => ({
       id: movement.id,
       currentAccountId: movement.cariId,
@@ -126,8 +134,8 @@ export async function GET(request: NextRequest) {
       notes: null,
       isPaid: false,
       isOverdue: false,
-      updatedAt: movement.createdAt, // Use createdAt since updatedAt doesn't exist
-      account: undefined // Will fetch separately if needed
+      updatedAt: movement.createdAt,
+      account: undefined
     }))
 
     return NextResponse.json({
@@ -140,18 +148,19 @@ export async function GET(request: NextRequest) {
         totalPages: Math.ceil(total / limit)
       },
       statistics: {
-        totalDebit: debitStats._sum.amount || 0,
-        totalCredit: creditStats._sum.amount || 0,
-        balance: (creditStats._sum.amount || 0) - (debitStats._sum.amount || 0),
-        totalCount: stats._count.id,
-        debitCount: debitStats._count.id,
-        creditCount: creditStats._count.id,
-        unpaidCount: unpaidInvoices,
-        overdueCount: overdueInvoices
+        totalDebit: parseFloat(stats.totalDebit),
+        totalCredit: parseFloat(stats.totalCredit),
+        balance: parseFloat(stats.totalCredit) - parseFloat(stats.totalDebit),
+        totalCount: parseInt(stats.total),
+        debitCount: parseInt(stats.debitCount),
+        creditCount: parseInt(stats.creditCount),
+        unpaidCount: 0,
+        overdueCount: 0
       }
     })
   } catch (error) {
     console.error('Error fetching movements:', error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: 'Failed to fetch movements' },
       { status: 500 }
@@ -160,6 +169,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
     
@@ -167,6 +178,7 @@ export async function POST(request: NextRequest) {
     const requiredFields = ['cariId', 'type', 'amount', 'date', 'description']
     for (const field of requiredFields) {
       if (!body[field]) {
+        await client.end()
         return NextResponse.json(
           { success: false, error: `${field} is required` },
           { status: 400 }
@@ -176,38 +188,45 @@ export async function POST(request: NextRequest) {
     
     // Validate type
     if (!['BORC', 'ALACAK'].includes(body.type)) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: 'Invalid movement type' },
         { status: 400 }
       )
     }
     
-    // Create movement with limited fields available in cari_movements
-    const movement = await prisma.cari_movements.create({
-      data: {
-        id: `mov_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        cariId: body.cariId,
-        type: body.type,
-        amount: parseFloat(body.amount),
-        date: new Date(body.date),
-        description: body.description,
-        reference: body.reference
-      },
-      // No include to avoid TypeScript errors
-    })
+    // Create movement
+    const movementId = `mov_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+    const insertQuery = `
+      INSERT INTO cari_movements (
+        id, "cariId", type, amount, date, description, reference, "createdAt"
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+      RETURNING *
+    `
+    
+    const result = await client.query(insertQuery, [
+      movementId,
+      body.cariId,
+      body.type,
+      parseFloat(body.amount),
+      new Date(body.date),
+      body.description,
+      body.reference || null
+    ])
+    
+    const movement = result.rows[0]
     
     // Update cari debt balance
-    const balanceUpdate = body.type === 'BORC'
-      ? { increment: parseFloat(body.amount) }
-      : { decrement: parseFloat(body.amount) }
+    const balanceChange = body.type === 'BORC' 
+      ? parseFloat(body.amount) 
+      : -parseFloat(body.amount)
     
-    // Skip balance update for now due to model name issues
-    // await prisma.cariler.update({
-    //   where: { id: body.cariId },
-    //   data: {
-    //     currentDebt: balanceUpdate
-    //   }
-    // })
+    await client.query(
+      'UPDATE cariler SET "currentDebt" = "currentDebt" + $1 WHERE id = $2',
+      [balanceChange, body.cariId]
+    )
+    
+    await client.end()
     
     return NextResponse.json({
       success: true,
@@ -215,6 +234,7 @@ export async function POST(request: NextRequest) {
     }, { status: 201 })
   } catch (error) {
     console.error('Error creating movement:', error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: 'Failed to create movement' },
       { status: 500 }
@@ -223,10 +243,13 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
     
     if (!body.id) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: 'Movement ID is required' },
         { status: 400 }
@@ -234,32 +257,66 @@ export async function PUT(request: NextRequest) {
     }
     
     // Get existing movement to calculate balance difference
-    const existingMovement = await prisma.cari_movements.findUnique({
-      where: { id: body.id }
-    })
+    const existingResult = await client.query(
+      'SELECT * FROM cari_movements WHERE id = $1',
+      [body.id]
+    )
     
-    if (!existingMovement) {
+    if (existingResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: 'Movement not found' },
         { status: 404 }
       )
     }
     
-    // Update movement with available fields only
-    const updatedMovement = await prisma.cari_movements.update({
-      where: { id: body.id },
-      data: {
-        type: body.type || existingMovement.type,
-        amount: body.amount ? parseFloat(body.amount) : existingMovement.amount,
-        date: body.date ? new Date(body.date) : existingMovement.date,
-        description: body.description || existingMovement.description,
-        reference: body.reference !== undefined ? body.reference : existingMovement.reference
-      },
-      // No include to avoid TypeScript errors
-    })
+    const existingMovement = existingResult.rows[0]
+    
+    // Build update query
+    const updateFields: string[] = []
+    const updateValues: any[] = []
+    let paramIndex = 1
+    
+    if (body.type !== undefined) {
+      updateFields.push(`type = $${paramIndex}`)
+      updateValues.push(body.type)
+      paramIndex++
+    }
+    if (body.amount !== undefined) {
+      updateFields.push(`amount = $${paramIndex}`)
+      updateValues.push(parseFloat(body.amount))
+      paramIndex++
+    }
+    if (body.date !== undefined) {
+      updateFields.push(`date = $${paramIndex}`)
+      updateValues.push(new Date(body.date))
+      paramIndex++
+    }
+    if (body.description !== undefined) {
+      updateFields.push(`description = $${paramIndex}`)
+      updateValues.push(body.description)
+      paramIndex++
+    }
+    if (body.reference !== undefined) {
+      updateFields.push(`reference = $${paramIndex}`)
+      updateValues.push(body.reference)
+      paramIndex++
+    }
+    
+    updateValues.push(body.id)
+    
+    const updateQuery = `
+      UPDATE cari_movements 
+      SET ${updateFields.join(', ')}
+      WHERE id = $${paramIndex}
+      RETURNING *
+    `
+    
+    const updateResult = await client.query(updateQuery, updateValues)
+    const updatedMovement = updateResult.rows[0]
     
     // Update cari balance if amount or type changed
-    if (body.amount || body.type) {
+    if (body.amount !== undefined || body.type !== undefined) {
       const oldEffect = existingMovement.type === 'BORC'
         ? existingMovement.amount
         : -existingMovement.amount
@@ -271,15 +328,14 @@ export async function PUT(request: NextRequest) {
       const balanceDiff = newEffect - oldEffect
       
       if (balanceDiff !== 0) {
-        // Skip balance update for now due to model name issues
-        // await prisma.cariler.update({
-        //   where: { id: existingMovement.cariId },
-        //   data: {
-        //     currentDebt: { increment: balanceDiff }
-        //   }
-        // })
+        await client.query(
+          'UPDATE cariler SET "currentDebt" = "currentDebt" + $1 WHERE id = $2',
+          [balanceDiff, existingMovement.cariId]
+        )
       }
     }
+    
+    await client.end()
     
     return NextResponse.json({
       success: true,
@@ -287,6 +343,7 @@ export async function PUT(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error updating movement:', error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: 'Failed to update movement' },
       { status: 500 }
@@ -295,11 +352,14 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const searchParams = request.nextUrl.searchParams
     const id = searchParams.get('id')
     
     if (!id) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: 'Movement ID is required' },
         { status: 400 }
@@ -307,34 +367,35 @@ export async function DELETE(request: NextRequest) {
     }
     
     // Get movement to update balance
-    const movement = await prisma.cari_movements.findUnique({
-      where: { id }
-    })
+    const movementResult = await client.query(
+      'SELECT * FROM cari_movements WHERE id = $1',
+      [id]
+    )
     
-    if (!movement) {
+    if (movementResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: 'Movement not found' },
         { status: 404 }
       )
     }
     
+    const movement = movementResult.rows[0]
+    
     // Delete movement
-    await prisma.cari_movements.delete({
-      where: { id }
-    })
+    await client.query('DELETE FROM cari_movements WHERE id = $1', [id])
     
     // Update cari balance
-    const balanceUpdate = movement.type === 'BORC'
-      ? { decrement: movement.amount }
-      : { increment: movement.amount }
+    const balanceChange = movement.type === 'BORC'
+      ? -movement.amount
+      : movement.amount
     
-    // Skip balance update for now due to model name issues
-    // await prisma.cariler.update({
-    //   where: { id: movement.cariId },
-    //   data: {
-    //     currentDebt: balanceUpdate
-    //   }
-    // })
+    await client.query(
+      'UPDATE cariler SET "currentDebt" = "currentDebt" + $1 WHERE id = $2',
+      [balanceChange, movement.cariId]
+    )
+    
+    await client.end()
     
     return NextResponse.json({
       success: true,
@@ -342,6 +403,7 @@ export async function DELETE(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error deleting movement:', error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: 'Failed to delete movement' },
       { status: 500 }

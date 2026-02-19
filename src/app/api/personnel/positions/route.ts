@@ -1,173 +1,76 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
-// GET /api/personnel/positions - Tüm pozisyonları getir
 export async function GET(req: NextRequest) {
+  const client = await getDbClient()
   try {
-    const searchParams = req.nextUrl.searchParams;
-    const page = parseInt(searchParams.get("page") || "1");
-    const pageSize = parseInt(searchParams.get("pageSize") || "50");
-    const search = searchParams.get("search") || "";
-    const departmentId = searchParams.get("departmentId") || "";
-    const isActive = searchParams.get("isActive") || "all";
-    const sortBy = searchParams.get("sortBy") || "title";
-    const sortOrder = searchParams.get("sortOrder") as "asc" | "desc" || "asc";
+    const sp = req.nextUrl.searchParams;
+    const page = parseInt(sp.get("page") || "1");
+    const pageSize = parseInt(sp.get("pageSize") || "50");
+    const search = sp.get("search") || "";
+    const departmentId = sp.get("departmentId") || "";
+    const isActive = sp.get("isActive") || "all";
+    const sortBy = sp.get("sortBy") || "title";
+    const sortOrder = (sp.get("sortOrder") || "asc").toUpperCase();
 
-    // Build where conditions
-    const where: any = {};
-    
-    if (search) {
-      where.OR = [
-        { title: { contains: search, mode: 'insensitive' } },
-        { code: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-        { jobGrade: { contains: search, mode: 'insensitive' } },
-        { jobFamily: { contains: search, mode: 'insensitive' } }
-      ];
-    }
-    
-    if (departmentId) {
-      where.departmentId = departmentId;
-    }
-    
-    if (isActive !== "all") {
-      where.isActive = isActive === "true";
-    }
+    const conditions: string[] = []; const values: any[] = []; let pi = 1;
+    if (search) { conditions.push(`(p.title ILIKE $${pi} OR p.code ILIKE $${pi} OR p.description ILIKE $${pi})`); values.push(`%${search}%`); pi++ }
+    if (departmentId) { conditions.push(`p."departmentId" = $${pi}`); values.push(departmentId); pi++ }
+    if (isActive !== "all") { conditions.push(`p."isActive" = $${pi}`); values.push(isActive === "true"); pi++ }
+    const wc = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
-    const [positions, totalCount] = await Promise.all([
-      prisma.position.findMany({
-        where,
-        include: {
-          department: {
-            select: {
-              id: true,
-              name: true,
-              code: true
-            }
-          },
-          _count: {
-            select: {
-              employees: true
-            }
-          }
-        },
-        orderBy: { [sortBy]: sortOrder },
-        take: pageSize,
-        skip: (page - 1) * pageSize,
-      }),
-      prisma.position.count({ where })
-    ]);
+    const countResult = await client.query(`SELECT COUNT(*) as count FROM positions p ${wc}`, values)
+    const totalCount = parseInt(countResult.rows[0].count)
 
-    return NextResponse.json({
-      success: true,
-      data: positions,
-      pagination: {
-        page,
-        pageSize,
-        totalCount,
-        totalPages: Math.ceil(totalCount / pageSize)
-      }
-    });
+    const posQuery = `
+      SELECT p.*, json_build_object('id', d.id, 'name', d.name, 'code', d.code) as department,
+        (SELECT COUNT(*) FROM employees WHERE "positionId" = p.id) as "employeeCount"
+      FROM positions p LEFT JOIN departments d ON p."departmentId" = d.id
+      ${wc} ORDER BY p."${sortBy}" ${sortOrder} LIMIT $${pi} OFFSET $${pi + 1}
+    `
+    values.push(pageSize, (page - 1) * pageSize)
+    const posResult = await client.query(posQuery, values)
+    const positions = posResult.rows.map(p => ({ ...p, _count: { employees: parseInt(p.employeeCount || 0) } }))
+
+    await client.end()
+    return NextResponse.json({ success: true, data: positions, pagination: { page, pageSize, totalCount, totalPages: Math.ceil(totalCount / pageSize) } });
   } catch (error) {
-    console.error('Position API Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Pozisyon listesi alınırken hata oluştu' },
-      { status: 500 }
-    );
+    console.error('Position API Error:', error); await client.end()
+    return NextResponse.json({ success: false, error: 'Pozisyon listesi alınırken hata oluştu' }, { status: 500 });
   }
 }
 
-// POST /api/personnel/positions - Yeni pozisyon oluştur
 export async function POST(req: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await req.json();
-    const { 
-      code,
-      title,
-      description,
-      departmentId,
-      jobGrade,
-      jobFamily,
-      minSalary,
-      maxSalary,
-      currency,
-      requiredExperience,
-      requiredEducation,
-      requiredSkills
-    } = body;
+    const { code, title, description, departmentId, jobGrade, jobFamily, minSalary, maxSalary, currency, requiredExperience, requiredEducation, requiredSkills } = body;
 
-    // Zorunlu alan kontrolü
-    if (!title || !code || !departmentId) {
-      return NextResponse.json(
-        { success: false, error: 'Pozisyon başlığı, kodu ve departman zorunludur' },
-        { status: 400 }
-      );
-    }
+    if (!title || !code || !departmentId) { await client.end(); return NextResponse.json({ success: false, error: 'Pozisyon başlığı, kodu ve departman zorunludur' }, { status: 400 }); }
 
-    // Kod benzersizliği kontrolü
-    const existingPosition = await prisma.position.findUnique({
-      where: { code }
-    });
-    if (existingPosition) {
-      return NextResponse.json(
-        { success: false, error: 'Bu pozisyon kodu zaten kullanılıyor' },
-        { status: 400 }
-      );
-    }
+    const existing = await client.query('SELECT id FROM positions WHERE code = $1', [code])
+    if (existing.rows.length > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Bu pozisyon kodu zaten kullanılıyor' }, { status: 400 }); }
 
-    // Departman varlık kontrolü
-    const department = await prisma.department.findUnique({
-      where: { id: departmentId }
-    });
-    if (!department) {
-      return NextResponse.json(
-        { success: false, error: 'Geçersiz departman' },
-        { status: 400 }
-      );
-    }
+    const deptCheck = await client.query('SELECT id FROM departments WHERE id = $1', [departmentId])
+    if (deptCheck.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Geçersiz departman' }, { status: 400 }); }
 
-    const position = await prisma.position.create({
-      data: {
-        code,
-        title,
-        description,
-        departmentId,
-        jobGrade,
-        jobFamily,
-        minSalary: minSalary ? parseFloat(minSalary) : null,
-        maxSalary: maxSalary ? parseFloat(maxSalary) : null,
-        currency: currency || "TRY",
-        requiredExperience: requiredExperience ? parseInt(requiredExperience) : null,
-        requiredEducation,
-        requiredSkills: requiredSkills ? JSON.stringify(requiredSkills) : null,
-        isActive: true
-      },
-      include: {
-        department: {
-          select: {
-            id: true,
-            name: true,
-            code: true
-          }
-        },
-        _count: {
-          select: {
-            employees: true
-          }
-        }
-      }
-    });
+    const insertQuery = `
+      INSERT INTO positions (code, title, description, "departmentId", "jobGrade", "jobFamily", "minSalary", "maxSalary", currency, "requiredExperience", "requiredEducation", "requiredSkills", "isActive", "createdAt", "updatedAt")
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true,NOW(),NOW()) RETURNING *
+    `
+    const result = await client.query(insertQuery, [
+      code, title, description, departmentId, jobGrade, jobFamily,
+      minSalary ? parseFloat(minSalary) : null, maxSalary ? parseFloat(maxSalary) : null,
+      currency || "TRY", requiredExperience ? parseInt(requiredExperience) : null,
+      requiredEducation, requiredSkills ? JSON.stringify(requiredSkills) : null
+    ])
+    const position = result.rows[0]
+    position._count = { employees: 0 }
 
-    return NextResponse.json({
-      success: true,
-      data: position,
-      message: 'Pozisyon başarıyla oluşturuldu'
-    }, { status: 201 });
+    await client.end()
+    return NextResponse.json({ success: true, data: position, message: 'Pozisyon başarıyla oluşturuldu' }, { status: 201 });
   } catch (error) {
-    console.error('Position Create Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Pozisyon oluşturulurken hata oluştu' },
-      { status: 500 }
-    );
+    console.error('Position Create Error:', error); await client.end()
+    return NextResponse.json({ success: false, error: 'Pozisyon oluşturulurken hata oluştu' }, { status: 500 });
   }
 }

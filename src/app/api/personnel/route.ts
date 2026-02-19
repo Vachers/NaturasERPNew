@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
 // GET /api/personnel - Tüm çalışanları getir
 export async function GET(req: NextRequest) {
+  const client = await getDbClient()
   try {
     const searchParams = req.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
@@ -11,47 +12,65 @@ export async function GET(req: NextRequest) {
     const department = searchParams.get("department") || "all";
     const isActive = searchParams.get("isActive") || "all";
     const sortBy = searchParams.get("sortBy") || "createdAt";
-    const sortOrder = searchParams.get("sortOrder") as "asc" | "desc" || "desc";
+    const sortOrder = (searchParams.get("sortOrder") || "desc").toUpperCase();
 
-    // Build where conditions
-    const where: any = {};
-    
+    const conditions: string[] = []
+    const values: any[] = []
+    let paramIndex = 1
+
     if (search) {
-      where.OR = [
-        { fullName: { contains: search, mode: 'insensitive' } },
-        { firstName: { contains: search, mode: 'insensitive' } },
-        { lastName: { contains: search, mode: 'insensitive' } },
-        { code: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-        { phone: { contains: search } }
-      ];
-    }
-    
-    if (department !== "all") {
-      where.departmentId = department;
-    }
-    
-    if (isActive !== "all") {
-      where.isActive = isActive === "true";
+      conditions.push(`(
+        e."fullName" ILIKE $${paramIndex} OR
+        e."firstName" ILIKE $${paramIndex} OR
+        e."lastName" ILIKE $${paramIndex} OR
+        e.code ILIKE $${paramIndex} OR
+        e.email ILIKE $${paramIndex} OR
+        e.phone ILIKE $${paramIndex}
+      )`)
+      values.push(`%${search}%`)
+      paramIndex++
     }
 
-    const [employees, totalCount] = await Promise.all([
-      prisma.employee.findMany({
-        where,
-        include: {
-          _count: {
-            select: {
-              attendances: true,
-              salaries: true
-            }
-          }
-        },
-        orderBy: { [sortBy]: sortOrder },
-        take: pageSize,
-        skip: (page - 1) * pageSize,
-      }),
-      prisma.employee.count({ where })
-    ]);
+    if (department !== "all") {
+      conditions.push(`e."departmentId" = $${paramIndex}`)
+      values.push(department)
+      paramIndex++
+    }
+
+    if (isActive !== "all") {
+      conditions.push(`e."isActive" = $${paramIndex}`)
+      values.push(isActive === "true")
+      paramIndex++
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+
+    const countQuery = `SELECT COUNT(*) as count FROM employees e ${whereClause}`
+    const countResult = await client.query(countQuery, values)
+    const totalCount = parseInt(countResult.rows[0].count)
+
+    const employeesQuery = `
+      SELECT 
+        e.*,
+        (SELECT COUNT(*) FROM attendances WHERE "employeeId" = e.id) as "attendanceCount",
+        (SELECT COUNT(*) FROM salaries WHERE "employeeId" = e.id) as "salaryCount"
+      FROM employees e
+      ${whereClause}
+      ORDER BY e."${sortBy}" ${sortOrder}
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `
+    values.push(pageSize, (page - 1) * pageSize)
+
+    const employeesResult = await client.query(employeesQuery, values)
+    const employees = employeesResult.rows.map(emp => ({
+      ...emp,
+      _count: {
+        attendances: parseInt(emp.attendanceCount || 0),
+        salaries: parseInt(emp.salaryCount || 0)
+      }
+    }))
+
+    await client.end()
 
     return NextResponse.json({
       success: true,
@@ -65,6 +84,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (error) {
     console.error('Personnel API Error:', error);
+    await client.end()
     return NextResponse.json(
       { success: false, error: 'Çalışan listesi alınırken hata oluştu' },
       { status: 500 }
@@ -74,86 +94,52 @@ export async function GET(req: NextRequest) {
 
 // POST /api/personnel - Yeni çalışan oluştur
 export async function POST(req: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await req.json();
-    const {
-      code,
-      firstName,
-      lastName,
-      email,
-      phone,
-      mobile,
-      positionId,
-      departmentId,
-      baseSalary,
-      hireDate,
-      homeAddress,
-      notes
-    } = body;
+    const { code, firstName, lastName, email, phone, mobile, positionId, departmentId, baseSalary, hireDate, homeAddress, notes } = body;
+
+    const empCode = code || `EMP-${Date.now()}`
 
     // Kod benzersizliği kontrolü
-    if (code) {
-      const existingEmployee = await prisma.employee.findUnique({
-        where: { code }
-      });
-      if (existingEmployee) {
-        return NextResponse.json(
-          { success: false, error: 'Bu çalışan kodu zaten kullanılıyor' },
-          { status: 400 }
-        );
-      }
+    const existingCode = await client.query('SELECT id FROM employees WHERE code = $1', [empCode])
+    if (existingCode.rows.length > 0) {
+      await client.end()
+      return NextResponse.json({ success: false, error: 'Bu çalışan kodu zaten kullanılıyor' }, { status: 400 });
     }
 
     // Email benzersizliği kontrolü
     if (email) {
-      const existingEmail = await prisma.employee.findFirst({
-        where: { email }
-      });
-      if (existingEmail) {
-        return NextResponse.json(
-          { success: false, error: 'Bu email adresi zaten kullanılıyor' },
-          { status: 400 }
-        );
+      const existingEmail = await client.query('SELECT id FROM employees WHERE email = $1', [email])
+      if (existingEmail.rows.length > 0) {
+        await client.end()
+        return NextResponse.json({ success: false, error: 'Bu email adresi zaten kullanılıyor' }, { status: 400 });
       }
     }
 
-    const employee = await prisma.employee.create({
-      data: {
-        code: code || `EMP-${Date.now()}`,
-        firstName,
-        lastName,
-        fullName: `${firstName} ${lastName}`,
-        email,
-        phone,
-        mobile,
-        positionId,
-        departmentId,
-        baseSalary: baseSalary ? parseFloat(baseSalary) : null,
-        hireDate: new Date(hireDate),
-        homeAddress,
-        notes,
-        isActive: true
-      },
-      include: {
-        _count: {
-          select: {
-            attendances: true,
-            salaries: true
-          }
-        }
-      }
-    });
+    const insertQuery = `
+      INSERT INTO employees (
+        code, "firstName", "lastName", "fullName", email, phone, mobile,
+        "positionId", "departmentId", "baseSalary", "hireDate", "homeAddress", notes, "isActive",
+        "createdAt", "updatedAt"
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,true,NOW(),NOW())
+      RETURNING *
+    `
+    const result = await client.query(insertQuery, [
+      empCode, firstName, lastName, `${firstName} ${lastName}`, email, phone, mobile,
+      positionId, departmentId, baseSalary ? parseFloat(baseSalary) : null,
+      new Date(hireDate), homeAddress, notes
+    ])
 
-    return NextResponse.json({
-      success: true,
-      data: employee,
-      message: 'Çalışan başarıyla oluşturuldu'
-    }, { status: 201 });
+    const employee = result.rows[0]
+    employee._count = { attendances: 0, salaries: 0 }
+
+    await client.end()
+
+    return NextResponse.json({ success: true, data: employee, message: 'Çalışan başarıyla oluşturuldu' }, { status: 201 });
   } catch (error) {
     console.error('Personnel Create Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Çalışan oluşturulurken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Çalışan oluşturulurken hata oluştu' }, { status: 500 });
   }
 }

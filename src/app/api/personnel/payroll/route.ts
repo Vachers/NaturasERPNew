@@ -1,570 +1,176 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { getDbClient } from '@/lib/db-direct';
 import { z } from 'zod';
-
-// Validation schemas
-const createPayrollSchema = z.object({
-  employeeId: z.string(),
-  month: z.number().min(1).max(12),
-  year: z.number().min(2020).max(2030),
-  grossSalary: z.number().min(0),
-  netSalary: z.number().min(0),
-  deductions: z.number().min(0).optional().default(0),
-  bonuses: z.number().min(0).optional().default(0),
-  overtimePayment: z.number().min(0).optional().default(0),
-  benefitsValue: z.number().min(0).optional().default(0),
-  taxAmount: z.number().min(0).optional().default(0),
-  socialSecurityAmount: z.number().min(0).optional().default(0),
-  paymentDate: z.string().transform((str) => new Date(str)).optional(),
-  status: z.enum(['PENDING', 'PAID', 'CANCELLED']).default('PENDING'),
-  notes: z.string().optional(),
-});
-
-const updatePayrollSchema = createPayrollSchema.partial();
 
 const querySchema = z.object({
   page: z.string().optional().default('1').transform(Number),
   limit: z.string().optional().default('10').transform(Number),
   employeeId: z.string().optional(),
-  department: z.string().optional(),
   status: z.enum(['PENDING', 'PAID', 'CANCELLED']).optional(),
   month: z.string().optional().transform((val) => val ? Number(val) : undefined),
   year: z.string().optional().transform((val) => val ? Number(val) : undefined),
 });
 
-const bulkPayrollSchema = z.object({
-  month: z.number().min(1).max(12),
-  year: z.number().min(2020).max(2030),
-  departmentIds: z.array(z.string()).optional(),
-  employeeIds: z.array(z.string()).optional(),
-  includeBenefits: z.boolean().default(true),
-  includeOvertimePayment: z.boolean().default(true),
-  paymentDate: z.string().transform((str) => new Date(str)).optional(),
-});
-
 // GET - List Payroll Records
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const { searchParams } = new URL(request.url);
     const query = querySchema.parse(Object.fromEntries(searchParams));
 
-    // Build filter conditions
-    const where: any = {};
+    const conditions: string[] = []
+    const values: any[] = []
+    let idx = 1
+    if (query.employeeId) { conditions.push(`s."employeeId" = $${idx}`); values.push(query.employeeId); idx++ }
+    if (query.status) { conditions.push(`s.status = $${idx}`); values.push(query.status); idx++ }
+    if (query.month) { conditions.push(`s.month = $${idx}`); values.push(query.month); idx++ }
+    if (query.year) { conditions.push(`s.year = $${idx}`); values.push(query.year); idx++ }
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    const skip = (query.page - 1) * query.limit
 
-    if (query.employeeId) {
-      where.employeeId = query.employeeId;
-    }
+    const countResult = await client.query(`SELECT COUNT(*) as count FROM salaries s ${whereClause}`, values)
+    const total = parseInt(countResult.rows[0].count)
 
-    if (query.status) {
-      where.status = query.status;
-    }
+    const q = `
+      SELECT s.*, json_build_object('id', e.id, 'firstName', e."firstName", 'lastName', e."lastName", 'fullName', e."fullName", 'code', e.code, 'department', json_build_object('id', d.id, 'name', d.name), 'position', json_build_object('id', p.id, 'title', p.title)) as employee
+      FROM salaries s LEFT JOIN employees e ON s."employeeId" = e.id LEFT JOIN departments d ON e."departmentId" = d.id LEFT JOIN positions p ON e."positionId" = p.id
+      ${whereClause} ORDER BY s.year DESC, s.month DESC, s."createdAt" DESC LIMIT $${idx} OFFSET $${idx + 1}
+    `
+    values.push(query.limit, skip)
+    const result = await client.query(q, values)
 
-    if (query.month) {
-      where.month = query.month;
-    }
-
-    if (query.year) {
-      where.year = query.year;
-    }
-
-    // Department filter through employee relationship
-    if (query.department) {
-      where.employee = {
-        department: {
-          name: {
-            contains: query.department,
-            mode: 'insensitive',
-          }
-        }
-      };
-    }
-
-    const skip = (query.page - 1) * query.limit;
-
-    const [payrolls, total] = await Promise.all([
-      prisma.salary.findMany({
-        where,
-        include: {
-          employee: {
-            include: {
-              department: true,
-              position: true,
-            }
-          }
-        },
-        orderBy: [
-          { year: 'desc' },
-          { month: 'desc' },
-          { createdAt: 'desc' }
-        ],
-        skip,
-        take: query.limit,
-      }),
-      prisma.salary.count({ where }),
-    ]);
-
-    // Calculate statistics
     const stats = {
       total,
-      pending: await prisma.salary.count({ where: { ...where, status: 'PENDING' } }),
-      paid: await prisma.salary.count({ where: { ...where, status: 'PAID' } }),
-      cancelled: await prisma.salary.count({ where: { ...where, status: 'CANCELLED' } }),
-      totalGrossSalary: payrolls.reduce((sum, p) => sum + p.grossSalary, 0),
-      totalNetSalary: payrolls.reduce((sum, p) => sum + p.netSalary, 0),
-      totalDeductions: payrolls.reduce((sum, p) => sum + (p.deductions || 0), 0),
-      totalBonuses: payrolls.reduce((sum, p) => sum + (p.bonuses || 0), 0),
-      byDepartment: {},
-      byStatus: {
-        PENDING: payrolls.filter(p => p.status === 'PENDING').length,
-        PAID: payrolls.filter(p => p.status === 'PAID').length,
-        CANCELLED: payrolls.filter(p => p.status === 'CANCELLED').length,
-      },
-    };
-
-    // Calculate department statistics
-    const departmentStats: { [key: string]: any } = {};
-    payrolls.forEach(payroll => {
-      const deptName = payroll.employee.department?.name || 'No Department';
-      if (!departmentStats[deptName]) {
-        departmentStats[deptName] = {
-          count: 0,
-          totalGross: 0,
-          totalNet: 0,
-          totalDeductions: 0,
-          totalBonuses: 0,
-        };
-      }
-      departmentStats[deptName].count += 1;
-      departmentStats[deptName].totalGross += payroll.grossSalary;
-      departmentStats[deptName].totalNet += payroll.netSalary;
-      departmentStats[deptName].totalDeductions += payroll.deductions || 0;
-      departmentStats[deptName].totalBonuses += payroll.bonuses || 0;
-    });
-    stats.byDepartment = departmentStats;
-
-    return NextResponse.json({
-      success: true,
-      data: payrolls,
-      pagination: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        pages: Math.ceil(total / query.limit),
-      },
-      stats,
-    });
-
-  } catch (error) {
-    console.error('GET /api/personnel/payroll error:', error);
-
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({
-        success: false,
-        error: 'Validation error',
-        details: error.issues,
-      }, { status: 400 });
+      totalGrossSalary: result.rows.reduce((s: number, p: any) => s + parseFloat(p.grossSalary || 0), 0),
+      totalNetSalary: result.rows.reduce((s: number, p: any) => s + parseFloat(p.netSalary || 0), 0),
+      totalDeductions: result.rows.reduce((s: number, p: any) => s + parseFloat(p.deductions || 0), 0),
+      totalBonuses: result.rows.reduce((s: number, p: any) => s + parseFloat(p.bonuses || 0), 0),
     }
 
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-    }, { status: 500 });
+    await client.end()
+    return NextResponse.json({ success: true, data: result.rows, pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) }, stats });
+  } catch (error) {
+    console.error('GET /api/personnel/payroll error:', error);
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }
 }
 
-// POST - Create Payroll Record or Bulk Generate
+// POST - Create or Bulk Generate
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await request.json();
-    const action = body.action || 'create'; // 'create' or 'bulk_generate'
+    const action = body.action || 'create';
 
     if (action === 'create') {
-      const data = createPayrollSchema.parse(body);
+      const { employeeId, month, year, grossSalary, netSalary, deductions = 0, bonuses = 0, paymentDate, status = 'PENDING', notes } = body;
+      const empCheck = await client.query('SELECT id FROM employees WHERE id = $1', [employeeId])
+      if (empCheck.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Employee not found' }, { status: 404 }); }
+      const existing = await client.query('SELECT id FROM salaries WHERE "employeeId" = $1 AND month = $2 AND year = $3', [employeeId, month, year])
+      if (existing.rows.length > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Payroll record already exists' }, { status: 400 }); }
 
-      // Validate employee exists
-      const employee = await prisma.employee.findUnique({
-        where: { id: data.employeeId },
-        include: {
-          department: true,
-          position: true,
-          benefits: {
-            where: {
-              status: 'ACTIVE',
-              startDate: { lte: new Date() },
-              OR: [
-                { endDate: null },
-                { endDate: { gte: new Date() } }
-              ]
-            },
-            include: { benefitType: true }
-          }
-        }
-      });
-
-      if (!employee) {
-        return NextResponse.json({
-          success: false,
-          error: 'Employee not found',
-        }, { status: 404 });
-      }
-
-      // Check if payroll already exists for this month/year
-      const existingPayroll = await prisma.salary.findUnique({
-        where: {
-          employeeId_month_year: {
-            employeeId: data.employeeId,
-            month: data.month,
-            year: data.year,
-          }
-        }
-      });
-
-      if (existingPayroll) {
-        return NextResponse.json({
-          success: false,
-          error: 'Payroll record already exists for this employee for the specified month/year',
-        }, { status: 400 });
-      }
-
-      const payroll = await prisma.salary.create({
-        data,
-        include: {
-          employee: {
-            include: {
-              department: true,
-              position: true,
-            }
-          }
-        },
-      });
-
-      return NextResponse.json({
-        success: true,
-        data: payroll,
-        message: 'Payroll record created successfully',
-      }, { status: 201 });
+      const result = await client.query(`INSERT INTO salaries ("employeeId", month, year, "grossSalary", "netSalary", deductions, bonuses, "paymentDate", status, notes, "createdAt", "updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW(),NOW()) RETURNING *`, [employeeId, month, year, parseFloat(grossSalary), parseFloat(netSalary), parseFloat(deductions), parseFloat(bonuses), paymentDate ? new Date(paymentDate) : null, status, notes])
+      await client.end()
+      return NextResponse.json({ success: true, data: result.rows[0], message: 'Payroll record created successfully' }, { status: 201 });
 
     } else if (action === 'bulk_generate') {
-      const data = bulkPayrollSchema.parse(body);
+      const { month, year, departmentIds, employeeIds, includeBenefits = true, includeOvertimePayment = true, paymentDate } = body;
+      let empFilter = `WHERE e."isActive" = true`
+      const empValues: any[] = []
+      let eidx = 1
+      if (employeeIds && employeeIds.length > 0) { empFilter += ` AND e.id = ANY($${eidx})`; empValues.push(employeeIds); eidx++ }
+      else if (departmentIds && departmentIds.length > 0) { empFilter += ` AND e."departmentId" = ANY($${eidx})`; empValues.push(departmentIds); eidx++ }
 
-      // Get employees based on filter
-      const employeeFilter: any = {
-        isActive: true,
-      };
+      const employees = await client.query(`SELECT e.id, e."baseSalary" FROM employees e ${empFilter}`, empValues)
+      if (employees.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'No active employees found' }, { status: 404 }); }
 
-      if (data.employeeIds && data.employeeIds.length > 0) {
-        employeeFilter.id = { in: data.employeeIds };
-      } else if (data.departmentIds && data.departmentIds.length > 0) {
-        employeeFilter.departmentId = { in: data.departmentIds };
-      }
+      const existingCheck = await client.query(`SELECT "employeeId" FROM salaries WHERE "employeeId" = ANY($1) AND month = $2 AND year = $3`, [employees.rows.map((e: any) => e.id), month, year])
+      if (existingCheck.rows.length > 0) { await client.end(); return NextResponse.json({ success: false, error: `Payroll records already exist for ${existingCheck.rows.length} employees` }, { status: 400 }); }
 
-      const employees = await prisma.employee.findMany({
-        where: employeeFilter,
-        include: {
-          department: true,
-          position: true,
-          benefits: {
-            where: {
-              status: 'ACTIVE',
-              startDate: { lte: new Date() },
-              OR: [
-                { endDate: null },
-                { endDate: { gte: new Date() } }
-              ]
-            },
-            include: { benefitType: true }
-          },
-          overtimeRequests: data.includeOvertimePayment ? {
-            where: {
-              status: 'APPROVED',
-              startDateTime: {
-                gte: new Date(data.year, data.month - 1, 1),
-                lt: new Date(data.year, data.month, 1),
-              }
-            }
-          } : false,
-        }
-      });
-
-      if (employees.length === 0) {
-        return NextResponse.json({
-          success: false,
-          error: 'No active employees found matching the criteria',
-        }, { status: 404 });
-      }
-
-      // Check for existing payroll records
-      const existingPayrolls = await prisma.salary.findMany({
-        where: {
-          employeeId: { in: employees.map(e => e.id) },
-          month: data.month,
-          year: data.year,
-        }
-      });
-
-      if (existingPayrolls.length > 0) {
-        return NextResponse.json({
-          success: false,
-          error: `Payroll records already exist for ${existingPayrolls.length} employees for ${data.month}/${data.year}`,
-        }, { status: 400 });
-      }
-
-      // Generate payroll records
-      const payrollData = employees.map(employee => {
-        const baseSalary = employee.baseSalary || 0;
-        
-        // Calculate benefits value
-        let benefitsValue = 0;
-        if (data.includeBenefits && employee.benefits) {
-          benefitsValue = employee.benefits.reduce((sum, benefit) => {
-            if (benefit.benefitType.isMonetary && benefit.amount) {
-              return sum + benefit.amount;
-            }
-            return sum;
-          }, 0);
-        }
-
-        // Calculate overtime payment
-        let overtimePayment = 0;
-        if (data.includeOvertimePayment && Array.isArray(employee.overtimeRequests)) {
-          overtimePayment = employee.overtimeRequests.reduce((sum, ot) => sum + (ot.totalPayment || 0), 0);
-        }
-
-        // Simple tax calculation (15% income tax + 14% SSI employee contribution)
-        const grossSalary = baseSalary + benefitsValue + overtimePayment;
-        const taxAmount = grossSalary * 0.15; // 15% income tax
-        const socialSecurityAmount = baseSalary * 0.14; // 14% SSI employee contribution
-        const totalDeductions = taxAmount + socialSecurityAmount;
+      await client.query('BEGIN')
+      let created = 0
+      for (const emp of employees.rows) {
+        const baseSalary = parseFloat(emp.baseSalary) || 0;
+        const grossSalary = baseSalary;
+        const taxAmount = grossSalary * 0.15;
+        const ssiAmount = baseSalary * 0.14;
+        const totalDeductions = taxAmount + ssiAmount;
         const netSalary = grossSalary - totalDeductions;
-
-        return {
-          employeeId: employee.id,
-          month: data.month,
-          year: data.year,
-          grossSalary,
-          netSalary,
-          deductions: totalDeductions,
-          bonuses: 0,
-          paymentDate: data.paymentDate,
-          status: 'PENDING' as const,
-          notes: `Auto-generated payroll for ${data.month}/${data.year}`,
-        };
-      });
-
-      const createdPayrolls = await prisma.salary.createMany({
-        data: payrollData,
-      });
-
-      return NextResponse.json({
-        success: true,
-        data: {
-          created: createdPayrolls.count,
-          month: data.month,
-          year: data.year,
-        },
-        message: `${createdPayrolls.count} payroll records generated successfully`,
-      }, { status: 201 });
-
+        await client.query(`INSERT INTO salaries ("employeeId", month, year, "grossSalary", "netSalary", deductions, bonuses, "paymentDate", status, notes, "createdAt", "updatedAt") VALUES ($1,$2,$3,$4,$5,$6,0,$7,'PENDING',$8,NOW(),NOW())`, [emp.id, month, year, grossSalary, netSalary, totalDeductions, paymentDate ? new Date(paymentDate) : null, `Auto-generated payroll for ${month}/${year}`])
+        created++
+      }
+      await client.query('COMMIT')
+      await client.end()
+      return NextResponse.json({ success: true, data: { created, month, year }, message: `${created} payroll records generated successfully` }, { status: 201 });
     } else {
-      return NextResponse.json({
-        success: false,
-        error: 'Invalid action. Use "create" or "bulk_generate"',
-      }, { status: 400 });
+      await client.end()
+      return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
     }
-
   } catch (error) {
+    await client.query('ROLLBACK').catch(() => {})
     console.error('POST /api/personnel/payroll error:', error);
-
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({
-        success: false,
-        error: 'Validation error',
-        details: error.issues,
-      }, { status: 400 });
-    }
-
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-    }, { status: 500 });
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }
 }
 
 // PUT - Update Payroll Records
 export async function PUT(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await request.json();
-    const action = body.action || 'update'; // 'update' or 'bulk_update'
+    const action = body.action || 'update';
 
     if (action === 'update') {
-      const { id, ...data } = updatePayrollSchema.extend({ id: z.string() }).parse(body);
-
-      const updatedPayroll = await prisma.salary.update({
-        where: { id },
-        data,
-        include: {
-          employee: {
-            include: {
-              department: true,
-              position: true,
-            }
-          }
-        },
-      });
-
-      return NextResponse.json({
-        success: true,
-        data: updatedPayroll,
-        message: 'Payroll record updated successfully',
-      });
-
-    } else if (action === 'bulk_update') {
-      const { payrolls } = z.object({
-        payrolls: z.array(z.object({
-          id: z.string(),
-          data: updatePayrollSchema,
-        }))
-      }).parse(body);
-
-      const updatePromises = payrolls.map(({ id, data }) =>
-        prisma.salary.update({
-          where: { id },
-          data,
-        })
-      );
-
-      const updatedPayrolls = await Promise.all(updatePromises);
-
-      return NextResponse.json({
-        success: true,
-        data: updatedPayrolls,
-        message: `${updatedPayrolls.length} payroll records updated successfully`,
-      });
-
+      const { id, grossSalary, netSalary, deductions, bonuses, paymentDate, status, notes } = body;
+      const result = await client.query(`UPDATE salaries SET "grossSalary" = COALESCE($1, "grossSalary"), "netSalary" = COALESCE($2, "netSalary"), deductions = COALESCE($3, deductions), bonuses = COALESCE($4, bonuses), "paymentDate" = $5, status = COALESCE($6, status), notes = $7, "updatedAt" = NOW() WHERE id = $8 RETURNING *`, [grossSalary, netSalary, deductions, bonuses, paymentDate ? new Date(paymentDate) : null, status, notes, id])
+      await client.end()
+      return NextResponse.json({ success: true, data: result.rows[0], message: 'Payroll record updated successfully' });
     } else if (action === 'mark_paid') {
-      const { ids } = z.object({
-        ids: z.array(z.string()),
-      }).parse(body);
-
-      const updatedPayrolls = await prisma.salary.updateMany({
-        where: { id: { in: ids } },
-        data: {
-          status: 'PAID',
-          paymentDate: new Date(),
-        }
-      });
-
-      return NextResponse.json({
-        success: true,
-        message: `${updatedPayrolls.count} payroll records marked as paid`,
-      });
-
+      const { ids } = body;
+      const result = await client.query(`UPDATE salaries SET status = 'PAID', "paymentDate" = NOW(), "updatedAt" = NOW() WHERE id = ANY($1) RETURNING id`, [ids])
+      await client.end()
+      return NextResponse.json({ success: true, message: `${result.rowCount} payroll records marked as paid` });
     } else {
-      return NextResponse.json({
-        success: false,
-        error: 'Invalid action. Use "update", "bulk_update", or "mark_paid"',
-      }, { status: 400 });
+      await client.end()
+      return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
     }
-
   } catch (error) {
     console.error('PUT /api/personnel/payroll error:', error);
-
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({
-        success: false,
-        error: 'Validation error',
-        details: error.issues,
-      }, { status: 400 });
-    }
-
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-    }, { status: 500 });
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }
 }
 
-// DELETE - Delete Payroll Record
+// DELETE
 export async function DELETE(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const { searchParams } = new URL(request.url);
     const payrollId = searchParams.get('id');
-    const payrollIds = searchParams.get('ids'); // For bulk delete
+    const payrollIds = searchParams.get('ids');
 
-    if (!payrollId && !payrollIds) {
-      return NextResponse.json({
-        success: false,
-        error: 'id or ids parameter is required',
-      }, { status: 400 });
-    }
+    if (!payrollId && !payrollIds) { await client.end(); return NextResponse.json({ success: false, error: 'id or ids parameter is required' }, { status: 400 }); }
 
     if (payrollIds) {
-      // Bulk delete
       const idsArray = payrollIds.split(',');
-      
-      // Check if any payrolls are already paid (cannot delete paid payrolls)
-      const paidPayrolls = await prisma.salary.findMany({
-        where: {
-          id: { in: idsArray },
-          status: 'PAID'
-        }
-      });
-
-      if (paidPayrolls.length > 0) {
-        return NextResponse.json({
-          success: false,
-          error: `Cannot delete ${paidPayrolls.length} paid payroll records. Only pending or cancelled records can be deleted.`,
-        }, { status: 400 });
-      }
-
-      const deleteResult = await prisma.salary.deleteMany({
-        where: {
-          id: { in: idsArray },
-          status: { in: ['PENDING', 'CANCELLED'] }
-        }
-      });
-
-      return NextResponse.json({
-        success: true,
-        message: `${deleteResult.count} payroll records deleted successfully`,
-      });
+      const paidCheck = await client.query(`SELECT COUNT(*) as c FROM salaries WHERE id = ANY($1) AND status = 'PAID'`, [idsArray])
+      if (parseInt(paidCheck.rows[0].c) > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cannot delete paid payroll records' }, { status: 400 }); }
+      const result = await client.query(`DELETE FROM salaries WHERE id = ANY($1) AND status IN ('PENDING','CANCELLED')`, [idsArray])
+      await client.end()
+      return NextResponse.json({ success: true, message: `${result.rowCount} payroll records deleted successfully` });
     } else {
-      // Single delete
-      const payroll = await prisma.salary.findUnique({
-        where: { id: payrollId! }
-      });
-
-      if (!payroll) {
-        return NextResponse.json({
-          success: false,
-          error: 'Payroll record not found',
-        }, { status: 404 });
-      }
-
-      if (payroll.status === 'PAID') {
-        return NextResponse.json({
-          success: false,
-          error: 'Cannot delete paid payroll record',
-        }, { status: 400 });
-      }
-
-      const deletedPayroll = await prisma.salary.delete({
-        where: { id: payrollId! }
-      });
-
-      return NextResponse.json({
-        success: true,
-        data: deletedPayroll,
-        message: 'Payroll record deleted successfully',
-      });
+      const payroll = await client.query('SELECT status FROM salaries WHERE id = $1', [payrollId])
+      if (payroll.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Payroll record not found' }, { status: 404 }); }
+      if (payroll.rows[0].status === 'PAID') { await client.end(); return NextResponse.json({ success: false, error: 'Cannot delete paid payroll record' }, { status: 400 }); }
+      await client.query('DELETE FROM salaries WHERE id = $1', [payrollId])
+      await client.end()
+      return NextResponse.json({ success: true, message: 'Payroll record deleted successfully' });
     }
-
   } catch (error) {
     console.error('DELETE /api/personnel/payroll error:', error);
-
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-    }, { status: 500 });
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }
 }

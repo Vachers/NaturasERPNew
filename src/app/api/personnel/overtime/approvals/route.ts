@@ -1,364 +1,107 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { getDbClient } from '@/lib/db-direct';
 import { z } from 'zod';
 
-// Validation schemas
-const approveOvertimeSchema = z.object({
-  requestIds: z.array(z.string()).min(1),
-  approvedBy: z.string(),
-  notes: z.string().optional(),
-});
-
-const rejectOvertimeSchema = z.object({
-  requestIds: z.array(z.string()).min(1),
-  approvedBy: z.string(), // Actually the rejector
-  rejectionReason: z.string().min(1),
-});
-
-const querySchema = z.object({
-  page: z.string().optional().default('1').transform(Number),
-  limit: z.string().optional().default('10').transform(Number),
-  status: z.enum(['PENDING', 'APPROVED', 'REJECTED']).optional().default('PENDING'),
-  department: z.string().optional(),
-  dateFrom: z.string().optional(),
-  dateTo: z.string().optional(),
-  approverId: z.string().optional(),
-});
+const approveOvertimeSchema = z.object({ requestIds: z.array(z.string()).min(1), approvedBy: z.string(), notes: z.string().optional() });
+const rejectOvertimeSchema = z.object({ requestIds: z.array(z.string()).min(1), approvedBy: z.string(), rejectionReason: z.string().min(1) });
 
 // GET - List Pending Overtime Approvals
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const { searchParams } = new URL(request.url);
-    const query = querySchema.parse(Object.fromEntries(searchParams));
+    const page = parseInt(searchParams.get('page') || '1');
+    const limit = parseInt(searchParams.get('limit') || '10');
+    const status = searchParams.get('status') || 'PENDING';
+    const skip = (page - 1) * limit
 
-    // Build filter conditions
-    const where: any = {
-      status: query.status,
-    };
+    const countResult = await client.query(`SELECT COUNT(*) as count FROM overtime_requests WHERE status = $1`, [status])
+    const total = parseInt(countResult.rows[0].count)
 
-    if (query.approverId) {
-      where.approvedBy = query.approverId;
-    }
+    const result = await client.query(`
+      SELECT ot.*,
+        json_build_object('id', e.id, 'firstName', e."firstName", 'lastName', e."lastName", 'fullName', e."fullName", 'department', json_build_object('id', d.id, 'name', d.name)) as employee,
+        CASE WHEN ot."approvedBy" IS NOT NULL THEN json_build_object('id', a.id, 'firstName', a."firstName", 'lastName', a."lastName", 'fullName', a."fullName") ELSE NULL END as approver
+      FROM overtime_requests ot
+      LEFT JOIN employees e ON ot."employeeId" = e.id
+      LEFT JOIN departments d ON e."departmentId" = d.id
+      LEFT JOIN employees a ON ot."approvedBy" = a.id
+      WHERE ot.status = $1 ORDER BY ot."createdAt" DESC LIMIT $2 OFFSET $3
+    `, [status, limit, skip])
 
-    if (query.dateFrom && query.dateTo) {
-      where.startDateTime = {
-        gte: new Date(query.dateFrom),
-        lte: new Date(query.dateTo),
-      };
-    }
-
-    // Department filter through employee relationship
-    if (query.department) {
-      where.employee = {
-        department: {
-          name: {
-            contains: query.department,
-            mode: 'insensitive',
-          }
-        }
-      };
-    }
-
-    const skip = (query.page - 1) * query.limit;
-
-    const [requests, total] = await Promise.all([
-      prisma.overtimeRequest.findMany({
-        where,
-        include: {
-          employee: {
-            include: {
-              department: true,
-              position: true,
-            }
-          },
-          approver: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              fullName: true,
-            }
-          }
-        },
-        orderBy: {
-          requestedAt: 'desc'
-        },
-        skip,
-        take: query.limit,
-      }),
-      prisma.overtimeRequest.count({ where }),
-    ]);
-
-    // Calculate statistics
-    const stats = {
-      total,
-      pending: await prisma.overtimeRequest.count({ where: { ...where, status: 'PENDING' } }),
-      approved: await prisma.overtimeRequest.count({ where: { ...where, status: 'APPROVED' } }),
-      rejected: await prisma.overtimeRequest.count({ where: { ...where, status: 'REJECTED' } }),
-      totalHours: requests.reduce((sum, req) => sum + req.totalHours, 0),
-      totalPayment: requests.reduce((sum, req) => sum + (req.totalPayment || 0), 0),
-      byDepartment: {},
-      byOvertimeType: {
-        WEEKDAY: requests.filter(r => r.overtimeType === 'WEEKDAY').length,
-        WEEKEND: requests.filter(r => r.overtimeType === 'WEEKEND').length,
-        HOLIDAY: requests.filter(r => r.overtimeType === 'HOLIDAY').length,
-        NIGHT_SHIFT: requests.filter(r => r.overtimeType === 'NIGHT_SHIFT').length,
-        EMERGENCY: requests.filter(r => r.overtimeType === 'EMERGENCY').length,
-      },
-    };
-
-    // Calculate department statistics
-    const departmentCounts: { [key: string]: number } = {};
-    requests.forEach(req => {
-      const deptName = req.employee.department?.name || 'No Department';
-      departmentCounts[deptName] = (departmentCounts[deptName] || 0) + 1;
-    });
-    stats.byDepartment = departmentCounts;
-
+    await client.end()
     return NextResponse.json({
-      success: true,
-      data: requests,
-      pagination: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        pages: Math.ceil(total / query.limit),
-      },
-      stats,
+      success: true, data: result.rows,
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      stats: { total, totalHours: result.rows.reduce((s: number, r: any) => s + (r.totalHours || 0), 0), totalPayment: result.rows.reduce((s: number, r: any) => s + (r.totalPayment || 0), 0) }
     });
-
   } catch (error) {
     console.error('GET /api/personnel/overtime/approvals error:', error);
-
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({
-        success: false,
-        error: 'Validation error',
-        details: error.issues,
-      }, { status: 400 });
-    }
-
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-    }, { status: 500 });
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }
 }
 
-// POST - Approve or Reject Overtime Requests
+// POST - Approve or Reject
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await request.json();
-    const action = body.action; // 'approve' or 'reject'
+    const action = body.action;
 
     if (action === 'approve') {
       const data = approveOvertimeSchema.parse(body);
-      
-      // Validate all requests exist and are pending
-      const requests = await prisma.overtimeRequest.findMany({
-        where: {
-          id: { in: data.requestIds },
-          status: 'PENDING'
-        },
-        include: {
-          employee: true
-        }
-      });
-
-      if (requests.length !== data.requestIds.length) {
-        return NextResponse.json({
-          success: false,
-          error: 'Some overtime requests not found or not in pending status',
-        }, { status: 404 });
+      await client.query('BEGIN')
+      const updated: any[] = []
+      for (const reqId of data.requestIds) {
+        const req = await client.query(`SELECT ot.*, e."baseSalary", e."departmentId", e."positionId" FROM overtime_requests ot LEFT JOIN employees e ON ot."employeeId" = e.id WHERE ot.id = $1 AND ot.status = 'PENDING'`, [reqId])
+        if (req.rows.length === 0) continue;
+        const r = req.rows[0]
+        const multiplier = 1.5;
+        const hourlyRate = r.hourlyRate || (r.baseSalary > 0 ? r.baseSalary / 160 : 50);
+        const totalPayment = r.totalHours * hourlyRate * multiplier;
+        const result = await client.query(`UPDATE overtime_requests SET status = 'APPROVED', "approvedBy" = $1, "approvedAt" = NOW(), multiplier = $2, "hourlyRate" = $3, "totalPayment" = $4, "updatedAt" = NOW() WHERE id = $5 RETURNING *`, [data.approvedBy, multiplier, hourlyRate, totalPayment, reqId])
+        updated.push(result.rows[0])
       }
-
-      // Validate approver exists
-      const approver = await prisma.employee.findUnique({
-        where: { id: data.approvedBy },
-      });
-
-      if (!approver) {
-        return NextResponse.json({
-          success: false,
-          error: 'Approver not found',
-        }, { status: 404 });
-      }
-
-      // Calculate rates for each request and update
-      const updatePromises = requests.map(async (request) => {
-        // Get overtime rate for this employee's department/position
-        const overtimeRate = await prisma.overtimeRate.findFirst({
-          where: {
-            AND: [
-              {
-                OR: [
-                  { departmentId: request.employee.departmentId, overtimeType: request.overtimeType },
-                  { positionId: request.employee.positionId, overtimeType: request.overtimeType },
-                  { departmentId: null, positionId: null, overtimeType: request.overtimeType }
-                ]
-              },
-              { isActive: true },
-              { effectiveFrom: { lte: new Date() } },
-              {
-                OR: [
-                  { effectiveTo: null },
-                  { effectiveTo: { gte: new Date() } }
-                ]
-              }
-            ]
-          },
-          orderBy: [
-            { departmentId: 'desc' },
-            { positionId: 'desc' }
-          ]
-        });
-
-        const multiplier = overtimeRate?.multiplier || 1.5;
-        const baseSalary = request.employee.baseSalary || 0;
-        const hourlyRate = request.hourlyRate || (baseSalary > 0 ?
-          (baseSalary / 160) : 50); // Assuming 160 hours per month
-        const totalPayment = request.totalHours * hourlyRate * multiplier;
-
-        return prisma.overtimeRequest.update({
-          where: { id: request.id },
-          data: {
-            status: 'APPROVED',
-            approvedBy: data.approvedBy,
-            approvedAt: new Date(),
-            multiplier,
-            hourlyRate,
-            totalPayment,
-          }
-        });
-      });
-
-      const updatedRequests = await Promise.all(updatePromises);
-
-      return NextResponse.json({
-        success: true,
-        data: updatedRequests,
-        message: `${updatedRequests.length} overtime requests approved successfully`,
-      });
-
+      await client.query('COMMIT')
+      await client.end()
+      return NextResponse.json({ success: true, data: updated, message: `${updated.length} overtime requests approved successfully` });
     } else if (action === 'reject') {
       const data = rejectOvertimeSchema.parse(body);
-      
-      // Validate all requests exist and are pending
-      const requests = await prisma.overtimeRequest.findMany({
-        where: {
-          id: { in: data.requestIds },
-          status: 'PENDING'
-        }
-      });
-
-      if (requests.length !== data.requestIds.length) {
-        return NextResponse.json({
-          success: false,
-          error: 'Some overtime requests not found or not in pending status',
-        }, { status: 404 });
+      await client.query('BEGIN')
+      const updated: any[] = []
+      for (const reqId of data.requestIds) {
+        const result = await client.query(`UPDATE overtime_requests SET status = 'REJECTED', "approvedBy" = $1, "approvedAt" = NOW(), "rejectionReason" = $2, "updatedAt" = NOW() WHERE id = $3 AND status = 'PENDING' RETURNING *`, [data.approvedBy, data.rejectionReason, reqId])
+        if (result.rows.length > 0) updated.push(result.rows[0])
       }
-
-      // Validate approver exists
-      const approver = await prisma.employee.findUnique({
-        where: { id: data.approvedBy },
-      });
-
-      if (!approver) {
-        return NextResponse.json({
-          success: false,
-          error: 'Approver not found',
-        }, { status: 404 });
-      }
-
-      // Update requests to rejected
-      const updatePromises = data.requestIds.map(requestId =>
-        prisma.overtimeRequest.update({
-          where: { id: requestId },
-          data: {
-            status: 'REJECTED',
-            approvedBy: data.approvedBy,
-            approvedAt: new Date(),
-            rejectionReason: data.rejectionReason,
-          }
-        })
-      );
-
-      const updatedRequests = await Promise.all(updatePromises);
-
-      return NextResponse.json({
-        success: true,
-        data: updatedRequests,
-        message: `${updatedRequests.length} overtime requests rejected successfully`,
-      });
-
+      await client.query('COMMIT')
+      await client.end()
+      return NextResponse.json({ success: true, data: updated, message: `${updated.length} overtime requests rejected successfully` });
     } else {
-      return NextResponse.json({
-        success: false,
-        error: 'Invalid action. Use "approve" or "reject"',
-      }, { status: 400 });
+      await client.end()
+      return NextResponse.json({ success: false, error: 'Invalid action. Use "approve" or "reject"' }, { status: 400 });
     }
-
   } catch (error) {
+    await client.query('ROLLBACK').catch(() => {})
     console.error('POST /api/personnel/overtime/approvals error:', error);
-
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({
-        success: false,
-        error: 'Validation error',
-        details: error.issues,
-      }, { status: 400 });
-    }
-
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-    }, { status: 500 });
+    await client.end()
+    if (error instanceof z.ZodError) return NextResponse.json({ success: false, error: 'Validation error', details: error.issues }, { status: 400 });
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }
 }
 
-// PUT - Update Overtime Approval Settings
+// PUT - Update approval
 export async function PUT(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await request.json();
-    const { approverId, requestId, notes } = body;
-
-    // For updating approval notes or reassigning approver
-    const updatedRequest = await prisma.overtimeRequest.update({
-      where: { id: requestId },
-      data: {
-        approvedBy: approverId || undefined,
-        // Add notes field to schema if needed
-      },
-      include: {
-        employee: {
-          include: {
-            department: true,
-            position: true,
-          }
-        },
-        approver: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            fullName: true,
-          }
-        }
-      },
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: updatedRequest,
-      message: 'Overtime approval updated successfully',
-    });
-
+    const { approverId, requestId } = body;
+    const result = await client.query(`UPDATE overtime_requests SET "approvedBy" = COALESCE($1, "approvedBy"), "updatedAt" = NOW() WHERE id = $2 RETURNING *`, [approverId, requestId])
+    await client.end()
+    return NextResponse.json({ success: true, data: result.rows[0], message: 'Overtime approval updated successfully' });
   } catch (error) {
     console.error('PUT /api/personnel/overtime/approvals error:', error);
-
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-    }, { status: 500 });
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }
 }

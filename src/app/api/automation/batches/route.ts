@@ -1,28 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { prisma } from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 
-// Create batch schema
 const createBatchSchema = z.object({
-  productionId: z.string().min(1, 'Production ID gerekli'),
-  rowNumber: z.number().int().positive('Satır numarası pozitif olmalı'),
-  date: z.string().datetime('Geçerli tarih formatı gerekli'),
-  bunker1Amount: z.number().min(0, 'Miktar negatif olamaz').optional(),
-  bunker2Amount: z.number().min(0, 'Miktar negatif olamaz').optional(),
-  bunker3Amount: z.number().min(0, 'Miktar negatif olamaz').optional(),
-  bunker4Amount: z.number().min(0, 'Miktar negatif olamaz').optional(),
-})
-
-// Update batch schema
-const updateBatchSchema = z.object({
-  date: z.string().datetime().optional(),
+  productionId: z.string().min(1),
+  rowNumber: z.number().int().positive(),
+  date: z.string().datetime(),
   bunker1Amount: z.number().min(0).optional(),
   bunker2Amount: z.number().min(0).optional(),
   bunker3Amount: z.number().min(0).optional(),
   bunker4Amount: z.number().min(0).optional(),
 })
 
-// Bulk update schema for multiple batches
 const bulkUpdateSchema = z.object({
   batches: z.array(z.object({
     id: z.string(),
@@ -34,273 +23,118 @@ const bulkUpdateSchema = z.object({
   }))
 })
 
-// Hesaplama fonksiyonu
-async function calculateBatchValues(
-  bunker1Amount: number = 0,
-  bunker2Amount: number = 0,
-  bunker3Amount: number = 0,
-  bunker4Amount: number = 0,
-  productionId: string
-) {
-  const totalAmount = bunker1Amount + bunker2Amount + bunker3Amount + bunker4Amount
+async function calculateBatchValues(client: any, b1: number, b2: number, b3: number, b4: number, productionId: string) {
+  const total = b1 + b2 + b3 + b4
+  if (total === 0) return { bunker1Percentage: 0, bunker2Percentage: 0, bunker3Percentage: 0, bunker4Percentage: 0, bunker1Sigma: 0, bunker2Sigma: 0, bunker3Sigma: 0, bunker4Sigma: 0, totalAmount: 0, totalProtein: 0 }
 
-  if (totalAmount === 0) {
-    return {
-      bunker1Percentage: 0,
-      bunker2Percentage: 0,
-      bunker3Percentage: 0,
-      bunker4Percentage: 0,
-      bunker1Sigma: 0,
-      bunker2Sigma: 0,
-      bunker3Sigma: 0,
-      bunker4Sigma: 0,
-      totalAmount: 0,
-      totalProtein: 0,
-    }
-  }
+  const p1 = (b1/total)*100, p2 = (b2/total)*100, p3 = (b3/total)*100, p4 = (b4/total)*100
+  const amounts = [b1, b2, b3, b4]
+  const mean = total / 4
+  const variance = amounts.reduce((acc, a) => acc + Math.pow(a - mean, 2), 0) / 4
+  const sd = Math.sqrt(variance)
+  const s1 = b1 > 0 && sd > 0 ? (b1-mean)/sd : 0
+  const s2 = b2 > 0 && sd > 0 ? (b2-mean)/sd : 0
+  const s3 = b3 > 0 && sd > 0 ? (b3-mean)/sd : 0
+  const s4 = b4 > 0 && sd > 0 ? (b4-mean)/sd : 0
 
-  // Yüzde hesaplamaları
-  const bunker1Percentage = (bunker1Amount / totalAmount) * 100
-  const bunker2Percentage = (bunker2Amount / totalAmount) * 100
-  const bunker3Percentage = (bunker3Amount / totalAmount) * 100
-  const bunker4Percentage = (bunker4Amount / totalAmount) * 100
-
-  // Sigma hesaplamaları (standart sapma - şimdilik basit formül)
-  const amounts = [bunker1Amount, bunker2Amount, bunker3Amount, bunker4Amount]
-  const mean = totalAmount / 4
-  const variance = amounts.reduce((acc, amount) => acc + Math.pow(amount - mean, 2), 0) / 4
-  const standardDeviation = Math.sqrt(variance)
-  
-  const bunker1Sigma = bunker1Amount > 0 ? (bunker1Amount - mean) / standardDeviation : 0
-  const bunker2Sigma = bunker2Amount > 0 ? (bunker2Amount - mean) / standardDeviation : 0
-  const bunker3Sigma = bunker3Amount > 0 ? (bunker3Amount - mean) / standardDeviation : 0
-  const bunker4Sigma = bunker4Amount > 0 ? (bunker4Amount - mean) / standardDeviation : 0
-
-  // Protein hesapla - bunker analiz verilerini kullan
-  const bunkerData = await prisma.bunkerAnalysisData.findMany({
-    where: { productionId }
-  })
-
+  const bdRes = await client.query('SELECT * FROM "BunkerAnalysisData" WHERE "productionId"=$1', [productionId])
   let totalProtein = 0
-  if (bunkerData.length > 0) {
-    const bunker1Data = bunkerData.find(b => b.bunkerNumber === 1)
-    const bunker2Data = bunkerData.find(b => b.bunkerNumber === 2)
-    const bunker3Data = bunkerData.find(b => b.bunkerNumber === 3)
-    const bunker4Data = bunkerData.find(b => b.bunkerNumber === 4)
-
-    const weightedProtein = 
-      (bunker1Amount * (bunker1Data?.protein || 0)) +
-      (bunker2Amount * (bunker2Data?.protein || 0)) +
-      (bunker3Amount * (bunker3Data?.protein || 0)) +
-      (bunker4Amount * (bunker4Data?.protein || 0))
-
-    totalProtein = weightedProtein / totalAmount
+  if (bdRes.rows.length > 0) {
+    const bd1 = bdRes.rows.find((b: any) => b.bunkerNumber === 1)
+    const bd2 = bdRes.rows.find((b: any) => b.bunkerNumber === 2)
+    const bd3 = bdRes.rows.find((b: any) => b.bunkerNumber === 3)
+    const bd4 = bdRes.rows.find((b: any) => b.bunkerNumber === 4)
+    totalProtein = (b1*(bd1?.protein||0) + b2*(bd2?.protein||0) + b3*(bd3?.protein||0) + b4*(bd4?.protein||0)) / total
   }
 
-  return {
-    bunker1Percentage: Math.round(bunker1Percentage * 100) / 100,
-    bunker2Percentage: Math.round(bunker2Percentage * 100) / 100,
-    bunker3Percentage: Math.round(bunker3Percentage * 100) / 100,
-    bunker4Percentage: Math.round(bunker4Percentage * 100) / 100,
-    bunker1Sigma: Math.round(bunker1Sigma * 100) / 100,
-    bunker2Sigma: Math.round(bunker2Sigma * 100) / 100,
-    bunker3Sigma: Math.round(bunker3Sigma * 100) / 100,
-    bunker4Sigma: Math.round(bunker4Sigma * 100) / 100,
-    totalAmount: Math.round(totalAmount * 100) / 100,
-    totalProtein: Math.round(totalProtein * 100) / 100,
-  }
+  const r = (v: number) => Math.round(v * 100) / 100
+  return { bunker1Percentage: r(p1), bunker2Percentage: r(p2), bunker3Percentage: r(p3), bunker4Percentage: r(p4), bunker1Sigma: r(s1), bunker2Sigma: r(s2), bunker3Sigma: r(s3), bunker4Sigma: r(s4), totalAmount: r(total), totalProtein: r(totalProtein) }
 }
 
-// GET - Production'a ait batch'leri getir
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const { searchParams } = new URL(request.url)
     const productionId = searchParams.get('productionId')
-    
-    if (!productionId) {
-      return NextResponse.json(
-        { success: false, error: 'Production ID gerekli' },
-        { status: 400 }
-      )
-    }
+    if (!productionId) { await client.end(); return NextResponse.json({ success: false, error: 'Production ID gerekli' }, { status: 400 }) }
 
-    const batches = await prisma.automationBatch.findMany({
-      where: { productionId },
-      orderBy: { rowNumber: 'asc' }
-    })
-
-    return NextResponse.json({
-      success: true,
-      data: batches
-    })
-
-  } catch (error) {
-    console.error('Error fetching batches:', error)
-    return NextResponse.json(
-      { success: false, error: 'Batch verileri alınamadı' },
-      { status: 500 }
-    )
-  }
+    const res = await client.query('SELECT * FROM "AutomationBatch" WHERE "productionId"=$1 ORDER BY "rowNumber" ASC', [productionId])
+    await client.end()
+    return NextResponse.json({ success: true, data: res.rows })
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Batch verileri alınamadı' }, { status: 500 }) }
 }
 
-// POST - Yeni batch oluştur
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await request.json()
-    const validatedData = createBatchSchema.parse(body)
+    const d = createBatchSchema.parse(body)
 
-    // Production var mı kontrol et
-    const production = await prisma.automationProduction.findUnique({
-      where: { id: validatedData.productionId }
-    })
+    const prodRes = await client.query('SELECT id FROM "AutomationProduction" WHERE id=$1', [d.productionId])
+    if (prodRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Otomasyon üretimi bulunamadı' }, { status: 404 }) }
 
-    if (!production) {
-      return NextResponse.json(
-        { success: false, error: 'Otomasyon üretimi bulunamadı' },
-        { status: 404 }
-      )
-    }
+    const existRes = await client.query('SELECT id FROM "AutomationBatch" WHERE "productionId"=$1 AND "rowNumber"=$2', [d.productionId, d.rowNumber])
+    if (existRes.rows.length > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Bu satır numarası zaten mevcut' }, { status: 400 }) }
 
-    // Row number unique mı kontrol et
-    const existingBatch = await prisma.automationBatch.findUnique({
-      where: {
-        productionId_rowNumber: {
-          productionId: validatedData.productionId,
-          rowNumber: validatedData.rowNumber
-        }
-      }
-    })
+    const calc = await calculateBatchValues(client, d.bunker1Amount||0, d.bunker2Amount||0, d.bunker3Amount||0, d.bunker4Amount||0, d.productionId)
 
-    if (existingBatch) {
-      return NextResponse.json(
-        { success: false, error: 'Bu satır numarası zaten mevcut' },
-        { status: 400 }
-      )
-    }
-
-    // Hesaplamaları yap
-    const calculations = await calculateBatchValues(
-      validatedData.bunker1Amount,
-      validatedData.bunker2Amount,
-      validatedData.bunker3Amount,
-      validatedData.bunker4Amount,
-      validatedData.productionId
+    const res = await client.query(
+      'INSERT INTO "AutomationBatch" (id,"productionId","rowNumber",date,"bunker1Amount","bunker2Amount","bunker3Amount","bunker4Amount","bunker1Percentage","bunker2Percentage","bunker3Percentage","bunker4Percentage","bunker1Sigma","bunker2Sigma","bunker3Sigma","bunker4Sigma","totalAmount","totalProtein","createdAt","updatedAt") VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,NOW(),NOW()) RETURNING *',
+      [d.productionId, d.rowNumber, new Date(d.date), d.bunker1Amount||0, d.bunker2Amount||0, d.bunker3Amount||0, d.bunker4Amount||0,
+       calc.bunker1Percentage, calc.bunker2Percentage, calc.bunker3Percentage, calc.bunker4Percentage,
+       calc.bunker1Sigma, calc.bunker2Sigma, calc.bunker3Sigma, calc.bunker4Sigma, calc.totalAmount, calc.totalProtein]
     )
 
-    // Batch'i oluştur
-    const batch = await prisma.automationBatch.create({
-      data: {
-        productionId: validatedData.productionId,
-        rowNumber: validatedData.rowNumber,
-        date: new Date(validatedData.date),
-        bunker1Amount: validatedData.bunker1Amount || 0,
-        bunker2Amount: validatedData.bunker2Amount || 0,
-        bunker3Amount: validatedData.bunker3Amount || 0,
-        bunker4Amount: validatedData.bunker4Amount || 0,
-        ...calculations
-      }
-    })
-
-    return NextResponse.json({
-      success: true,
-      data: batch,
-      message: 'Batch verisi başarıyla oluşturuldu'
-    })
-
+    await client.end()
+    return NextResponse.json({ success: true, data: res.rows[0], message: 'Batch verisi başarıyla oluşturuldu' })
   } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Geçersiz veri', 
-          details: error.issues 
-        },
-        { status: 400 }
-      )
-    }
-
-    console.error('Error creating batch:', error)
-    return NextResponse.json(
-      { success: false, error: 'Batch verisi oluşturulamadı' },
-      { status: 500 }
-    )
+    await client.end()
+    if (error instanceof z.ZodError) return NextResponse.json({ success: false, error: 'Geçersiz veri', details: error.issues }, { status: 400 })
+    console.error('Error:', error)
+    return NextResponse.json({ success: false, error: 'Batch verisi oluşturulamadı' }, { status: 500 })
   }
 }
 
-// PUT - Toplu güncelleme (bulk update)
 export async function PUT(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await request.json()
     const validatedData = bulkUpdateSchema.parse(body)
-
     const updatedBatches: any[] = []
 
-    for (const batchData of validatedData.batches) {
-      // Mevcut batch'i bul
-      const existingBatch = await prisma.automationBatch.findUnique({
-        where: { id: batchData.id },
-        include: {
-          production: { select: { id: true } }
-        }
-      })
+    for (const bd of validatedData.batches) {
+      const existRes = await client.query('SELECT *, (SELECT id FROM "AutomationProduction" WHERE id="productionId") as prod_id FROM "AutomationBatch" WHERE id=$1', [bd.id])
+      if (existRes.rows.length === 0) continue
+      const existing = existRes.rows[0]
 
-      if (!existingBatch) {
-        continue // Skip non-existing batches
-      }
+      const b1 = bd.bunker1Amount ?? existing.bunker1Amount ?? 0
+      const b2 = bd.bunker2Amount ?? existing.bunker2Amount ?? 0
+      const b3 = bd.bunker3Amount ?? existing.bunker3Amount ?? 0
+      const b4 = bd.bunker4Amount ?? existing.bunker4Amount ?? 0
 
-      // Yeni değerler veya mevcut değerleri kullan
-      const bunker1Amount = batchData.bunker1Amount ?? existingBatch.bunker1Amount ?? 0
-      const bunker2Amount = batchData.bunker2Amount ?? existingBatch.bunker2Amount ?? 0
-      const bunker3Amount = batchData.bunker3Amount ?? existingBatch.bunker3Amount ?? 0
-      const bunker4Amount = batchData.bunker4Amount ?? existingBatch.bunker4Amount ?? 0
+      const calc = await calculateBatchValues(client, b1, b2, b3, b4, existing.productionId)
 
-      // Hesaplamaları yap
-      const calculations = await calculateBatchValues(
-        bunker1Amount,
-        bunker2Amount,
-        bunker3Amount,
-        bunker4Amount,
-        existingBatch.production.id
-      )
+      const sets: string[] = ['"updatedAt"=NOW()']; const vals: any[] = []; let idx = 1
+      if (bd.date) { sets.push('date=$' + idx); vals.push(new Date(bd.date)); idx++ }
+      if (bd.bunker1Amount !== undefined) { sets.push('"bunker1Amount"=$' + idx); vals.push(bd.bunker1Amount); idx++ }
+      if (bd.bunker2Amount !== undefined) { sets.push('"bunker2Amount"=$' + idx); vals.push(bd.bunker2Amount); idx++ }
+      if (bd.bunker3Amount !== undefined) { sets.push('"bunker3Amount"=$' + idx); vals.push(bd.bunker3Amount); idx++ }
+      if (bd.bunker4Amount !== undefined) { sets.push('"bunker4Amount"=$' + idx); vals.push(bd.bunker4Amount); idx++ }
 
-      // Batch'i güncelle
-      const updatedBatch = await prisma.automationBatch.update({
-        where: { id: batchData.id },
-        data: {
-          ...(batchData.date && { date: new Date(batchData.date) }),
-          ...(batchData.bunker1Amount !== undefined && { bunker1Amount: batchData.bunker1Amount }),
-          ...(batchData.bunker2Amount !== undefined && { bunker2Amount: batchData.bunker2Amount }),
-          ...(batchData.bunker3Amount !== undefined && { bunker3Amount: batchData.bunker3Amount }),
-          ...(batchData.bunker4Amount !== undefined && { bunker4Amount: batchData.bunker4Amount }),
-          ...calculations
-        }
-      })
+      // Add calculated fields
+      for (const [k, v] of Object.entries(calc)) { sets.push('"' + k + '"=$' + idx); vals.push(v); idx++ }
 
-      updatedBatches.push(updatedBatch)
+      vals.push(bd.id)
+      const res = await client.query('UPDATE "AutomationBatch" SET ' + sets.join(',') + ' WHERE id=$' + idx + ' RETURNING *', vals)
+      if (res.rows.length > 0) updatedBatches.push(res.rows[0])
     }
 
-    return NextResponse.json({
-      success: true,
-      data: updatedBatches,
-      message: `${updatedBatches.length} batch başarıyla güncellendi`
-    })
-
+    await client.end()
+    return NextResponse.json({ success: true, data: updatedBatches, message: updatedBatches.length + ' batch başarıyla güncellendi' })
   } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Geçersiz veri', 
-          details: error.issues 
-        },
-        { status: 400 }
-      )
-    }
-
-    console.error('Error bulk updating batches:', error)
-    return NextResponse.json(
-      { success: false, error: 'Batch verileri güncellenemedi' },
-      { status: 500 }
-    )
+    await client.end()
+    if (error instanceof z.ZodError) return NextResponse.json({ success: false, error: 'Geçersiz veri', details: error.issues }, { status: 400 })
+    console.error('Error:', error)
+    return NextResponse.json({ success: false, error: 'Batch verileri güncellenemedi' }, { status: 500 })
   }
 }

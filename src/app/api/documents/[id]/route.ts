@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { getDbClient } from "@/lib/db-direct"
 import { z } from "zod"
 
 // Document update schema
@@ -42,37 +42,46 @@ export async function GET(
       )
     }
 
-    const document = await prisma.document.findUnique({
-      where: { id },
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true
-          }
-        },
-        cariler: {
-          select: {
-            id: true,
-            name: true,
-            code: true
-          }
-        }
+    const client = await getDbClient()
+
+    try {
+      const documentQuery = `
+        SELECT 
+          d.*,
+          json_build_object(
+            'id', u.id,
+            'name', u.name,
+            'email', u.email
+          ) as "createdBy",
+          json_build_object(
+            'id', c.id,
+            'name', c.name,
+            'code', c.code
+          ) as cariler
+        FROM documents d
+        LEFT JOIN users u ON d."createdById" = u.id
+        LEFT JOIN cariler c ON d."cariId" = c.id
+        WHERE d.id = $1
+      `
+      
+      const result = await client.query(documentQuery, [id])
+      await client.end()
+
+      if (result.rows.length === 0) {
+        return NextResponse.json(
+          { success: false, error: "Döküman bulunamadı" },
+          { status: 404 }
+        )
       }
-    })
 
-    if (!document) {
-      return NextResponse.json(
-        { success: false, error: "Döküman bulunamadı" },
-        { status: 404 }
-      )
+      return NextResponse.json({
+        success: true,
+        data: result.rows[0]
+      })
+    } catch (error) {
+      await client.end()
+      throw error
     }
-
-    return NextResponse.json({
-      success: true,
-      data: document
-    })
 
   } catch (error) {
     console.error("Document GET error:", error)
@@ -103,59 +112,83 @@ export async function PUT(
       )
     }
 
-    // Validate input data
     const validatedData = documentUpdateSchema.parse(body)
+    const client = await getDbClient()
 
-    // Check if document exists
-    const existingDocument = await prisma.document.findUnique({
-      where: { id }
-    })
+    try {
+      // Check if document exists
+      const checkResult = await client.query('SELECT id, status FROM documents WHERE id = $1', [id])
 
-    if (!existingDocument) {
-      return NextResponse.json(
-        { success: false, error: "Döküman bulunamadı" },
-        { status: 404 }
-      )
-    }
-
-    // Prepare update data
-    const updateData: any = {
-      ...validatedData,
-      updatedAt: new Date()
-    }
-
-    // Convert date strings to Date objects if provided
-    if (validatedData.expiryDate !== undefined) {
-      updateData.expiryDate = validatedData.expiryDate ? new Date(validatedData.expiryDate) : null
-    }
-
-    // Update document
-    const updatedDocument = await prisma.document.update({
-      where: { id },
-      data: updateData,
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true
-          }
-        },
-        cariler: {
-          select: {
-            id: true,
-            name: true,
-            code: true
-          }
-        }
+      if (checkResult.rows.length === 0) {
+        await client.end()
+        return NextResponse.json(
+          { success: false, error: "Döküman bulunamadı" },
+          { status: 404 }
+        )
       }
-    })
 
-    return NextResponse.json({
-      success: true,
-      message: "Döküman başarıyla güncellendi",
-      data: updatedDocument
-    })
+      // Build update query
+      const updateFields: string[] = []
+      const updateValues: any[] = []
+      let paramIndex = 1
+
+      Object.entries(validatedData).forEach(([key, value]) => {
+        if (value !== undefined) {
+          if (key === 'expiryDate') {
+            updateFields.push(`"${key}" = $${paramIndex}`)
+            updateValues.push(value ? new Date(value as string) : null)
+          } else {
+            updateFields.push(`"${key}" = $${paramIndex}`)
+            updateValues.push(value)
+          }
+          paramIndex++
+        }
+      })
+
+      updateFields.push(`"updatedAt" = NOW()`)
+      updateValues.push(id)
+
+      const updateQuery = `
+        UPDATE documents 
+        SET ${updateFields.join(', ')}
+        WHERE id = $${paramIndex}
+        RETURNING *
+      `
+
+      await client.query(updateQuery, updateValues)
+
+      // Fetch updated document with relations
+      const documentQuery = `
+        SELECT 
+          d.*,
+          json_build_object(
+            'id', u.id,
+            'name', u.name,
+            'email', u.email
+          ) as "createdBy",
+          json_build_object(
+            'id', c.id,
+            'name', c.name,
+            'code', c.code
+          ) as cariler
+        FROM documents d
+        LEFT JOIN users u ON d."createdById" = u.id
+        LEFT JOIN cariler c ON d."cariId" = c.id
+        WHERE d.id = $1
+      `
+      
+      const result = await client.query(documentQuery, [id])
+      await client.end()
+
+      return NextResponse.json({
+        success: true,
+        message: "Döküman başarıyla güncellendi",
+        data: result.rows[0]
+      })
+    } catch (error) {
+      await client.end()
+      throw error
+    }
 
   } catch (error) {
     console.error("Document PUT error:", error)
@@ -200,37 +233,45 @@ export async function DELETE(
       )
     }
 
-    // Check if document exists
-    const existingDocument = await prisma.document.findUnique({
-      where: { id }
-    })
+    const client = await getDbClient()
 
-    if (!existingDocument) {
-      return NextResponse.json(
-        { success: false, error: "Döküman bulunamadı" },
-        { status: 404 }
+    try {
+      // Check if document exists and can be deleted
+      const checkResult = await client.query(
+        'SELECT id, status FROM documents WHERE id = $1',
+        [id]
       )
+
+      if (checkResult.rows.length === 0) {
+        await client.end()
+        return NextResponse.json(
+          { success: false, error: "Döküman bulunamadı" },
+          { status: 404 }
+        )
+      }
+
+      const existingDocument = checkResult.rows[0]
+
+      if (existingDocument.status === "APPROVED") {
+        await client.end()
+        return NextResponse.json(
+          { success: false, error: "Onaylanmış dökümanlar silinemez" },
+          { status: 400 }
+        )
+      }
+
+      // Delete document
+      await client.query('DELETE FROM documents WHERE id = $1', [id])
+      await client.end()
+
+      return NextResponse.json({
+        success: true,
+        message: "Döküman başarıyla silindi"
+      })
+    } catch (error) {
+      await client.end()
+      throw error
     }
-
-    // Check if document can be deleted (not approved)
-    if (existingDocument.status === "APPROVED") {
-      return NextResponse.json(
-        { success: false, error: "Onaylanmış dökümanlar silinemez" },
-        { status: 400 }
-      )
-    }
-
-    // No related records to delete for basic Document model
-
-    // Delete document
-    await prisma.document.delete({
-      where: { id }
-    })
-
-    return NextResponse.json({
-      success: true,
-      message: "Döküman başarıyla silindi"
-    })
 
   } catch (error) {
     console.error("Document DELETE error:", error)
@@ -260,41 +301,52 @@ export async function POST(
       )
     }
 
-    // Check if document exists
-    const existingDocument = await prisma.document.findUnique({
-      where: { id }
-    })
+    const client = await getDbClient()
 
-    if (!existingDocument) {
-      return NextResponse.json(
-        { success: false, error: "Döküman bulunamadı" },
-        { status: 404 }
-      )
-    }
+    try {
+      // Check if document exists
+      const checkResult = await client.query('SELECT id FROM documents WHERE id = $1', [id])
 
-    // Set document as rejected (closest to archive)
-    const rejectedDocument = await prisma.document.update({
-      where: { id },
-      data: {
-        status: "REJECTED",
-        updatedAt: new Date()
-      },
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true
-          }
-        }
+      if (checkResult.rows.length === 0) {
+        await client.end()
+        return NextResponse.json(
+          { success: false, error: "Döküman bulunamadı" },
+          { status: 404 }
+        )
       }
-    })
 
-    return NextResponse.json({
-      success: true,
-      message: "Döküman başarıyla reddedildi",
-      data: rejectedDocument
-    })
+      // Update document status to REJECTED
+      await client.query(
+        `UPDATE documents SET status = 'REJECTED', "updatedAt" = NOW() WHERE id = $1`,
+        [id]
+      )
+
+      // Fetch updated document with relations
+      const documentQuery = `
+        SELECT 
+          d.*,
+          json_build_object(
+            'id', u.id,
+            'name', u.name,
+            'email', u.email
+          ) as "createdBy"
+        FROM documents d
+        LEFT JOIN users u ON d."createdById" = u.id
+        WHERE d.id = $1
+      `
+      
+      const result = await client.query(documentQuery, [id])
+      await client.end()
+
+      return NextResponse.json({
+        success: true,
+        message: "Döküman başarıyla reddedildi",
+        data: result.rows[0]
+      })
+    } catch (error) {
+      await client.end()
+      throw error
+    }
 
   } catch (error) {
     console.error("Document archive POST error:", error)

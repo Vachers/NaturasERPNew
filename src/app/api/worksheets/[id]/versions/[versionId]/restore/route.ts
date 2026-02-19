@@ -1,17 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { getDbClient } from '@/lib/db-direct';
 
 // POST /api/worksheets/[id]/versions/[versionId]/restore - Version geri yükle
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; versionId: string }> }
 ) {
+  const client = await getDbClient();
   try {
     const { id, versionId } = await params;
     const body = await request.json();
     const { userId = 'current-user', userName = 'Kullanıcı' } = body;
 
     if (!id || !versionId) {
+      await client.end();
       return NextResponse.json(
         { success: false, error: 'Worksheet ID ve Version ID gereklidir' },
         { status: 400 }
@@ -19,70 +21,79 @@ export async function POST(
     }
 
     // Get the version to restore
-    const version = await prisma.worksheetVersion.findFirst({
-      where: {
-        id: versionId,
-        worksheetId: id
-      }
-    });
+    const versionRes = await client.query(
+      'SELECT * FROM "WorksheetVersion" WHERE id = $1 AND "worksheetId" = $2 LIMIT 1',
+      [versionId, id]
+    );
 
-    if (!version) {
+    if (versionRes.rows.length === 0) {
+      await client.end();
       return NextResponse.json(
         { success: false, error: 'Version bulunamadı' },
         { status: 404 }
       );
     }
 
-    // Parse version data
+    const version = versionRes.rows[0];
     const versionData = JSON.parse(version.sheetData || '{}');
-    
+
     if (!versionData.worksheet || !versionData.sheets) {
+      await client.end();
       return NextResponse.json(
         { success: false, error: 'Version data bozuk' },
         { status: 400 }
       );
     }
 
-    // Create backup of current state before restore
-    const currentWorksheet = await prisma.worksheet.findUnique({
-      where: { id },
-      include: {
-        sheets: {
-          include: { cells: true },
-          orderBy: { index: 'asc' }
-        }
-      }
-    });
-
-    if (!currentWorksheet) {
+    // Get current worksheet with sheets and cells for backup
+    const wsRes = await client.query('SELECT * FROM "Worksheet" WHERE id = $1', [id]);
+    if (wsRes.rows.length === 0) {
+      await client.end();
       return NextResponse.json(
         { success: false, error: 'Mevcut worksheet bulunamadı' },
         { status: 404 }
       );
     }
+    const currentWorksheet = wsRes.rows[0];
+
+    const sheetsRes = await client.query(
+      'SELECT * FROM "WorksheetSheet" WHERE "worksheetId" = $1 ORDER BY index ASC',
+      [id]
+    );
+    const currentSheets = sheetsRes.rows;
+
+    // Get cells for each sheet
+    for (const sheet of currentSheets) {
+      const cellsRes = await client.query(
+        'SELECT * FROM "WorksheetCell" WHERE "sheetId" = $1',
+        [sheet.id]
+      );
+      sheet.cells = cellsRes.rows;
+    }
+
+    // Get latest version number
+    const latestVRes = await client.query(
+      'SELECT "versionNumber" FROM "WorksheetVersion" WHERE "worksheetId" = $1 ORDER BY "versionNumber" DESC LIMIT 1',
+      [id]
+    );
+    const backupVersionNumber = (latestVRes.rows[0]?.versionNumber || 0) + 1;
 
     // Create backup version
-    const latestVersionNumber = await prisma.worksheetVersion.findFirst({
-      where: { worksheetId: id },
-      orderBy: { versionNumber: 'desc' },
-      select: { versionNumber: true }
-    });
-
-    const backupVersionNumber = (latestVersionNumber?.versionNumber || 0) + 1;
-
-    await prisma.worksheetVersion.create({
-      data: {
-        worksheetId: id,
-        versionNumber: backupVersionNumber,
-        changeDescription: `Auto-backup before restore to v${version.versionNumber}`,
-        sheetData: JSON.stringify({
+    await client.query(
+      `INSERT INTO "WorksheetVersion" (id, "worksheetId", "versionNumber", "changeDescription", "sheetData", "fileSize", "changedBy", "changedByName", "versionType", "createdAt")
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        id,
+        backupVersionNumber,
+        `Auto-backup before restore to v${version.versionNumber}`,
+        JSON.stringify({
           worksheet: {
             name: currentWorksheet.name,
             description: currentWorksheet.description,
             status: currentWorksheet.status,
             visibility: currentWorksheet.visibility
           },
-          sheets: currentWorksheet.sheets.map(sheet => ({
+          sheets: currentSheets.map((sheet: any) => ({
             id: sheet.id,
             name: sheet.name,
             index: sheet.index,
@@ -92,102 +103,81 @@ export async function POST(
             cells: sheet.cells
           }))
         }),
-        fileSize: JSON.stringify(currentWorksheet).length,
-        changedBy: userId,
-        changedByName: userName,
-        versionType: 'BACKUP'
-      }
-    });
+        JSON.stringify(currentWorksheet).length,
+        userId,
+        userName,
+        'BACKUP'
+      ]
+    );
 
     // Start transaction for restore
-    const result = await prisma.$transaction(async (tx) => {
-      // 1. Update worksheet basic info
-      const updatedWorksheet = await tx.worksheet.update({
-        where: { id },
-        data: {
-          name: versionData.worksheet.name,
-          description: versionData.worksheet.description,
-          status: versionData.worksheet.status,
-          visibility: versionData.worksheet.visibility,
-          updatedAt: new Date()
+    await client.query('BEGIN');
+
+    // 1. Update worksheet basic info
+    await client.query(
+      `UPDATE "Worksheet" SET name = $1, description = $2, status = $3, visibility = $4, "updatedAt" = NOW() WHERE id = $5`,
+      [versionData.worksheet.name, versionData.worksheet.description, versionData.worksheet.status, versionData.worksheet.visibility, id]
+    );
+
+    // 2. Delete current cells (via sheets)
+    const sheetIds = currentSheets.map((s: any) => s.id);
+    if (sheetIds.length > 0) {
+      await client.query(
+        `DELETE FROM "WorksheetCell" WHERE "sheetId" = ANY($1::text[])`,
+        [sheetIds]
+      );
+    }
+
+    // 3. Delete current sheets
+    await client.query('DELETE FROM "WorksheetSheet" WHERE "worksheetId" = $1', [id]);
+
+    // 4. Recreate sheets from version
+    const newSheets: any[] = [];
+    for (const sheetData of versionData.sheets) {
+      const newSheetRes = await client.query(
+        `INSERT INTO "WorksheetSheet" (id, "worksheetId", name, index, "rowCount", "columnCount", "isActive", "createdAt", "updatedAt")
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, NOW(), NOW()) RETURNING *`,
+        [id, sheetData.name, sheetData.index, sheetData.rowCount, sheetData.columnCount, sheetData.isActive]
+      );
+      const newSheet = newSheetRes.rows[0];
+
+      // 5. Recreate cells for this sheet
+      if (sheetData.cells && sheetData.cells.length > 0) {
+        for (const cell of sheetData.cells) {
+          await client.query(
+            `INSERT INTO "WorksheetCell" (id, "sheetId", row, "column", address, "rawValue", "displayValue", "dataType", "hasFormula", formula, "lastModifiedBy", "lastModifiedAt")
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())`,
+            [newSheet.id, cell.row, cell.column, cell.address, cell.rawValue, cell.displayValue, cell.dataType || 'TEXT', cell.hasFormula || false, cell.formula, userId]
+          );
         }
-      });
-
-      // 2. Delete current sheets and cells
-      await tx.worksheetCell.deleteMany({
-        where: {
-          sheet: {
-            worksheetId: id
-          }
-        }
-      });
-
-      await tx.worksheetSheet.deleteMany({
-        where: { worksheetId: id }
-      });
-
-      // 3. Recreate sheets from version
-      const newSheets: any[] = [];
-      for (const sheetData of versionData.sheets) {
-        const newSheet = await tx.worksheetSheet.create({
-          data: {
-            worksheetId: id,
-            name: sheetData.name,
-            index: sheetData.index,
-            rowCount: sheetData.rowCount,
-            columnCount: sheetData.columnCount,
-            isActive: sheetData.isActive
-          }
-        });
-
-        // 4. Recreate cells for this sheet
-        if (sheetData.cells && sheetData.cells.length > 0) {
-          const cellsData = sheetData.cells.map((cell: any) => ({
-            sheetId: newSheet.id,
-            row: cell.row,
-            column: cell.column,
-            address: cell.address,
-            rawValue: cell.rawValue,
-            displayValue: cell.displayValue,
-            dataType: cell.dataType || 'TEXT',
-            hasFormula: cell.hasFormula || false,
-            formula: cell.formula,
-            lastModifiedBy: userId,
-            lastModifiedAt: new Date()
-          }));
-
-          // Batch insert cells
-          if (cellsData.length > 0) {
-            await tx.worksheetCell.createMany({
-              data: cellsData
-            });
-          }
-        }
-
-        newSheets.push(newSheet);
       }
 
-      return { worksheet: updatedWorksheet, sheets: newSheets };
-    });
+      newSheets.push(newSheet);
+    }
+
+    await client.query('COMMIT');
 
     // Create audit log for restore
-    await prisma.worksheetAudit.create({
-      data: {
-        worksheetId: id,
-        action: 'RESTORE_VERSION',
-        entity: 'VERSION',
-        entityId: versionId,
-        userId: userId,
-        userName: userName,
-        changeSet: JSON.stringify({
+    await client.query(
+      `INSERT INTO "WorksheetAudit" (id, "worksheetId", action, entity, "entityId", "userId", "userName", "changeSet", "createdAt")
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, NOW())`,
+      [
+        id,
+        'RESTORE_VERSION',
+        'VERSION',
+        versionId,
+        userId,
+        userName,
+        JSON.stringify({
           restoredVersionId: versionId,
           restoredVersionNumber: version.versionNumber,
           backupVersionNumber: backupVersionNumber,
           restoredAt: new Date().toISOString()
         })
-      }
-    });
+      ]
+    );
 
+    await client.end();
     return NextResponse.json({
       success: true,
       data: {
@@ -196,7 +186,7 @@ export async function POST(
         restoredVersionId: versionId,
         backupVersionNumber: backupVersionNumber,
         restoredAt: new Date().toISOString(),
-        sheetsRestored: result.sheets.length,
+        sheetsRestored: newSheets.length,
         cellsRestored: versionData.sheets.reduce((total: number, sheet: any) =>
           total + (sheet.cells?.length || 0), 0)
       },
@@ -204,10 +194,12 @@ export async function POST(
     });
 
   } catch (error) {
+    try { await client.query('ROLLBACK'); } catch (_) {}
+    await client.end();
     console.error('Version restore error:', error);
     return NextResponse.json(
-      { 
-        success: false, 
+      {
+        success: false,
         error: 'Version geri yüklenirken hata oluştu',
         details: error instanceof Error ? error.message : 'Bilinmeyen hata'
       },

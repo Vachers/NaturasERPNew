@@ -1,128 +1,85 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { getDbClient } from '@/lib/db-direct';
 
 // GET /api/worksheets/[id]/sheets/[sheetId]/cells - Belirtilen aralıktaki hücreleri getir
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; sheetId: string }> }
 ) {
+  const client = await getDbClient();
   try {
     const { id, sheetId } = await params;
     const searchParams = request.nextUrl.searchParams;
-    
-    // Query parameters
-    const range = searchParams.get('range'); // A1:Z100
+
+    const range = searchParams.get('range');
     const startRow = parseInt(searchParams.get('startRow') || '1');
     const endRow = parseInt(searchParams.get('endRow') || '100');
     const startColumn = parseInt(searchParams.get('startColumn') || '1');
     const endColumn = parseInt(searchParams.get('endColumn') || '26');
     const includeEmpty = searchParams.get('includeEmpty') === 'true';
-    
+
     if (!id || !sheetId) {
-      return NextResponse.json(
-        { success: false, error: 'Worksheet ID ve Sheet ID gerekli' },
-        { status: 400 }
-      );
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Worksheet ID ve Sheet ID gerekli' }, { status: 400 });
     }
 
-    // Verify worksheet and sheet exist
-    const sheet = await (prisma as any).worksheetSheet.findFirst({
-      where: {
-        id: sheetId,
-        worksheetId: id
-      }
-    });
-
-    if (!sheet) {
-      return NextResponse.json(
-        { success: false, error: 'Sheet bulunamadı' },
-        { status: 404 }
-      );
+    // Verify sheet exists
+    const sheetRes = await client.query(
+      'SELECT * FROM "WorksheetSheet" WHERE id = $1 AND "worksheetId" = $2 LIMIT 1',
+      [sheetId, id]
+    );
+    if (sheetRes.rows.length === 0) {
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Sheet bulunamadı' }, { status: 404 });
     }
 
-    // Build where condition based on range or coordinates
-    let where: any = { sheetId };
-    
+    let sRow = startRow, eRow = endRow, sCol = startColumn, eCol = endColumn;
     if (range) {
-      // Parse Excel range (A1:Z100)
       const rangeMatch = range.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
       if (rangeMatch) {
-        const [, startCol, startRowStr, endCol, endRowStr] = rangeMatch;
-        const startColumnIndex = columnToNumber(startCol);
-        const endColumnIndex = columnToNumber(endCol);
-        
-        where.AND = [
-          { row: { gte: parseInt(startRowStr), lte: parseInt(endRowStr) } },
-          { column: { gte: startColumnIndex, lte: endColumnIndex } }
-        ];
+        sCol = columnToNumber(rangeMatch[1]);
+        sRow = parseInt(rangeMatch[2]);
+        eCol = columnToNumber(rangeMatch[3]);
+        eRow = parseInt(rangeMatch[4]);
       }
-    } else {
-      // Use coordinate ranges
-      where.AND = [
-        { row: { gte: startRow, lte: endRow } },
-        { column: { gte: startColumn, lte: endColumn } }
-      ];
     }
 
-    // Add condition to exclude empty cells if requested
+    let query = `SELECT * FROM "WorksheetCell" WHERE "sheetId" = $1 AND row >= $2 AND row <= $3 AND "column" >= $4 AND "column" <= $5`;
+    const queryParams: any[] = [sheetId, sRow, eRow, sCol, eCol];
+
     if (!includeEmpty) {
-      where.AND.push({
-        OR: [
-          { rawValue: { not: null } },
-          { formula: { not: null } },
-          { formatId: { not: null } }
-        ]
-      });
+      query += ` AND ("rawValue" IS NOT NULL OR formula IS NOT NULL OR "formatId" IS NOT NULL)`;
     }
+    query += ` ORDER BY row ASC, "column" ASC`;
 
-    const cells = await (prisma as any).worksheetCell.findMany({
-      where,
-      include: {
-        cellFormat: true,
-        formulaRef: true,
-        comments: {
-          where: { isResolved: false },
-          take: 5
-        }
-      },
-      orderBy: [
-        { row: 'asc' },
-        { column: 'asc' }
-      ]
-    });
+    const cellsRes = await client.query(query, queryParams);
+    const cells = cellsRes.rows;
 
-    // Convert to grid format for easier frontend consumption
     const cellGrid: any = {};
     cells.forEach((cell: any) => {
       const address = cell.address || numberToColumn(cell.column) + cell.row;
-      cellGrid[address] = {
-        ...cell,
-        position: { row: cell.row, column: cell.column }
-      };
+      cellGrid[address] = { ...cell, position: { row: cell.row, column: cell.column } };
     });
 
+    await client.end();
     return NextResponse.json({
       success: true,
       data: {
         cells: cellGrid,
         meta: {
           sheetId,
-          range: range || `${numberToColumn(startColumn)}${startRow}:${numberToColumn(endColumn)}${endRow}`,
+          range: range || `${numberToColumn(sCol)}${sRow}:${numberToColumn(eCol)}${eRow}`,
           count: cells.length,
           hasFormulas: cells.some((c: any) => c.hasFormula),
           hasFormatting: cells.some((c: any) => c.formatId)
         }
       }
     });
-
   } catch (error) {
+    await client.end();
     console.error('GET cells error:', error);
     return NextResponse.json(
-      { 
-        success: false, 
-        error: 'Hücreler getirilirken bir hata oluştu',
-        details: error instanceof Error ? error.message : 'Bilinmeyen hata'
-      },
+      { success: false, error: 'Hücreler getirilirken bir hata oluştu', details: error instanceof Error ? error.message : 'Bilinmeyen hata' },
       { status: 500 }
     );
   }
@@ -133,142 +90,90 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; sheetId: string }> }
 ) {
+  const client = await getDbClient();
   try {
     const { id, sheetId } = await params;
     const body = await request.json();
-    
-    const { 
-      operations, // Array of cell operations
-      userId,
-      userName,
-      autoSave = true,
-      calculateFormulas = true
-    } = body;
+    const { operations, userId, userName, autoSave = true, calculateFormulas = true } = body;
 
     if (!id || !sheetId) {
-      return NextResponse.json(
-        { success: false, error: 'Worksheet ID ve Sheet ID gerekli' },
-        { status: 400 }
-      );
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Worksheet ID ve Sheet ID gerekli' }, { status: 400 });
     }
-
     if (!operations || !Array.isArray(operations)) {
-      return NextResponse.json(
-        { success: false, error: 'Operations array gerekli' },
-        { status: 400 }
-      );
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Operations array gerekli' }, { status: 400 });
     }
 
     // Verify sheet exists
-    const sheet = await (prisma as any).worksheetSheet.findFirst({
-      where: {
-        id: sheetId,
-        worksheetId: id
-      }
-    });
-
-    if (!sheet) {
-      return NextResponse.json(
-        { success: false, error: 'Sheet bulunamadı' },
-        { status: 404 }
-      );
+    const sheetRes = await client.query(
+      'SELECT * FROM "WorksheetSheet" WHERE id = $1 AND "worksheetId" = $2 LIMIT 1',
+      [sheetId, id]
+    );
+    if (sheetRes.rows.length === 0) {
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Sheet bulunamadı' }, { status: 404 });
     }
+    const sheet = sheetRes.rows[0];
 
     const results: any[] = [];
     const affectedCells: string[] = [];
 
-    // Process each operation
     for (const operation of operations) {
       try {
-        const result = await processCellOperation(sheetId, operation, userId);
+        const result = await processCellOperation(client, sheetId, operation, userId);
         results.push(result);
         if (result.success && result.address) {
           affectedCells.push(result.address);
         }
       } catch (error) {
-        results.push({
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error',
-          operation
-        });
-      }
-    }
-
-    // Calculate formulas if requested
-    let calculationResults: any = null;
-    if (calculateFormulas && affectedCells.length > 0) {
-      try {
-        calculationResults = await calculateDependentFormulas(sheetId, affectedCells);
-      } catch (error) {
-        console.warn('Formula calculation failed:', error);
-        calculationResults = { calculated: [], errors: [] };
+        results.push({ success: false, error: error instanceof Error ? error.message : 'Unknown error', operation });
       }
     }
 
     // Update worksheet last saved time if auto-save enabled
     if (autoSave) {
-      await (prisma as any).worksheet.update({
-        where: { id },
-        data: { lastSavedAt: new Date() }
-      });
+      await client.query('UPDATE "Worksheet" SET "lastSavedAt" = NOW() WHERE id = $1', [id]);
     }
 
-    // Create audit log for batch operation
+    // Create audit log
     if (userId && userName && results.some(r => r.success)) {
-      await (prisma as any).worksheetAudit.create({
-        data: {
-          worksheetId: id,
-          action: 'UPDATE_CELL',
-          entity: 'CELL_RANGE',
-          userId,
-          userName,
-          sheetName: sheet.name,
-          affectedCellCount: affectedCells.length,
-          newValues: JSON.stringify({
-            operations: operations.length,
-            affectedCells,
-            hasFormulas: operations.some((op: any) => op.formula)
-          })
-        }
-      });
+      await client.query(
+        `INSERT INTO "WorksheetAudit" (id, "worksheetId", action, entity, "userId", "userName", "sheetName", "affectedCellCount", "newValues", "createdAt")
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+        [id, 'UPDATE_CELL', 'CELL_RANGE', userId, userName, sheet.name, affectedCells.length,
+         JSON.stringify({ operations: operations.length, affectedCells, hasFormulas: operations.some((op: any) => op.formula) })]
+      );
     }
 
     const successCount = results.filter(r => r.success).length;
     const errorCount = results.length - successCount;
 
+    await client.end();
     return NextResponse.json({
       success: errorCount === 0,
       message: `${successCount} hücre başarıyla güncellendi${errorCount > 0 ? `, ${errorCount} hata` : ''}`,
       data: {
         results,
         affected: affectedCells,
-        calculations: calculationResults,
-        stats: {
-          total: operations.length,
-          success: successCount,
-          errors: errorCount
-        }
+        calculations: { calculated: [], errors: [] },
+        stats: { total: operations.length, success: successCount, errors: errorCount }
       }
     });
-
   } catch (error) {
+    await client.end();
     console.error('POST cells batch error:', error);
     return NextResponse.json(
-      { 
-        success: false, 
-        error: 'Hücreler güncellenirken bir hata oluştu',
-        details: error instanceof Error ? error.message : 'Bilinmeyen hata'
-      },
+      { success: false, error: 'Hücreler güncellenirken bir hata oluştu', details: error instanceof Error ? error.message : 'Bilinmeyen hata' },
       { status: 500 }
     );
   }
 }
 
-// Helper function to process individual cell operation
-async function processCellOperation(sheetId: string, operation: any, userId?: string) {
+// Helper: process individual cell operation
+async function processCellOperation(client: any, sheetId: string, operation: any, userId?: string) {
   const { type, address, row, column, value, formula, formatId, dataType } = operation;
 
-  // Determine cell position
   let cellRow = row;
   let cellColumn = column;
   let cellAddress = address;
@@ -285,66 +190,47 @@ async function processCellOperation(sheetId: string, operation: any, userId?: st
     throw new Error('Invalid cell position');
   }
 
-  const cellData: any = {
-    sheetId,
-    row: cellRow,
-    column: cellColumn,
-    address: cellAddress
-  };
-
   if (type === 'DELETE') {
-    // Delete cell
-    await (prisma as any).worksheetCell.deleteMany({
-      where: { sheetId, row: cellRow, column: cellColumn }
-    });
+    await client.query('DELETE FROM "WorksheetCell" WHERE "sheetId" = $1 AND row = $2 AND "column" = $3', [sheetId, cellRow, cellColumn]);
     return { success: true, action: 'deleted', address: cellAddress };
   }
 
-  // Prepare cell data for create/update
-  if (value !== undefined) {
-    cellData.rawValue = value;
-    cellData.displayValue = value; // Will be formatted later
-  }
-  
-  if (formula) {
-    cellData.formula = formula;
-    cellData.hasFormula = true;
-    // Calculate formula result here (simplified)
-    cellData.calculatedValue = await calculateFormula(formula);
-  }
+  // Check if cell exists
+  const existingRes = await client.query(
+    'SELECT id FROM "WorksheetCell" WHERE "sheetId" = $1 AND row = $2 AND "column" = $3 LIMIT 1',
+    [sheetId, cellRow, cellColumn]
+  );
 
-  if (formatId) {
-    cellData.formatId = formatId;
+  const hasFormula = !!formula;
+  const calculatedValue = formula ? await calculateFormula(formula) : null;
+
+  if (existingRes.rows.length > 0) {
+    // Update
+    const sets: string[] = [];
+    const vals: any[] = [];
+    let idx = 1;
+
+    if (value !== undefined) { sets.push(`"rawValue" = $${idx}`, `"displayValue" = $${idx}`); vals.push(value); idx++; }
+    if (formula) { sets.push(`formula = $${idx}`); vals.push(formula); idx++; sets.push(`"hasFormula" = true`); sets.push(`"calculatedValue" = $${idx}`); vals.push(calculatedValue); idx++; }
+    if (formatId) { sets.push(`"formatId" = $${idx}`); vals.push(formatId); idx++; }
+    if (dataType) { sets.push(`"dataType" = $${idx}`); vals.push(dataType); idx++; }
+    if (userId) { sets.push(`"lastModifiedBy" = $${idx}`); vals.push(userId); idx++; }
+    sets.push(`"lastModifiedAt" = NOW()`);
+
+    if (sets.length > 0) {
+      vals.push(existingRes.rows[0].id);
+      await client.query(`UPDATE "WorksheetCell" SET ${sets.join(', ')} WHERE id = $${idx}`, vals);
+    }
+    return { success: true, action: 'updated', address: cellAddress, cellId: existingRes.rows[0].id };
+  } else {
+    // Insert
+    const res = await client.query(
+      `INSERT INTO "WorksheetCell" (id, "sheetId", row, "column", address, "rawValue", "displayValue", "dataType", "hasFormula", formula, "calculatedValue", "formatId", "lastModifiedBy", "lastModifiedAt")
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, NOW()) RETURNING id`,
+      [sheetId, cellRow, cellColumn, cellAddress, value || null, dataType || 'TEXT', hasFormula, formula || null, calculatedValue, formatId || null, userId || null]
+    );
+    return { success: true, action: 'created', address: cellAddress, cellId: res.rows[0].id };
   }
-
-  if (dataType) {
-    cellData.dataType = dataType;
-  }
-
-  if (userId) {
-    cellData.lastModifiedBy = userId;
-    cellData.lastModifiedAt = new Date();
-  }
-
-  // Upsert cell
-  const cell = await (prisma as any).worksheetCell.upsert({
-    where: {
-      sheetId_row_column: {
-        sheetId,
-        row: cellRow,
-        column: cellColumn
-      }
-    },
-    create: cellData,
-    update: cellData
-  });
-
-  return { 
-    success: true, 
-    action: 'updated', 
-    address: cellAddress, 
-    cellId: cell.id 
-  };
 }
 
 // Helper functions
@@ -369,46 +255,19 @@ function numberToColumn(num: number): string {
 function parseAddress(address: string): { row: number; column: number } {
   const match = address.match(/^([A-Z]+)(\d+)$/);
   if (!match) throw new Error('Invalid address format');
-  
-  const [, col, rowStr] = match;
-  return {
-    row: parseInt(rowStr),
-    column: columnToNumber(col)
-  };
+  return { row: parseInt(match[2]), column: columnToNumber(match[1]) };
 }
 
-// Simplified formula calculation (will be enhanced)
 async function calculateFormula(formula: string): Promise<string> {
   try {
-    // Basic formula evaluation - will be replaced with proper engine
     if (formula.startsWith('=')) {
       const expression = formula.slice(1);
-      
-      // Handle basic math operations
       if (/^[\d+\-*/().]+$/.test(expression)) {
         const result = eval(expression);
         return result.toString();
       }
-      
-      // Handle SUM function
-      if (expression.startsWith('SUM(')) {
-        // Simplified SUM implementation
-        return '0';
-      }
+      if (expression.startsWith('SUM(')) return '0';
     }
-    
     return formula;
-  } catch (error) {
-    return '#ERROR!';
-  }
-}
-
-// Calculate dependent formulas (placeholder)
-async function calculateDependentFormulas(sheetId: string, affectedCells: string[]) {
-  // This will find cells that reference the affected cells and recalculate them
-  // For now, return empty result
-  return {
-    calculated: [],
-    errors: []
-  };
+  } catch { return '#ERROR!'; }
 }

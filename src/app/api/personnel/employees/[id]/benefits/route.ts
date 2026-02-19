@@ -1,330 +1,93 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
-// GET /api/personnel/employees/[id]/benefits - Get employee benefits
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// GET
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient()
   try {
     const { id } = await params;
     const url = new URL(request.url);
     const status = url.searchParams.get('status');
     const category = url.searchParams.get('category');
 
-    // Check if employee exists
-    const employee = await prisma.employee.findUnique({
-      where: { id },
-      select: { 
-        id: true, 
-        firstName: true, 
-        lastName: true, 
-        code: true,
-        hireDate: true
-      }
-    });
+    const emp = await client.query('SELECT id, "firstName", "lastName", code, "hireDate" FROM employees WHERE id = $1', [id])
+    if (emp.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Çalışan bulunamadı' }, { status: 404 }); }
+    const employee = emp.rows[0]
 
-    if (!employee) {
-      return NextResponse.json(
-        { success: false, error: 'Çalışan bulunamadı' },
-        { status: 404 }
-      );
-    }
+    let conditions = [`eb."employeeId" = $1`]
+    const values: any[] = [id]
+    let idx = 2
+    if (status) { conditions.push(`eb.status = $${idx}`); values.push(status.toUpperCase()); idx++ }
 
-    const where: any = { employeeId: id };
-    
-    if (status) {
-      where.status = status.toUpperCase();
-    }
+    const result = await client.query(`
+      SELECT eb.*, json_build_object('id', bt.id, 'code', bt.code, 'name', bt.name, 'description', bt.description, 'category', bt.category, 'isMonetary', bt."isMonetary", 'taxable', bt.taxable, 'currency', bt.currency) as "benefitType"
+      FROM employee_benefits eb LEFT JOIN benefit_types bt ON eb."benefitTypeId" = bt.id
+      WHERE ${conditions.join(' AND ')} ORDER BY eb."assignedAt" DESC
+    `, values)
 
-    // Get employee benefits with benefit type details
-    const employeeBenefits = await prisma.employeeBenefit.findMany({
-      where,
-      include: {
-        benefitType: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            description: true,
-            category: true,
-            isMonetary: true,
-            taxable: true,
-            currency: true
-          }
-        }
-      },
-      orderBy: { assignedAt: 'desc' }
-    });
+    let benefits = result.rows
+    if (category) benefits = benefits.filter((b: any) => b.benefitType?.category === category.toUpperCase())
 
-    // Filter by category if specified
-    let filteredBenefits = employeeBenefits;
-    if (category) {
-      filteredBenefits = employeeBenefits.filter(
-        benefit => benefit.benefitType.category === category.toUpperCase()
-      );
-    }
+    const activeCount = benefits.filter((b: any) => b.status === 'ACTIVE').length
+    const totalMonthlyValue = benefits.filter((b: any) => b.status === 'ACTIVE' && b.benefitType?.isMonetary).reduce((s: number, b: any) => s + parseFloat(b.amount || 0), 0)
 
-    // Transform data for frontend
-    const transformedBenefits = filteredBenefits.map(benefit => ({
-      id: benefit.id,
-      benefitType: {
-        id: benefit.benefitType.id,
-        code: benefit.benefitType.code,
-        name: benefit.benefitType.name,
-        description: benefit.benefitType.description,
-        category: benefit.benefitType.category.toLowerCase(),
-        isMonetary: benefit.benefitType.isMonetary,
-        taxable: benefit.benefitType.taxable,
-        currency: benefit.benefitType.currency
-      },
-      startDate: benefit.startDate.toISOString(),
-      endDate: benefit.endDate?.toISOString() || null,
-      amount: benefit.amount,
-      currency: benefit.currency,
-      status: benefit.status.toLowerCase(),
-      notes: benefit.notes,
-      assignedBy: benefit.assignedBy,
-      assignedAt: benefit.assignedAt.toISOString(),
-      updatedAt: benefit.updatedAt.toISOString()
-    }));
-
-    // Calculate statistics
-    const activeCount = filteredBenefits.filter(b => b.status === 'ACTIVE').length;
-    const totalMonthlyValue = filteredBenefits
-      .filter(b => b.status === 'ACTIVE' && b.benefitType.isMonetary)
-      .reduce((sum, b) => sum + (b.amount || 0), 0);
-
-    const categoryCounts = filteredBenefits.reduce((acc: any, benefit) => {
-      const category = benefit.benefitType.category.toLowerCase();
-      acc[category] = (acc[category] || 0) + 1;
-      return acc;
-    }, {});
-
-    return NextResponse.json({
-      success: true,
-      data: transformedBenefits,
-      stats: {
-        totalBenefits: filteredBenefits.length,
-        activeBenefits: activeCount,
-        totalMonthlyValue,
-        categoryCounts,
-        employeeHireDate: employee.hireDate.toISOString(),
-        employeeTenureMonths: Math.floor(
-          (Date.now() - employee.hireDate.getTime()) / (1000 * 60 * 60 * 24 * 30)
-        )
-      }
-    });
+    await client.end()
+    return NextResponse.json({ success: true, data: benefits, stats: { totalBenefits: benefits.length, activeBenefits: activeCount, totalMonthlyValue, employeeHireDate: employee.hireDate, employeeTenureMonths: Math.floor((Date.now() - new Date(employee.hireDate).getTime()) / (1000 * 60 * 60 * 24 * 30)) } });
   } catch (error) {
     console.error('Error fetching employee benefits:', error);
-    return NextResponse.json(
-      { success: false, error: 'Personel yan hakları alınamadı' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Personel yan hakları alınamadı' }, { status: 500 });
   }
 }
 
-// POST /api/personnel/employees/[id]/benefits - Assign new benefit to employee
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// POST
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient()
   try {
     const { id } = await params;
     const body = await request.json();
-    
-    const {
-      benefitTypeId,
-      startDate,
-      endDate,
-      amount,
-      currency,
-      notes,
-      assignedBy
-    } = body;
+    const { benefitTypeId, startDate, endDate, amount, currency, notes, assignedBy } = body;
+    if (!benefitTypeId || !startDate || !assignedBy) { await client.end(); return NextResponse.json({ success: false, error: 'Yan hak türü, başlangıç tarihi ve atayan kişi gerekli' }, { status: 400 }); }
 
-    // Validate required fields
-    if (!benefitTypeId || !startDate || !assignedBy) {
-      return NextResponse.json(
-        { success: false, error: 'Yan hak türü, başlangıç tarihi ve atayan kişi gerekli' },
-        { status: 400 }
-      );
-    }
+    const empCheck = await client.query('SELECT id FROM employees WHERE id = $1', [id])
+    if (empCheck.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Çalışan bulunamadı' }, { status: 404 }); }
+    const btCheck = await client.query('SELECT id, currency FROM benefit_types WHERE id = $1', [benefitTypeId])
+    if (btCheck.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Yan hak türü bulunamadı' }, { status: 404 }); }
 
-    // Check if employee exists
-    const employee = await prisma.employee.findUnique({
-      where: { id },
-      select: { id: true, firstName: true, lastName: true }
-    });
+    const existing = await client.query(`SELECT id FROM employee_benefits WHERE "employeeId" = $1 AND "benefitTypeId" = $2 AND status = 'ACTIVE' AND "startDate" <= $3 AND ("endDate" IS NULL OR "endDate" >= $3)`, [id, benefitTypeId, new Date(startDate)])
+    if (existing.rows.length > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Bu yan hak türü için aktif bir atama zaten mevcut' }, { status: 409 }); }
 
-    if (!employee) {
-      return NextResponse.json(
-        { success: false, error: 'Çalışan bulunamadı' },
-        { status: 404 }
-      );
-    }
+    const result = await client.query(`INSERT INTO employee_benefits ("employeeId", "benefitTypeId", "startDate", "endDate", amount, currency, status, notes, "assignedBy", "assignedAt", "createdAt", "updatedAt") VALUES ($1,$2,$3,$4,$5,$6,'ACTIVE',$7,$8,NOW(),NOW(),NOW()) RETURNING *`, [id, benefitTypeId, new Date(startDate), endDate ? new Date(endDate) : null, amount ? parseFloat(amount) : null, currency || btCheck.rows[0].currency, notes, assignedBy])
 
-    // Check if benefit type exists
-    const benefitType = await prisma.benefitType.findUnique({
-      where: { id: benefitTypeId },
-      select: {
-        id: true,
-        name: true,
-        isMonetary: true,
-        currency: true,
-        minimumTenure: true
-      }
-    });
-
-    if (!benefitType) {
-      return NextResponse.json(
-        { success: false, error: 'Yan hak türü bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Check for existing active benefit of same type
-    const existingBenefit = await prisma.employeeBenefit.findFirst({
-      where: {
-        employeeId: id,
-        benefitTypeId,
-        status: 'ACTIVE',
-        startDate: { lte: new Date(startDate) },
-        OR: [
-          { endDate: null },
-          { endDate: { gte: new Date(startDate) } }
-        ]
-      }
-    });
-
-    if (existingBenefit) {
-      return NextResponse.json(
-        { success: false, error: 'Bu yan hak türü için aktif bir atama zaten mevcut' },
-        { status: 409 }
-      );
-    }
-
-    // Create benefit assignment
-    const employeeBenefit = await prisma.employeeBenefit.create({
-      data: {
-        employeeId: id,
-        benefitTypeId,
-        startDate: new Date(startDate),
-        endDate: endDate ? new Date(endDate) : null,
-        amount: amount ? parseFloat(amount) : null,
-        currency: currency || benefitType.currency,
-        status: 'ACTIVE',
-        notes,
-        assignedBy
-      },
-      include: {
-        benefitType: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            category: true,
-            isMonetary: true
-          }
-        }
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        id: employeeBenefit.id,
-        benefitType: {
-          id: employeeBenefit.benefitType.id,
-          name: employeeBenefit.benefitType.name,
-          category: employeeBenefit.benefitType.category.toLowerCase()
-        },
-        startDate: employeeBenefit.startDate.toISOString(),
-        endDate: employeeBenefit.endDate?.toISOString() || null,
-        amount: employeeBenefit.amount,
-        currency: employeeBenefit.currency,
-        status: employeeBenefit.status.toLowerCase(),
-        assignedAt: employeeBenefit.assignedAt.toISOString()
-      },
-      message: 'Yan hak başarıyla atandı'
-    });
+    await client.end()
+    return NextResponse.json({ success: true, data: result.rows[0], message: 'Yan hak başarıyla atandı' });
   } catch (error) {
     console.error('Error assigning employee benefit:', error);
-    return NextResponse.json(
-      { success: false, error: 'Yan hak atanamadı' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Yan hak atanamadı' }, { status: 500 });
   }
 }
 
-// PUT /api/personnel/employees/[id]/benefits - Update benefit status or details
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// PUT
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient()
   try {
     const { id } = await params;
     const body = await request.json();
-    
     const { benefitId, status, endDate, amount, notes } = body;
+    if (!benefitId || !status) { await client.end(); return NextResponse.json({ success: false, error: 'Yan hak ID ve durum gerekli' }, { status: 400 }); }
 
-    if (!benefitId || !status) {
-      return NextResponse.json(
-        { success: false, error: 'Yan hak ID ve durum gerekli' },
-        { status: 400 }
-      );
-    }
+    const existing = await client.query('SELECT * FROM employee_benefits WHERE id = $1 AND "employeeId" = $2', [benefitId, id])
+    if (existing.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Yan hak kaydı bulunamadı' }, { status: 404 }); }
+    const ex = existing.rows[0]
 
-    // Check if benefit belongs to employee
-    const existingBenefit = await prisma.employeeBenefit.findFirst({
-      where: {
-        id: benefitId,
-        employeeId: id
-      }
-    });
+    const result = await client.query(`UPDATE employee_benefits SET status = $1, "endDate" = $2, amount = $3, notes = $4, "updatedAt" = NOW() WHERE id = $5 RETURNING *`, [status.toUpperCase(), endDate ? new Date(endDate) : ex.endDate, amount !== undefined ? parseFloat(amount) : ex.amount, notes !== undefined ? notes : ex.notes, benefitId])
 
-    if (!existingBenefit) {
-      return NextResponse.json(
-        { success: false, error: 'Yan hak kaydı bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Update benefit
-    const updatedBenefit = await prisma.employeeBenefit.update({
-      where: { id: benefitId },
-      data: {
-        status: status.toUpperCase(),
-        endDate: endDate ? new Date(endDate) : existingBenefit.endDate,
-        amount: amount !== undefined ? parseFloat(amount) : existingBenefit.amount,
-        notes: notes !== undefined ? notes : existingBenefit.notes
-      },
-      include: {
-        benefitType: {
-          select: {
-            name: true,
-            category: true
-          }
-        }
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        id: updatedBenefit.id,
-        status: updatedBenefit.status.toLowerCase(),
-        endDate: updatedBenefit.endDate?.toISOString() || null,
-        amount: updatedBenefit.amount,
-        updatedAt: updatedBenefit.updatedAt.toISOString()
-      },
-      message: 'Yan hak durumu güncellendi'
-    });
+    await client.end()
+    return NextResponse.json({ success: true, data: result.rows[0], message: 'Yan hak durumu güncellendi' });
   } catch (error) {
     console.error('Error updating employee benefit:', error);
-    return NextResponse.json(
-      { success: false, error: 'Yan hak durumu güncellenemedi' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Yan hak durumu güncellenemedi' }, { status: 500 });
   }
 }

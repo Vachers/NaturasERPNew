@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 import { z } from 'zod'
 
 const UpdateQualityCheckSchema = z.object({
@@ -23,60 +23,71 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const client = await getDbClient()
+  
   try {
     const { id } = await params
-    const qualityCheck = await prisma.qualityControlCheck.findUnique({
-      where: { id },
-      include: {
-        execution: {
-          include: {
-            recipe: {
-              select: {
-                id: true,
-                code: true,
-                name: true,
-                version: true,
-                category: true,
-                targetProduct: true,
-                targetProtein: true,
-                targetFat: true,
-                targetMoisture: true,
-                targetAsh: true,
-              }
-            },
-            items: {
-              select: {
-                id: true,
-                actualPercentage: true,
-                status: true,
-                bunkerConfig: {
-                  select: {
-                    id: true,
-                    name: true,
-                    bunkerNumber: true,
-                    product: {
-                      select: {
-                        id: true,
-                        code: true,
-                        name: true,
-                      }
-                    }
-                  }
-                }
-              },
-              orderBy: { bunkerConfig: { bunkerNumber: 'asc' } }
-            }
-          }
-        }
-      }
-    })
+    
+    const qualityCheckQuery = `
+      SELECT 
+        dqc.*,
+        json_build_object(
+          'id', de.id,
+          'executionCode', de."executionCode",
+          'status', de.status,
+          'recipe', json_build_object(
+            'id', dr.id,
+            'code', dr.code,
+            'name', dr.name,
+            'version', dr.version,
+            'category', dr.category,
+            'targetProduct', dr."targetProduct",
+            'targetProtein', dr."targetProtein",
+            'targetFat', dr."targetFat",
+            'targetMoisture', dr."targetMoisture",
+            'targetAsh', dr."targetAsh"
+          ),
+          'items', (
+            SELECT json_agg(
+              json_build_object(
+                'id', dei.id,
+                'actualPercentage', dei."actualPercentage",
+                'status', dei.status,
+                'bunkerConfig', json_build_object(
+                  'id', abc.id,
+                  'name', abc.name,
+                  'bunkerNumber', abc."bunkerNumber",
+                  'product', json_build_object(
+                    'id', p.id,
+                    'code', p.code,
+                    'name', p.name
+                  )
+                )
+              ) ORDER BY abc."bunkerNumber" ASC
+            )
+            FROM "DosageExecutionItem" dei
+            LEFT JOIN "AdvancedBunkerConfig" abc ON dei."bunkerConfigId" = abc.id
+            LEFT JOIN products p ON abc."productId" = p.id
+            WHERE dei."executionId" = de.id
+          )
+        ) as execution
+      FROM "DosageQualityCheck" dqc
+      LEFT JOIN "DosageExecution" de ON dqc."executionId" = de.id
+      LEFT JOIN "DosageRecipe" dr ON de."recipeId" = dr.id
+      WHERE dqc.id = $1
+    `
+    
+    const result = await client.query(qualityCheckQuery, [id])
+    await client.end()
 
-    if (!qualityCheck) {
+    if (result.rows.length === 0) {
       return NextResponse.json(
         { error: 'Quality check not found' },
         { status: 404 }
       )
     }
+
+    const qualityCheck = result.rows[0]
 
     // Calculate quality metrics
     const qualityMetrics = {
@@ -117,6 +128,7 @@ export async function GET(
     })
   } catch (error) {
     console.error('Error fetching quality check:', error)
+    await client.end()
     return NextResponse.json(
       { error: 'Failed to fetch quality check' },
       { status: 500 }
@@ -129,27 +141,28 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const client = await getDbClient()
+  
   try {
     const { id } = await params
     const body = await request.json()
     const validatedData = UpdateQualityCheckSchema.parse(body)
 
     // Check if quality check exists
-    const existingCheck = await prisma.qualityControlCheck.findUnique({
-      where: { id },
-      include: {
-        execution: {
-          select: { id: true, status: true }
-        }
-      }
-    })
+    const existingResult = await client.query(
+      'SELECT id, status FROM "DosageQualityCheck" WHERE id = $1',
+      [id]
+    )
 
-    if (!existingCheck) {
+    if (existingResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { error: 'Quality check not found' },
         { status: 404 }
       )
     }
+
+    const existingCheck = existingResult.rows[0]
 
     // Auto-calculate score based on result if provided
     let calculatedScore = validatedData.score
@@ -175,43 +188,117 @@ export async function PUT(
       completedAt = new Date()
     }
 
-    const updateData: any = {
-      ...validatedData,
-      updatedAt: new Date(),
-    }
+    // Build update query
+    const updateFields: string[] = []
+    const updateValues: any[] = []
+    let paramIndex = 1
 
+    if (validatedData.result !== undefined) {
+      updateFields.push(`result = $${paramIndex}`)
+      updateValues.push(validatedData.result)
+      paramIndex++
+    }
+    if (validatedData.status !== undefined) {
+      updateFields.push(`status = $${paramIndex}`)
+      updateValues.push(validatedData.status)
+      paramIndex++
+    }
     if (calculatedScore !== undefined) {
-      updateData.score = calculatedScore
+      updateFields.push(`score = $${paramIndex}`)
+      updateValues.push(calculatedScore)
+      paramIndex++
     }
-
+    if (validatedData.deviationFromTarget !== undefined) {
+      updateFields.push(`"deviationFromTarget" = $${paramIndex}`)
+      updateValues.push(validatedData.deviationFromTarget)
+      paramIndex++
+    }
+    if (validatedData.laboratoryResultId !== undefined) {
+      updateFields.push(`"laboratoryResultId" = $${paramIndex}`)
+      updateValues.push(validatedData.laboratoryResultId)
+      paramIndex++
+    }
     if (completedAt) {
-      updateData.completedAt = completedAt
+      updateFields.push(`"completedAt" = $${paramIndex}`)
+      updateValues.push(completedAt)
+      paramIndex++
+    }
+    if (validatedData.reviewedBy !== undefined) {
+      updateFields.push(`"reviewedBy" = $${paramIndex}`)
+      updateValues.push(validatedData.reviewedBy)
+      paramIndex++
+    }
+    if (validatedData.reviewNotes !== undefined) {
+      updateFields.push(`"reviewNotes" = $${paramIndex}`)
+      updateValues.push(validatedData.reviewNotes)
+      paramIndex++
+    }
+    if (validatedData.correctiveAction !== undefined) {
+      updateFields.push(`"correctiveAction" = $${paramIndex}`)
+      updateValues.push(validatedData.correctiveAction)
+      paramIndex++
+    }
+    if (validatedData.notes !== undefined) {
+      updateFields.push(`notes = $${paramIndex}`)
+      updateValues.push(validatedData.notes)
+      paramIndex++
+    }
+    if (validatedData.checkLocation !== undefined) {
+      updateFields.push(`"checkLocation" = $${paramIndex}`)
+      updateValues.push(validatedData.checkLocation)
+      paramIndex++
+    }
+    if (validatedData.samplingMethod !== undefined) {
+      updateFields.push(`"samplingMethod" = $${paramIndex}`)
+      updateValues.push(validatedData.samplingMethod)
+      paramIndex++
+    }
+    if (validatedData.operatorName !== undefined) {
+      updateFields.push(`"operatorName" = $${paramIndex}`)
+      updateValues.push(validatedData.operatorName)
+      paramIndex++
     }
 
-    const updatedCheck = await prisma.qualityControlCheck.update({
-      where: { id },
-      data: updateData,
-      include: {
-        execution: {
-          select: {
-            id: true,
-            executionCode: true,
-            status: true,
-            recipe: {
-              select: {
-                id: true,
-                code: true,
-                name: true,
-              }
-            }
-          }
-        }
-      }
-    })
+    updateFields.push(`"updatedAt" = NOW()`)
+    updateValues.push(id)
+
+    const updateQuery = `
+      UPDATE "DosageQualityCheck" 
+      SET ${updateFields.join(', ')}
+      WHERE id = $${paramIndex}
+      RETURNING *
+    `
+
+    await client.query(updateQuery, updateValues)
+
+    // Fetch with relations
+    const fullQuery = `
+      SELECT 
+        dqc.*,
+        json_build_object(
+          'id', de.id,
+          'executionCode', de."executionCode",
+          'status', de.status,
+          'recipe', json_build_object(
+            'id', dr.id,
+            'code', dr.code,
+            'name', dr.name
+          )
+        ) as execution
+      FROM "DosageQualityCheck" dqc
+      LEFT JOIN "DosageExecution" de ON dqc."executionId" = de.id
+      LEFT JOIN "DosageRecipe" dr ON de."recipeId" = dr.id
+      WHERE dqc.id = $1
+    `
+    const fullResult = await client.query(fullQuery, [id])
+    const updatedCheck = fullResult.rows[0]
+
+    await client.end()
 
     return NextResponse.json(updatedCheck)
   } catch (error) {
     console.error('Error updating quality check:', error)
+    await client.end()
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -232,27 +319,30 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const client = await getDbClient()
+  
   try {
     const { id } = await params
+    
     // Check if quality check exists
-    const existingCheck = await prisma.qualityControlCheck.findUnique({
-      where: { id },
-      include: {
-        execution: {
-          select: { status: true }
-        }
-      }
-    })
+    const existingResult = await client.query(
+      'SELECT id, status FROM "DosageQualityCheck" WHERE id = $1',
+      [id]
+    )
 
-    if (!existingCheck) {
+    if (existingResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { error: 'Quality check not found' },
         { status: 404 }
       )
     }
 
+    const existingCheck = existingResult.rows[0]
+
     // Don't allow deletion of completed quality checks for audit trail
     if (existingCheck.status === 'COMPLETED') {
+      await client.end()
       return NextResponse.json(
         { 
           error: 'Cannot delete completed quality check',
@@ -263,9 +353,8 @@ export async function DELETE(
     }
 
     // Delete quality check
-    await prisma.qualityControlCheck.delete({
-      where: { id }
-    })
+    await client.query('DELETE FROM "DosageQualityCheck" WHERE id = $1', [id])
+    await client.end()
 
     return NextResponse.json(
       { message: 'Quality check deleted successfully' },
@@ -273,6 +362,7 @@ export async function DELETE(
     )
   } catch (error) {
     console.error('Error deleting quality check:', error)
+    await client.end()
     return NextResponse.json(
       { error: 'Failed to delete quality check' },
       { status: 500 }

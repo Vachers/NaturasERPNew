@@ -1,72 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
-import { readFile, unlink } from 'fs/promises';
+import { getDbClient } from '@/lib/db-direct';
+import { unlink } from 'fs/promises';
 import { join } from 'path';
 import { existsSync } from 'fs';
 
-const prisma = new PrismaClient();
-
-// DELETE - Delete employee document
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string; documentId: string }> }
-) {
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string; documentId: string }> }) {
+  const client = await getDbClient()
   try {
     const { id: employeeId, documentId } = await params;
+    const emp = await client.query('SELECT id FROM employees WHERE id = $1', [employeeId])
+    if (emp.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, message: 'Çalışan bulunamadı' }, { status: 404 }); }
 
-    // Verify employee exists
-    const employee = await prisma.employee.findUnique({
-      where: { id: employeeId },
-    });
+    const doc = await client.query('SELECT * FROM employee_documents WHERE id = $1 AND "employeeId" = $2', [documentId, employeeId])
+    if (doc.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, message: 'Belge bulunamadı' }, { status: 404 }); }
 
-    if (!employee) {
-      return NextResponse.json(
-        { success: false, message: 'Çalışan bulunamadı' },
-        { status: 404 }
-      );
-    }
+    const filePath = join(process.cwd(), doc.rows[0].filePath);
+    if (existsSync(filePath)) { try { await unlink(filePath); } catch (e) { console.error('Error deleting physical file:', e); } }
 
-    // Find the document
-    const document = await prisma.employeeDocument.findFirst({
-      where: {
-        id: documentId,
-        employeeId,
-      },
-    });
-
-    if (!document) {
-      return NextResponse.json(
-        { success: false, message: 'Belge bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Delete physical file if exists
-    const filePath = join(process.cwd(), document.filePath);
-    if (existsSync(filePath)) {
-      try {
-        await unlink(filePath);
-      } catch (error) {
-        console.error('Error deleting physical file:', error);
-        // Continue with database deletion even if physical file deletion fails
-      }
-    }
-
-    // Delete from database
-    await prisma.employeeDocument.delete({
-      where: { id: documentId },
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: 'Belge başarıyla silindi',
-    });
-
+    await client.query('DELETE FROM employee_documents WHERE id = $1', [documentId])
+    await client.end()
+    return NextResponse.json({ success: true, message: 'Belge başarıyla silindi' });
   } catch (error) {
     console.error('Error deleting document:', error);
-    return NextResponse.json(
-      { success: false, message: 'Belge silinirken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, message: 'Belge silinirken hata oluştu' }, { status: 500 });
   }
 }

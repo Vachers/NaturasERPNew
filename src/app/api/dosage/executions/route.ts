@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 import { z } from 'zod'
 
 const CreateExecutionSchema = z.object({
@@ -21,326 +21,203 @@ const CreateExecutionSchema = z.object({
   notes: z.string().optional(),
 })
 
-const UpdateExecutionSchema = z.object({
-  status: z.enum(['PLANNED', 'READY', 'EXECUTING', 'PAUSED', 'COMPLETED', 'FAILED', 'CANCELLED']).optional(),
-  actualBatchSize: z.number().positive().optional(),
-  startTime: z.string().datetime().optional(),
-  endTime: z.string().datetime().optional(),
-  actualDuration: z.number().optional(),
-  actualProtein: z.number().optional(),
-  actualFat: z.number().optional(),
-  actualMoisture: z.number().optional(),
-  actualAsh: z.number().optional(),
-  efficiency: z.number().min(0).max(100).optional(),
-  accuracy: z.number().min(0).max(100).optional(),
-  qualityScore: z.number().min(0).max(100).optional(),
-  wastageAmount: z.number().optional(),
-  notes: z.string().optional(),
-  failureReason: z.string().optional(),
-})
-
-// GET /api/dosage/executions - List executions with advanced filtering
+// GET /api/dosage/executions - List executions
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const { searchParams } = new URL(request.url)
-    
-    // Pagination
     const page = parseInt(searchParams.get('page') || '1')
     const limit = Math.min(parseInt(searchParams.get('limit') || '20'), 100)
     const offset = (page - 1) * limit
 
-    // Filters
     const recipeId = searchParams.get('recipeId')
     const status = searchParams.get('status')
     const operatorName = searchParams.get('operatorName')
     const priority = searchParams.get('priority')
     const dateFrom = searchParams.get('dateFrom')
     const dateTo = searchParams.get('dateTo')
-    const shiftInfo = searchParams.get('shiftInfo')
-    
-    // Search
     const search = searchParams.get('search')
-    
-    // Sorting
     const sortBy = searchParams.get('sortBy') || 'createdAt'
-    const sortOrder = searchParams.get('sortOrder') || 'desc'
+    const sortOrder = searchParams.get('sortOrder') === 'asc' ? 'ASC' : 'DESC'
 
-    // Advanced filters
-    const minEfficiency = parseFloat(searchParams.get('minEfficiency') || '0')
-    const maxWastage = parseFloat(searchParams.get('maxWastage') || '999999')
-    const qualityScoreMin = parseFloat(searchParams.get('qualityScoreMin') || '0')
+    const conditions: string[] = ['1=1']
+    const params: any[] = []
+    let idx = 1
 
-    // Build where clause
-    const where: any = {}
-
-    if (recipeId) where.recipeId = recipeId
-    if (status) where.status = status
-    if (operatorName) where.operatorName = { contains: operatorName, mode: 'insensitive' }
-    if (priority) where.priority = priority
-    if (shiftInfo) where.shiftInfo = { contains: shiftInfo, mode: 'insensitive' }
-    if (minEfficiency > 0) where.efficiency = { gte: minEfficiency }
-    if (maxWastage < 999999) where.wastageAmount = { lte: maxWastage }
-    if (qualityScoreMin > 0) where.qualityScore = { gte: qualityScoreMin }
-
-    if (dateFrom || dateTo) {
-      where.createdAt = {}
-      if (dateFrom) where.createdAt.gte = new Date(dateFrom)
-      if (dateTo) where.createdAt.lte = new Date(dateTo)
-    }
-
+    if (recipeId) { conditions.push(`e."recipeId" = $${idx++}`); params.push(recipeId) }
+    if (status) { conditions.push(`e.status = $${idx++}`); params.push(status) }
+    if (operatorName) { conditions.push(`e."operatorName" ILIKE $${idx++}`); params.push(`%${operatorName}%`) }
+    if (priority) { conditions.push(`e.priority = $${idx++}`); params.push(priority) }
+    if (dateFrom) { conditions.push(`e."createdAt" >= $${idx++}`); params.push(new Date(dateFrom)) }
+    if (dateTo) { conditions.push(`e."createdAt" <= $${idx++}`); params.push(new Date(dateTo)) }
     if (search) {
-      where.OR = [
-        { executionCode: { contains: search, mode: 'insensitive' } },
-        { operatorName: { contains: search, mode: 'insensitive' } },
-        { notes: { contains: search, mode: 'insensitive' } },
-        { recipe: { name: { contains: search, mode: 'insensitive' } } },
-        { recipe: { code: { contains: search, mode: 'insensitive' } } }
-      ]
+      conditions.push(`(e."executionCode" ILIKE $${idx} OR e."operatorName" ILIKE $${idx} OR e.notes ILIKE $${idx} OR r.name ILIKE $${idx} OR r.code ILIKE $${idx})`)
+      params.push(`%${search}%`); idx++
     }
 
-    const [executions, totalCount] = await Promise.all([
-      prisma.dosageExecution.findMany({
-        where,
-        include: {
-          recipe: {
-            select: {
-              id: true,
-              code: true,
-              name: true,
-              version: true,
-              recipeType: true,
-              category: true,
-              batchSize: true,
-              unit: true,
-            }
-          },
-          items: {
-            include: {
-              bunkerConfig: {
-                select: {
-                  id: true,
-                  bunkerNumber: true,
-                  name: true,
-                  product: {
-                    select: {
-                      id: true,
-                      code: true,
-                      name: true,
-                    }
-                  }
-                }
-              }
-            },
-            orderBy: { bunkerConfig: { bunkerNumber: 'asc' } }
-          },
-          qualityChecks: {
-            select: {
-              id: true,
-              checkType: true,
-              result: true,
-              score: true,
-              status: true,
-              createdAt: true,
-            },
-            orderBy: { createdAt: 'desc' },
-            take: 3
-          },
-          _count: {
-            select: {
-              items: true,
-              qualityChecks: true,
-            }
-          }
-        },
-        orderBy: { [sortBy]: sortOrder },
-        skip: offset,
-        take: limit,
-      }),
-      prisma.dosageExecution.count({ where })
+    const whereClause = conditions.join(' AND ')
+    const allowedSorts: Record<string, string> = {
+      createdAt: 'e."createdAt"', status: 'e.status', efficiency: 'e.efficiency',
+      operatorName: 'e."operatorName"', executionCode: 'e."executionCode"'
+    }
+    const orderCol = allowedSorts[sortBy] || 'e."createdAt"'
+
+    const [dataRes, countRes, statsRes] = await Promise.all([
+      client.query(
+        `SELECT e.*,
+          json_build_object('id', r.id, 'code', r.code, 'name', r.name, 'version', r.version,
+            'recipeType', r."recipeType", 'category', r.category, 'batchSize', r."batchSize", 'unit', r.unit
+          ) as recipe,
+          (SELECT COUNT(*) FROM "DosageExecutionItem" WHERE "executionId" = e.id) as items_count,
+          (SELECT COUNT(*) FROM "QualityControlCheck" WHERE "executionId" = e.id) as quality_checks_count,
+          COALESCE((SELECT json_agg(json_build_object(
+            'id', qc.id, 'checkType', qc."checkType", 'result', qc.result, 'score', qc.score, 'status', qc.status, 'createdAt', qc."createdAt"
+          ) ORDER BY qc."createdAt" DESC) FROM (SELECT * FROM "QualityControlCheck" WHERE "executionId" = e.id ORDER BY "createdAt" DESC LIMIT 3) qc), '[]') as "qualityChecks"
+        FROM "DosageExecution" e
+        LEFT JOIN "DosageRecipe" r ON e."recipeId" = r.id
+        WHERE ${whereClause}
+        ORDER BY ${orderCol} ${sortOrder}
+        LIMIT $${idx} OFFSET $${idx + 1}`,
+        [...params, limit, offset]
+      ),
+      client.query(`SELECT COUNT(*) FROM "DosageExecution" e LEFT JOIN "DosageRecipe" r ON e."recipeId" = r.id WHERE ${whereClause}`, params),
+      client.query(
+        `SELECT AVG(efficiency) as avg_eff, AVG(accuracy) as avg_acc, AVG("qualityScore") as avg_qs,
+                SUM("actualBatchSize") as total_batch, SUM("wastePercentage") as total_waste, COUNT(*) as total
+         FROM "DosageExecution" e LEFT JOIN "DosageRecipe" r ON e."recipeId" = r.id WHERE ${whereClause}`, params
+      )
     ])
 
-    // Calculate summary statistics
-    const stats = await prisma.dosageExecution.aggregate({
-      where,
-      _avg: {
-        efficiency: true,
-        accuracy: true,
-        qualityScore: true,
-      },
-      _sum: {
-        actualBatchSize: true,
-        wastePercentage: true,
-      },
-      _count: {
-        _all: true,
-      }
-    })
+    const totalCount = parseInt(countRes.rows[0].count)
+    const st = statsRes.rows[0]
 
+    // Parse qualityChecks from JSON string if needed
+    const executions = dataRes.rows.map((row: any) => ({
+      ...row,
+      _count: { items: parseInt(row.items_count) || 0, qualityChecks: parseInt(row.quality_checks_count) || 0 }
+    }))
+
+    await client.end()
     return NextResponse.json({
       executions,
       pagination: {
-        page,
-        limit,
-        totalCount,
+        page, limit, totalCount,
         totalPages: Math.ceil(totalCount / limit),
         hasNext: page < Math.ceil(totalCount / limit),
         hasPrev: page > 1,
       },
       stats: {
-        averageEfficiency: stats._avg?.efficiency || 0,
-        averageAccuracy: stats._avg?.accuracy || 0,
-        averageQualityScore: stats._avg?.qualityScore || 0,
-        totalBatchSize: stats._sum?.actualBatchSize || 0,
-        totalWastage: stats._sum?.wastePercentage || 0,
-        totalExecutions: stats._count?._all || 0,
+        averageEfficiency: parseFloat(st.avg_eff) || 0,
+        averageAccuracy: parseFloat(st.avg_acc) || 0,
+        averageQualityScore: parseFloat(st.avg_qs) || 0,
+        totalBatchSize: parseFloat(st.total_batch) || 0,
+        totalWastage: parseFloat(st.total_waste) || 0,
+        totalExecutions: parseInt(st.total) || 0,
       }
     })
   } catch (error) {
+    await client.end()
     console.error('Error fetching executions:', error)
-    return NextResponse.json(
-      { error: 'Failed to fetch executions' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Failed to fetch executions' }, { status: 500 })
   }
 }
 
 // POST /api/dosage/executions - Create new execution
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await request.json()
     const validatedData = CreateExecutionSchema.parse(body)
 
     // Verify recipe exists and is active
-    const recipe = await prisma.dosageRecipe.findUnique({
-      where: { id: validatedData.recipeId },
-      include: {
-        items: {
-          include: {
-            bunkerConfig: {
-              select: {
-                id: true,
-                bunkerNumber: true,
-                isActive: true,
-                optimalLevel: true,
-                capacity: true,
-                product: {
-                  select: {
-                    id: true,
-                    code: true,
-                    name: true,
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    })
+    const recipeRes = await client.query(
+      `SELECT r.*, COALESCE((SELECT json_agg(json_build_object(
+          'id', ri.id, 'bunkerConfigId', ri."bunkerConfigId", 'targetPercentage', ri."targetPercentage",
+          'bunkerConfig', json_build_object('id', b.id, 'bunkerNumber', b."bunkerNumber", 'name', b.name,
+            'isActive', b."isActive", 'optimalLevel', b."optimalLevel", 'capacity', b.capacity,
+            'product', json_build_object('id', p.id, 'code', p.code, 'name', p.name))
+        )) FROM "DosageRecipeItem" ri
+        LEFT JOIN "AdvancedBunkerConfig" b ON ri."bunkerConfigId" = b.id
+        LEFT JOIN "Product" p ON b."productId" = p.id
+        WHERE ri."recipeId" = r.id), '[]') as items
+       FROM "DosageRecipe" r WHERE r.id = $1`,
+      [validatedData.recipeId]
+    )
 
-    if (!recipe) {
-      return NextResponse.json(
-        { error: 'Recipe not found' },
-        { status: 404 }
-      )
+    if (recipeRes.rows.length === 0) {
+      await client.end()
+      return NextResponse.json({ error: 'Recipe not found' }, { status: 404 })
     }
 
+    const recipe = recipeRes.rows[0]
     if (!recipe.isActive) {
-      return NextResponse.json(
-        { error: 'Recipe is not active' },
-        { status: 400 }
-      )
+      await client.end()
+      return NextResponse.json({ error: 'Recipe is not active' }, { status: 400 })
     }
 
-    // Check bunker availability and levels
-    const insufficientBunkers = recipe.items.filter(item => {
+    const items = typeof recipe.items === 'string' ? JSON.parse(recipe.items) : recipe.items
+
+    // Check bunker availability
+    const insufficientBunkers = items.filter((item: any) => {
       const bunker = item.bunkerConfig
       if (!bunker.isActive) return true
-      
       const requiredAmount = (validatedData.plannedBatchSize * item.targetPercentage) / 100
-      const availableAmount = (bunker.optimalLevel || 0) / 100 * bunker.capacity
-      
+      const availableAmount = ((bunker.optimalLevel || 0) / 100) * bunker.capacity
       return availableAmount < requiredAmount
     })
 
     if (insufficientBunkers.length > 0) {
-      return NextResponse.json(
-        { 
-          error: 'Insufficient material in bunkers',
-          details: insufficientBunkers.map(item => ({
-            bunkerNumber: item.bunkerConfig.bunkerNumber,
-            product: item.bunkerConfig.product?.name,
-            required: (validatedData.plannedBatchSize * item.targetPercentage) / 100,
-            available: ((item.bunkerConfig.optimalLevel || 0) / 100) * item.bunkerConfig.capacity
-          }))
-        },
-        { status: 400 }
-      )
+      await client.end()
+      return NextResponse.json({
+        error: 'Insufficient material in bunkers',
+        details: insufficientBunkers.map((item: any) => ({
+          bunkerNumber: item.bunkerConfig.bunkerNumber,
+          product: item.bunkerConfig.product?.name,
+          required: (validatedData.plannedBatchSize * item.targetPercentage) / 100,
+          available: ((item.bunkerConfig.optimalLevel || 0) / 100) * item.bunkerConfig.capacity
+        }))
+      }, { status: 400 })
     }
 
-    // Generate execution code if not provided
-    const executionCode = validatedData.executionCode || 
-      `EXE-${recipe.code}-${Date.now().toString().slice(-6)}`
+    const executionCode = validatedData.executionCode || `EXE-${recipe.code}-${Date.now().toString().slice(-6)}`
 
-    // Create execution with transaction
-    const execution = await prisma.$transaction(async (tx) => {
-      // Create execution
-      const newExecution = await tx.dosageExecution.create({
-        data: {
-          recipeId: validatedData.recipeId,
-          executionCode,
-          batchNumber: `BATCH-${Date.now().toString().slice(-6)}`,
-          operatorName: validatedData.operatorName,
-          shiftId: validatedData.shiftInfo,
-          plannedBatchSize: validatedData.plannedBatchSize,
-          plannedStartTime: new Date(),
-          status: 'PLANNED' as any,
-        },
-        include: {
-          recipe: {
-            select: {
-              id: true,
-              code: true,
-              name: true,
-              version: true,
-            }
-          }
-        }
-      })
+    await client.query('BEGIN')
 
-      // Create execution details for each recipe item
-      const executionItems = await Promise.all(
-        recipe.items.map(async (item) => {
-          const plannedAmount = (validatedData.plannedBatchSize * item.targetPercentage) / 100
-          
-          return await tx.dosageExecutionItem.create({
-            data: {
-              executionId: newExecution.id,
-              bunkerConfigId: item.bunkerConfigId,
-              plannedPercentage: item.targetPercentage,
-              plannedAmount,
-              status: 'PENDING' as any,
-            }
-          })
-        })
-      )
-
-      return { ...newExecution, items: executionItems }
-    })
-
-    return NextResponse.json(execution, { status: 201 })
-  } catch (error) {
-    console.error('Error creating execution:', error)
-    
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: 'Validation error', details: error.issues },
-        { status: 400 }
-      )
-    }
-
-    return NextResponse.json(
-      { error: 'Failed to create execution' },
-      { status: 500 }
+    const execRes = await client.query(
+      `INSERT INTO "DosageExecution" (id, "recipeId", "executionCode", "batchNumber", "operatorName", "shiftId",
+        "plannedBatchSize", "plannedStartTime", status, "createdAt", "updatedAt")
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, NOW(), 'PLANNED', NOW(), NOW()) RETURNING *`,
+      [validatedData.recipeId, executionCode, `BATCH-${Date.now().toString().slice(-6)}`,
+       validatedData.operatorName, validatedData.shiftInfo || null, validatedData.plannedBatchSize]
     )
+    const newExecution = execRes.rows[0]
+
+    // Create execution items
+    const executionItems = []
+    for (const item of items) {
+      const plannedAmount = (validatedData.plannedBatchSize * item.targetPercentage) / 100
+      const itemRes = await client.query(
+        `INSERT INTO "DosageExecutionItem" (id, "executionId", "bunkerConfigId", "plannedPercentage", "plannedAmount", status, "createdAt", "updatedAt")
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, 'PENDING', NOW(), NOW()) RETURNING *`,
+        [newExecution.id, item.bunkerConfigId, item.targetPercentage, plannedAmount]
+      )
+      executionItems.push(itemRes.rows[0])
+    }
+
+    await client.query('COMMIT')
+
+    // Get recipe info for response
+    const recipeInfo = { id: recipe.id, code: recipe.code, name: recipe.name, version: recipe.version }
+
+    await client.end()
+    return NextResponse.json({ ...newExecution, recipe: recipeInfo, items: executionItems }, { status: 201 })
+  } catch (error) {
+    try { await client.query('ROLLBACK') } catch (_) {}
+    await client.end()
+    console.error('Error creating execution:', error)
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ error: 'Validation error', details: error.issues }, { status: 400 })
+    }
+    return NextResponse.json({ error: 'Failed to create execution' }, { status: 500 })
   }
 }

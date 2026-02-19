@@ -1,359 +1,87 @@
 import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { getDbClient } from '@/lib/db-direct';
 
-// HR Analytics Dashboard API
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const { searchParams } = new URL(request.url);
-    const period = searchParams.get('period') || '30'; // days
+    const period = searchParams.get('period') || '30';
     const departmentId = searchParams.get('departmentId');
-    
     const periodDays = parseInt(period);
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - periodDays);
 
-    // Base filters
-    const departmentFilter = departmentId ? { departmentId } : {};
+    const deptFilter = departmentId ? `AND e."departmentId" = '${departmentId}'` : ''
+    const deptFilterDirect = departmentId ? `AND "departmentId" = '${departmentId}'` : ''
 
     // 1. Employee Distribution by Department
-    const employeesByDepartment = await prisma.employee.groupBy({
-      by: ['departmentId'],
-      where: {
-        isActive: true,
-        ...departmentFilter
-      },
-      _count: {
-        id: true
-      }
-    });
-
-    // Get department names
-    const departments = await prisma.department.findMany({
-      where: { isActive: true },
-      select: { id: true, name: true, budget: true }
-    });
-
-    const departmentData = employeesByDepartment.map(item => {
-      const dept = departments.find(d => d.id === item.departmentId);
-      return {
-        departmentId: item.departmentId,
-        departmentName: dept?.name || 'Unassigned',
-        budget: dept?.budget || 0,
-        employeeCount: item._count.id
-      };
-    });
+    const deptData = await client.query(`
+      SELECT e."departmentId", d.name as "departmentName", d.budget, COUNT(e.id) as "employeeCount"
+      FROM employees e LEFT JOIN departments d ON e."departmentId" = d.id
+      WHERE e."isActive" = true ${deptFilter}
+      GROUP BY e."departmentId", d.name, d.budget
+    `)
 
     // 2. Position Distribution
-    const positionDistribution = await prisma.employee.groupBy({
-      by: ['positionId'],
-      where: {
-        isActive: true,
-        ...departmentFilter
-      },
-      _count: {
-        id: true
-      }
-    });
+    const posData = await client.query(`
+      SELECT e."positionId", p.title as "positionTitle", p."minSalary", p."maxSalary", COUNT(e.id) as "employeeCount"
+      FROM employees e LEFT JOIN positions p ON e."positionId" = p.id
+      WHERE e."isActive" = true ${deptFilter}
+      GROUP BY e."positionId", p.title, p."minSalary", p."maxSalary"
+    `)
 
-    const positions = await prisma.position.findMany({
-      where: { isActive: true },
-      select: { id: true, title: true, minSalary: true, maxSalary: true }
-    });
+    // 3. Overall Statistics
+    const totalEmp = await client.query(`SELECT COUNT(*) as count FROM employees WHERE "isActive" = true ${deptFilterDirect}`)
+    const totalDept = await client.query(`SELECT COUNT(*) as count FROM departments WHERE "isActive" = true ${departmentId ? `AND id = '${departmentId}'` : ''}`)
+    const totalPos = await client.query(`SELECT COUNT(*) as count FROM positions WHERE "isActive" = true`)
 
-    const positionData = positionDistribution.map(item => {
-      const pos = positions.find(p => p.id === item.positionId);
-      return {
-        positionId: item.positionId,
-        positionTitle: pos?.title || 'Unassigned',
-        salaryRangeMin: pos?.minSalary || 0,
-        salaryRangeMax: pos?.maxSalary || 0,
-        employeeCount: item._count.id
-      };
-    });
+    // 4. Salary Analytics by Department
+    const salaryData = await client.query(`
+      SELECT e."departmentId", d.name as "departmentName",
+        AVG(e."baseSalary") as "averageSalary", MIN(e."baseSalary") as "minSalary",
+        MAX(e."baseSalary") as "maxSalary", COUNT(e.id) as "employeeCount"
+      FROM employees e LEFT JOIN departments d ON e."departmentId" = d.id
+      WHERE e."isActive" = true AND e."baseSalary" IS NOT NULL ${deptFilter}
+      GROUP BY e."departmentId", d.name
+    `)
 
-    // 3. Overtime Analytics
-    const overtimeStats = await prisma.overtimeRequest.groupBy({
-      by: ['status', 'overtimeType'],
-      where: {
-        createdAt: {
-          gte: startDate
-        },
-        employee: departmentFilter.departmentId ? {
-          departmentId: departmentFilter.departmentId
-        } : undefined
-      },
-      _count: {
-        id: true
-      },
-      _sum: {
-        totalHours: true,
-        totalPayment: true
-      }
-    });
-
-    // Group by department for overtime
-    const overtimeByDepartment = await prisma.overtimeRequest.groupBy({
-      by: ['employeeId'],
-      where: {
-        createdAt: {
-          gte: startDate
-        },
-        status: 'APPROVED'
-      },
-      _sum: {
-        totalHours: true,
-        totalPayment: true
-      }
-    });
-
-    // Get employee-department mapping for overtime analysis
-    const employeesWithDept = await prisma.employee.findMany({
-      where: {
-        id: {
-          in: overtimeByDepartment.map(o => o.employeeId).filter(Boolean) as string[]
-        }
-      },
-      select: {
-        id: true,
-        departmentId: true,
-        department: {
-          select: { name: true }
-        }
-      }
-    });
-
-    const overtimeDeptData = departments.map(dept => {
-      const deptEmployees = employeesWithDept.filter(e => e.departmentId === dept.id);
-      const deptOvertimeData = overtimeByDepartment.filter(o => 
-        deptEmployees.some(e => e.id === o.employeeId)
-      );
-      
-      return {
-        departmentId: dept.id,
-        departmentName: dept.name,
-        totalHours: deptOvertimeData.reduce((sum, o) => sum + (o._sum?.totalHours || 0), 0),
-        totalPayment: deptOvertimeData.reduce((sum, o) => sum + (o._sum?.totalPayment || 0), 0),
-        requestCount: deptOvertimeData.length
-      };
-    });
-
-    // 4. Employee Benefits Analysis
-    const benefitsAnalysis = await prisma.employeeBenefit.groupBy({
-      by: ['benefitTypeId'],
-      where: {
-        status: "ACTIVE",
-        employee: departmentFilter.departmentId ? {
-          departmentId: departmentFilter.departmentId
-        } : undefined
-      },
-      _count: {
-        id: true
-      },
-      _sum: {
-        amount: true
-      }
-    });
-
-    const benefitTypes = await prisma.benefitType.findMany({
-      where: { isActive: true },
-      select: { id: true, name: true }
-    });
-
-    const benefitsData = benefitsAnalysis.map(item => {
-      const benefit = benefitTypes.find(b => b.id === item.benefitTypeId);
-      return {
-        benefitTypeId: item.benefitTypeId,
-        benefitName: benefit?.name || 'Unknown',
-        employeeCount: item._count?.id || 0,
-        totalCost: item._sum?.amount || 0
-      };
-    });
-
-    // 5. Performance and Skill Analytics
-    const skillsAnalysis = await prisma.employeeSkill.groupBy({
-      by: ['skillName', 'proficiencyLevel'],
-      where: {
-        employee: {
-          isActive: true,
-          ...departmentFilter
-        }
-      },
-      _count: {
-        id: true
-      }
-    });
-
-    // 6. Hiring Trends (Last 12 months)
+    // 5. Hiring Trends (Last 12 months)
     const twelveMonthsAgo = new Date();
     twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+    const hiringData = await client.query(`
+      SELECT e."departmentId", d.name as "departmentName", COUNT(e.id) as "newHires"
+      FROM employees e LEFT JOIN departments d ON e."departmentId" = d.id
+      WHERE e."hireDate" >= $1 AND e."isActive" = true ${deptFilter}
+      GROUP BY e."departmentId", d.name
+    `, [twelveMonthsAgo])
 
-    const hiringTrends = await prisma.employee.groupBy({
-      by: ['departmentId'],
-      where: {
-        hireDate: {
-          gte: twelveMonthsAgo
-        },
-        isActive: true,
-        ...departmentFilter
-      },
-      _count: {
-        id: true
-      }
-    });
+    // 6. Cost Analysis
+    const totalSalaryCost = await client.query(`SELECT SUM("baseSalary") as total FROM employees WHERE "isActive" = true AND "baseSalary" IS NOT NULL ${deptFilterDirect}`)
 
-    const hiringTrendsData = hiringTrends.map(item => {
-      const dept = departments.find(d => d.id === item.departmentId);
-      return {
-        departmentId: item.departmentId,
-        departmentName: dept?.name || 'Unassigned',
-        newHires: item._count.id
-      };
-    });
-
-    // 7. Salary Analytics by Department
-    const salaryAnalytics = await prisma.employee.groupBy({
-      by: ['departmentId'],
-      where: {
-        isActive: true,
-        baseSalary: {
-          not: null
-        },
-        ...departmentFilter
-      },
-      _avg: {
-        baseSalary: true
-      },
-      _min: {
-        baseSalary: true
-      },
-      _max: {
-        baseSalary: true
-      },
-      _count: {
-        id: true
-      }
-    });
-
-    const salaryData = salaryAnalytics.map(item => {
-      const dept = departments.find(d => d.id === item.departmentId);
-      return {
-        departmentId: item.departmentId,
-        departmentName: dept?.name || 'Unassigned',
-        averageSalary: item._avg?.baseSalary || 0,
-        minSalary: item._min?.baseSalary || 0,
-        maxSalary: item._max?.baseSalary || 0,
-        employeeCount: item._count.id
-      };
-    });
-
-    // 8. Overall Statistics
-    const totalEmployees = await prisma.employee.count({
-      where: {
-        isActive: true,
-        ...departmentFilter
-      }
-    });
-
-    const totalDepartments = await prisma.department.count({
-      where: {
-        isActive: true,
-        ...(departmentFilter.departmentId ? { id: departmentFilter.departmentId } : {})
-      }
-    });
-
-    const totalPositions = await prisma.position.count({
-      where: { isActive: true }
-    });
-
-    const totalOvertimeRequests = await prisma.overtimeRequest.count({
-      where: {
-        createdAt: {
-          gte: startDate
-        },
-        employee: departmentFilter.departmentId ? {
-          departmentId: departmentFilter.departmentId
-        } : undefined
-      }
-    });
-
-    const approvedOvertimeHours = await prisma.overtimeRequest.aggregate({
-      where: {
-        status: 'APPROVED',
-        createdAt: {
-          gte: startDate
-        },
-        employee: departmentFilter.departmentId ? {
-          departmentId: departmentFilter.departmentId
-        } : undefined
-      },
-      _sum: {
-        totalHours: true,
-        totalPayment: true
-      }
-    });
-
-    // 9. Cost Analysis
-    const totalSalaryCost = await prisma.employee.aggregate({
-      where: {
-        isActive: true,
-        baseSalary: {
-          not: null
-        },
-        ...departmentFilter
-      },
-      _sum: {
-        baseSalary: true
-      }
-    });
-
-    const totalBenefitsCost = await prisma.employeeBenefit.aggregate({
-      where: {
-        status: "ACTIVE",
-        employee: departmentFilter.departmentId ? {
-          departmentId: departmentFilter.departmentId
-        } : undefined
-      },
-      _sum: {
-        amount: true
-      }
-    });
+    await client.end()
 
     return NextResponse.json({
       period: periodDays,
       departmentFilter: departmentId,
       overview: {
-        totalEmployees,
-        totalDepartments,
-        totalPositions,
-        totalOvertimeRequests,
-        approvedOvertimeHours: approvedOvertimeHours._sum?.totalHours || 0,
-        totalOvertimePayment: approvedOvertimeHours._sum?.totalPayment || 0,
-        totalSalaryCost: totalSalaryCost._sum?.baseSalary || 0,
-        totalBenefitsCost: totalBenefitsCost._sum?.amount || 0
+        totalEmployees: parseInt(totalEmp.rows[0].count),
+        totalDepartments: parseInt(totalDept.rows[0].count),
+        totalPositions: parseInt(totalPos.rows[0].count),
+        totalSalaryCost: parseFloat(totalSalaryCost.rows[0].total) || 0
       },
-      departments: departmentData,
-      positions: positionData,
-      overtime: {
-        byStatus: overtimeStats,
-        byDepartment: overtimeDeptData
-      },
-      benefits: benefitsData,
-      skills: skillsAnalysis,
-      hiring: hiringTrendsData,
-      salary: salaryData,
-      costs: {
-        salaryBudget: totalSalaryCost._sum?.baseSalary || 0,
-        benefitsCost: totalBenefitsCost._sum?.amount || 0,
-        overtimeCost: approvedOvertimeHours._sum?.totalPayment || 0,
-        totalHRCost: (totalSalaryCost._sum?.baseSalary || 0) + (totalBenefitsCost._sum?.amount || 0) + (approvedOvertimeHours._sum?.totalPayment || 0)
-      }
+      departments: deptData.rows.map(r => ({ ...r, employeeCount: parseInt(r.employeeCount) })),
+      positions: posData.rows.map(r => ({ ...r, employeeCount: parseInt(r.employeeCount) })),
+      hiring: hiringData.rows.map(r => ({ ...r, newHires: parseInt(r.newHires) })),
+      salary: salaryData.rows.map(r => ({
+        ...r, employeeCount: parseInt(r.employeeCount),
+        averageSalary: parseFloat(r.averageSalary) || 0,
+        minSalary: parseFloat(r.minSalary) || 0,
+        maxSalary: parseFloat(r.maxSalary) || 0
+      }))
     });
-
   } catch (error) {
     console.error('Error fetching HR analytics:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch HR analytics data' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ error: 'Failed to fetch HR analytics data' }, { status: 500 });
   }
 }

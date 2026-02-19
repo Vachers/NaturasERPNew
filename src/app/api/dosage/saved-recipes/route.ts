@@ -1,29 +1,55 @@
 import { NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { getDbClient } from "@/lib/db-direct"
 
 // GET - Kaydedilmiş reçeteleri listele
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const { searchParams } = new URL(request.url)
     const limit = parseInt(searchParams.get("limit") || "50")
     const offset = parseInt(searchParams.get("offset") || "0")
 
-    const recipes = await prisma.dosageRecipe.findMany({
-      take: limit,
-      skip: offset,
-      orderBy: {
-        createdAt: "desc",
-      },
-      include: {
-        items: {
-          include: {
-            bunkerConfig: true,
-          },
-        },
-      },
-    })
+    const recipesQuery = `
+      SELECT 
+        dr.*,
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', dri.id,
+              'bunkerConfigId', dri."bunkerConfigId",
+              'minPercentage', dri."minPercentage",
+              'maxPercentage', dri."maxPercentage",
+              'targetPercentage', dri."targetPercentage",
+              'bunkerConfig', json_build_object(
+                'id', abc.id,
+                'bunkerNumber', abc."bunkerNumber",
+                'name', abc.name,
+                'capacity', abc.capacity,
+                'unit', abc.unit,
+                'productId', abc."productId"
+              )
+            )
+          )
+          FROM "DosageRecipeItem" dri
+          LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+          WHERE dri."recipeId" = dr.id
+        ) as items
+      FROM "DosageRecipe" dr
+      ORDER BY dr."createdAt" DESC
+      LIMIT $1 OFFSET $2
+    `
+    
+    const recipesResult = await client.query(recipesQuery, [limit, offset])
+    const recipes = recipesResult.rows.map(row => ({
+      ...row,
+      items: row.items || []
+    }))
 
-    const total = await prisma.dosageRecipe.count()
+    const countResult = await client.query('SELECT COUNT(*) as count FROM "DosageRecipe"')
+    const total = parseInt(countResult.rows[0].count)
+
+    await client.end()
 
     return NextResponse.json({
       recipes,
@@ -33,6 +59,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("Error fetching saved recipes:", error)
+    await client.end()
     return NextResponse.json(
       { error: "Reçeteler yüklenirken hata oluştu" },
       { status: 500 }
@@ -42,6 +69,8 @@ export async function GET(request: NextRequest) {
 
 // POST - Yeni reçete kaydet
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
     const {
@@ -53,24 +82,34 @@ export async function POST(request: NextRequest) {
     } = body
 
     // Reçete kodu oluştur
-    const recipeCount = await prisma.dosageRecipe.count()
+    const countResult = await client.query('SELECT COUNT(*) as count FROM "DosageRecipe"')
+    const recipeCount = parseInt(countResult.rows[0].count)
     const code = `RCP-${String(recipeCount + 1).padStart(6, "0")}`
 
     // Reçete kaydet
-    const recipe = await prisma.dosageRecipe.create({
-      data: {
-        code,
-        name,
-        description,
-        batchSize: totalWeight,
-        targetProtein: results?.weightedAverages?.protein,
-        targetFat: results?.weightedAverages?.fat,
-        targetMoisture: results?.weightedAverages?.moisture,
-        targetAsh: results?.weightedAverages?.ash,
-        status: "ACTIVE",
-        isActive: true,
-      },
-    })
+    const insertQuery = `
+      INSERT INTO "DosageRecipe" (
+        code, name, description, "batchSize", "targetProtein", "targetFat", 
+        "targetMoisture", "targetAsh", status, "isActive", "createdAt", "updatedAt"
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
+      RETURNING *
+    `
+    
+    const recipeResult = await client.query(insertQuery, [
+      code,
+      name,
+      description,
+      totalWeight,
+      results?.weightedAverages?.protein || null,
+      results?.weightedAverages?.fat || null,
+      results?.weightedAverages?.moisture || null,
+      results?.weightedAverages?.ash || null,
+      'ACTIVE',
+      true
+    ])
+
+    const recipe = recipeResult.rows[0]
+    await client.end()
 
     return NextResponse.json({
       success: true,
@@ -79,6 +118,7 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error("Error saving recipe:", error)
+    await client.end()
     return NextResponse.json(
       { error: "Reçete kaydedilirken hata oluştu" },
       { status: 500 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 import { z } from 'zod'
 
 // Recipe Schema
@@ -69,6 +69,8 @@ const UpdateRecipeSchema = CreateRecipeSchema.partial().extend({
 
 // GET /api/dosage/recipes - List all recipes
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const { searchParams } = new URL(request.url)
     const page = parseInt(searchParams.get('page') || '1')
@@ -80,66 +82,104 @@ export async function GET(request: NextRequest) {
     
     const skip = (page - 1) * limit
     
-    const where: any = {}
+    // Build WHERE clause
+    const conditions: string[] = []
+    const values: any[] = []
+    let paramIndex = 1
     
     if (status) {
-      where.status = status
+      conditions.push(`dr.status = $${paramIndex}`)
+      values.push(status)
+      paramIndex++
     }
     if (recipeType) {
-      where.recipeType = recipeType
+      conditions.push(`dr."recipeType" = $${paramIndex}`)
+      values.push(recipeType)
+      paramIndex++
     }
     if (isActive !== null && isActive !== undefined) {
-      where.isActive = isActive === 'true'
+      conditions.push(`dr."isActive" = $${paramIndex}`)
+      values.push(isActive === 'true')
+      paramIndex++
     }
     if (search) {
-      where.OR = [
-        { code: { contains: search } },
-        { name: { contains: search } },
-        { description: { contains: search } },
-      ]
+      conditions.push(`(dr.code ILIKE $${paramIndex} OR dr.name ILIKE $${paramIndex} OR dr.description ILIKE $${paramIndex})`)
+      values.push(`%${search}%`)
+      paramIndex++
     }
 
-    const [recipes, total] = await Promise.all([
-      prisma.dosageRecipe.findMany({
-        where,
-        include: {
-          items: {
-            include: {
-              bunkerConfig: {
-                select: {
-                  id: true,
-                  bunkerNumber: true,
-                  name: true,
-                  product: {
-                    select: {
-                      id: true,
-                      code: true,
-                      name: true,
-                      unit: true,
-                    }
-                  }
-                }
-              }
-            }
-          },
-          _count: {
-            select: {
-              executions: true,
-              qualityChecks: true,
-              calculationLogs: true,
-              optimizations: true,
-            }
-          }
-        },
-        orderBy: [
-          { status: 'asc' },
-          { updatedAt: 'desc' }
-        ],
-        skip,
-        take: limit,
-      }),
-      prisma.dosageRecipe.count({ where })
-    ])
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+
+    // Get total count
+    const countQuery = `SELECT COUNT(*) as count FROM "DosageRecipe" dr ${whereClause}`
+    const countResult = await client.query(countQuery, values)
+    const total = parseInt(countResult.rows[0].count)
+
+    // Fetch recipes with relations
+    const recipesQuery = `
+      SELECT 
+        dr.*,
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', dri.id,
+              'bunkerConfigId', dri."bunkerConfigId",
+              'minPercentage', dri."minPercentage",
+              'maxPercentage', dri."maxPercentage",
+              'targetPercentage', dri."targetPercentage",
+              'priority', dri.priority,
+              'proteinContribution', dri."proteinContribution",
+              'fatContribution', dri."fatContribution",
+              'moistureContribution', dri."moistureContribution",
+              'ashContribution', dri."ashContribution",
+              'costPerKg', dri."costPerKg",
+              'availabilityFactor', dri."availabilityFactor",
+              'qualityFactor', dri."qualityFactor",
+              'minBatchSize', dri."minBatchSize",
+              'maxBatchSize', dri."maxBatchSize",
+              'dischargeDuration', dri."dischargeDuration",
+              'bunkerConfig', json_build_object(
+                'id', abc.id,
+                'bunkerNumber', abc."bunkerNumber",
+                'name', abc.name,
+                'product', json_build_object(
+                  'id', p.id,
+                  'code', p.code,
+                  'name', p.name,
+                  'unit', p.unit
+                )
+              )
+            )
+          )
+          FROM "DosageRecipeItem" dri
+          LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+          LEFT JOIN products p ON abc."productId" = p.id
+          WHERE dri."recipeId" = dr.id
+        ) as items,
+        (SELECT COUNT(*) FROM "DosageExecution" WHERE "recipeId" = dr.id) as "executionCount",
+        (SELECT COUNT(*) FROM "DosageQualityCheck" WHERE "recipeId" = dr.id) as "qualityCheckCount",
+        (SELECT COUNT(*) FROM "DosageCalculationLog" WHERE "recipeId" = dr.id) as "calculationLogCount",
+        (SELECT COUNT(*) FROM "DosageOptimization" WHERE "recipeId" = dr.id) as "optimizationCount"
+      FROM "DosageRecipe" dr
+      ${whereClause}
+      ORDER BY dr.status ASC, dr."updatedAt" DESC
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `
+    values.push(limit, skip)
+    
+    const recipesResult = await client.query(recipesQuery, values)
+    const recipes = recipesResult.rows.map(row => ({
+      ...row,
+      items: row.items || [],
+      _count: {
+        executions: parseInt(row.executionCount || 0),
+        qualityChecks: parseInt(row.qualityCheckCount || 0),
+        calculationLogs: parseInt(row.calculationLogCount || 0),
+        optimizations: parseInt(row.optimizationCount || 0)
+      }
+    }))
+
+    await client.end()
 
     return NextResponse.json({
       data: recipes,
@@ -152,6 +192,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error fetching recipes:', error)
+    await client.end()
     return NextResponse.json(
       { error: 'Failed to fetch recipes' },
       { status: 500 }
@@ -161,16 +202,20 @@ export async function GET(request: NextRequest) {
 
 // POST /api/dosage/recipes - Create new recipe
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
     const validatedData = CreateRecipeSchema.parse(body)
 
     // Check if recipe code already exists
-    const existingRecipe = await prisma.dosageRecipe.findUnique({
-      where: { code: validatedData.code }
-    })
+    const existingResult = await client.query(
+      'SELECT id FROM "DosageRecipe" WHERE code = $1',
+      [validatedData.code]
+    )
 
-    if (existingRecipe) {
+    if (existingResult.rows.length > 0) {
+      await client.end()
       return NextResponse.json(
         { error: 'Recipe code already exists' },
         { status: 400 }
@@ -179,12 +224,13 @@ export async function POST(request: NextRequest) {
 
     // Validate all bunker configurations exist
     const bunkerIds = validatedData.items.map(item => item.bunkerConfigId)
-    const bunkers = await prisma.advancedBunkerConfig.findMany({
-      where: { id: { in: bunkerIds } },
-      select: { id: true }
-    })
+    const bunkersResult = await client.query(
+      'SELECT id FROM "AdvancedBunkerConfig" WHERE id = ANY($1)',
+      [bunkerIds]
+    )
 
-    if (bunkers.length !== bunkerIds.length) {
+    if (bunkersResult.rows.length !== bunkerIds.length) {
+      await client.end()
       return NextResponse.json(
         { error: 'One or more bunker configurations not found' },
         { status: 400 }
@@ -192,11 +238,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate percentage totals
-    const totalMinPercentage = validatedData.items.reduce((sum, item) => sum + item.minPercentage, 0)
-    const totalMaxPercentage = validatedData.items.reduce((sum, item) => sum + item.maxPercentage, 0)
     const totalTargetPercentage = validatedData.items.reduce((sum, item) => sum + item.targetPercentage, 0)
 
     if (totalTargetPercentage !== 100) {
+      await client.end()
       return NextResponse.json(
         { 
           error: 'Target percentages must total 100%',
@@ -208,40 +253,127 @@ export async function POST(request: NextRequest) {
 
     const { items, ...recipeData } = validatedData
 
-    const recipe = await prisma.dosageRecipe.create({
-      data: {
-        ...recipeData,
-        createdBy: 'system', // TODO: Get from auth context
-        items: {
-          create: items
-        }
-      },
-      include: {
-        items: {
-          include: {
-            bunkerConfig: {
-              select: {
-                id: true,
-                bunkerNumber: true,
-                name: true,
-                product: {
-                  select: {
-                    id: true,
-                    code: true,
-                    name: true,
-                    unit: true,
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    })
+    // Start transaction
+    await client.query('BEGIN')
 
-    return NextResponse.json(recipe, { status: 201 })
+    try {
+      // Create recipe
+      const recipeInsertQuery = `
+        INSERT INTO "DosageRecipe" (
+          code, name, description, version, "recipeType", category, "targetProduct",
+          "targetProtein", "targetFat", "targetMoisture", "targetAsh",
+          "toleranceProtein", "toleranceFat", "toleranceMoisture", "toleranceAsh",
+          "batchSize", unit, "productionTime", "optimizationAlgorithm", "calculationMethod",
+          "createdBy", "createdAt", "updatedAt"
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NOW(), NOW()
+        ) RETURNING *
+      `
+      
+      const recipeResult = await client.query(recipeInsertQuery, [
+        recipeData.code,
+        recipeData.name,
+        recipeData.description || null,
+        recipeData.version,
+        recipeData.recipeType,
+        recipeData.category || null,
+        recipeData.targetProduct || null,
+        recipeData.targetProtein || null,
+        recipeData.targetFat || null,
+        recipeData.targetMoisture || null,
+        recipeData.targetAsh || null,
+        recipeData.toleranceProtein,
+        recipeData.toleranceFat,
+        recipeData.toleranceMoisture,
+        recipeData.toleranceAsh,
+        recipeData.batchSize,
+        recipeData.unit,
+        recipeData.productionTime || null,
+        recipeData.optimizationAlgorithm,
+        recipeData.calculationMethod,
+        'system' // TODO: Get from auth context
+      ])
+
+      const recipe = recipeResult.rows[0]
+
+      // Create recipe items
+      for (const item of items) {
+        await client.query(`
+          INSERT INTO "DosageRecipeItem" (
+            "recipeId", "bunkerConfigId", "minPercentage", "maxPercentage", "targetPercentage",
+            priority, "proteinContribution", "fatContribution", "moistureContribution", "ashContribution",
+            "costPerKg", "availabilityFactor", "qualityFactor", "minBatchSize", "maxBatchSize",
+            "dischargeDuration", "createdAt", "updatedAt"
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW())
+        `, [
+          recipe.id,
+          item.bunkerConfigId,
+          item.minPercentage,
+          item.maxPercentage,
+          item.targetPercentage,
+          item.priority,
+          item.proteinContribution || null,
+          item.fatContribution || null,
+          item.moistureContribution || null,
+          item.ashContribution || null,
+          item.costPerKg || null,
+          item.availabilityFactor,
+          item.qualityFactor,
+          item.minBatchSize || null,
+          item.maxBatchSize || null,
+          item.dischargeDuration || null
+        ])
+      }
+
+      // Fetch complete recipe with relations
+      const fullRecipeQuery = `
+        SELECT 
+          dr.*,
+          (
+            SELECT json_agg(
+              json_build_object(
+                'id', dri.id,
+                'bunkerConfigId', dri."bunkerConfigId",
+                'minPercentage', dri."minPercentage",
+                'maxPercentage', dri."maxPercentage",
+                'targetPercentage', dri."targetPercentage",
+                'priority', dri.priority,
+                'bunkerConfig', json_build_object(
+                  'id', abc.id,
+                  'bunkerNumber', abc."bunkerNumber",
+                  'name', abc.name,
+                  'product', json_build_object(
+                    'id', p.id,
+                    'code', p.code,
+                    'name', p.name,
+                    'unit', p.unit
+                  )
+                )
+              )
+            )
+            FROM "DosageRecipeItem" dri
+            LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+            LEFT JOIN products p ON abc."productId" = p.id
+            WHERE dri."recipeId" = dr.id
+          ) as items
+        FROM "DosageRecipe" dr
+        WHERE dr.id = $1
+      `
+      const fullRecipeResult = await client.query(fullRecipeQuery, [recipe.id])
+      const fullRecipe = fullRecipeResult.rows[0]
+      fullRecipe.items = fullRecipe.items || []
+
+      await client.query('COMMIT')
+      await client.end()
+
+      return NextResponse.json(fullRecipe, { status: 201 })
+    } catch (txError) {
+      await client.query('ROLLBACK')
+      throw txError
+    }
   } catch (error) {
     console.error('Error creating recipe:', error)
+    await client.end()
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(

@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
-// GET /api/personnel/employees/[id]/leaves - Get employee leave records
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// GET
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient()
   try {
     const { id } = await params;
     const url = new URL(request.url);
@@ -14,180 +12,56 @@ export async function GET(
     const status = url.searchParams.get('status');
     const type = url.searchParams.get('type');
 
-    // Check if employee exists
-    const employee = await prisma.employee.findUnique({
-      where: { id },
-      select: { id: true }
-    });
+    const emp = await client.query('SELECT id FROM employees WHERE id = $1', [id])
+    if (emp.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Çalışan bulunamadı' }, { status: 404 }); }
 
-    if (!employee) {
-      return NextResponse.json(
-        { success: false, error: 'Çalışan bulunamadı' },
-        { status: 404 }
-      );
-    }
+    const conditions = [`lr."employeeId" = $1`]; const values: any[] = [id]; let idx = 2
+    if (status) { conditions.push(`lr.status = $${idx}`); values.push(status); idx++ }
+    if (type) { conditions.push(`lr."leaveType" = $${idx}`); values.push(type); idx++ }
+    const whereClause = `WHERE ${conditions.join(' AND ')}`
+    const skip = (page - 1) * limit
 
-    const where: any = { employeeId: id };
-    
-    if (status) {
-      where.status = status;
-    }
-    
-    if (type) {
-      where.leaveType = type;
-    }
+    const countResult = await client.query(`SELECT COUNT(*) as count FROM leave_requests lr ${whereClause}`, values)
+    const total = parseInt(countResult.rows[0].count)
 
-    const skip = (page - 1) * limit;
+    const query = `
+      SELECT lr.*, json_build_object('id', e.id, 'firstName', e."firstName", 'lastName', e."lastName", 'code', e.code) as employee,
+        CASE WHEN lr."approvedBy" IS NOT NULL THEN json_build_object('id', a.id, 'firstName', a."firstName", 'lastName', a."lastName") ELSE NULL END as approver
+      FROM leave_requests lr LEFT JOIN employees e ON lr."employeeId" = e.id LEFT JOIN employees a ON lr."approvedBy" = a.id
+      ${whereClause} ORDER BY lr."createdAt" DESC LIMIT $${idx} OFFSET $${idx + 1}
+    `
+    values.push(limit, skip)
+    const result = await client.query(query, values)
 
-    const [leaves, total] = await Promise.all([
-      prisma.leaveRequest.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
-        include: {
-          employee: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              code: true
-            }
-          },
-          approver: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true
-            }
-          }
-        }
-      }),
-      prisma.leaveRequest.count({ where })
-    ]);
-
-    // Transform data for frontend
-    const transformedLeaves = leaves.map(leave => ({
-      id: leave.id,
-      type: leave.leaveType,
-      startDate: leave.startDate.toISOString(),
-      endDate: leave.endDate.toISOString(),
-      totalDays: leave.totalDays,
-      status: leave.status.toLowerCase(),
-      reason: leave.reason,
-      description: leave.description,
-      approvedBy: leave.approver ?
-        `${leave.approver.firstName} ${leave.approver.lastName}` : null,
-      approvedAt: leave.approvedAt?.toISOString() || null,
-      createdAt: leave.createdAt.toISOString(),
-      updatedAt: leave.updatedAt.toISOString()
-    }));
-
-    return NextResponse.json({
-      success: true,
-      data: transformedLeaves,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit)
-      }
-    });
+    await client.end()
+    return NextResponse.json({ success: true, data: result.rows, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
   } catch (error) {
     console.error('Error fetching employee leaves:', error);
-    return NextResponse.json(
-      { success: false, error: 'İzin kayıtları alınamadı' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'İzin kayıtları alınamadı' }, { status: 500 });
   }
 }
 
-// POST /api/personnel/employees/[id]/leaves - Create new leave request
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// POST
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient()
   try {
     const { id } = await params;
     const body = await request.json();
-    
-    const {
-      leaveType,
-      startDate,
-      endDate,
-      totalDays,
-      reason,
-      description
-    } = body;
+    const { leaveType, startDate, endDate, totalDays, reason, description } = body;
+    if (!leaveType || !startDate || !endDate || !totalDays) { await client.end(); return NextResponse.json({ success: false, error: 'Gerekli alanlar eksik' }, { status: 400 }); }
 
-    // Validate required fields
-    if (!leaveType || !startDate || !endDate || !totalDays) {
-      return NextResponse.json(
-        { success: false, error: 'Gerekli alanlar eksik' },
-        { status: 400 }
-      );
-    }
+    const emp = await client.query('SELECT id FROM employees WHERE id = $1', [id])
+    if (emp.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Çalışan bulunamadı' }, { status: 404 }); }
 
-    // Check if employee exists
-    const employee = await prisma.employee.findUnique({
-      where: { id },
-      select: { id: true }
-    });
+    const requestNumber = `LEV-${Date.now()}-${Math.random().toString(36).substr(2, 5).toUpperCase()}`
+    const result = await client.query(`INSERT INTO leave_requests ("requestNumber", "employeeId", "leaveType", "startDate", "endDate", "totalDays", reason, description, status, "createdAt", "updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'PENDING',NOW(),NOW()) RETURNING *`, [requestNumber, id, leaveType.toUpperCase(), new Date(startDate), new Date(endDate), parseInt(totalDays), reason, description])
 
-    if (!employee) {
-      return NextResponse.json(
-        { success: false, error: 'Çalışan bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Generate unique request number
-    const requestNumber = `LEV-${Date.now()}-${Math.random().toString(36).substr(2, 5).toUpperCase()}`;
-
-    // Create leave request
-    const leave = await prisma.leaveRequest.create({
-      data: {
-        requestNumber,
-        employeeId: id,
-        leaveType: leaveType.toUpperCase(),
-        startDate: new Date(startDate),
-        endDate: new Date(endDate),
-        totalDays: parseInt(totalDays),
-        reason,
-        description,
-        status: 'PENDING'
-      },
-      include: {
-        employee: {
-          select: {
-            firstName: true,
-            lastName: true,
-            code: true
-          }
-        }
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        id: leave.id,
-        type: leave.leaveType,
-        startDate: leave.startDate.toISOString(),
-        endDate: leave.endDate.toISOString(),
-        totalDays: leave.totalDays,
-        status: leave.status.toLowerCase(),
-        reason: leave.reason,
-        description: leave.description,
-        createdAt: leave.createdAt.toISOString()
-      },
-      message: 'İzin talebi başarıyla oluşturuldu'
-    });
+    await client.end()
+    return NextResponse.json({ success: true, data: result.rows[0], message: 'İzin talebi başarıyla oluşturuldu' });
   } catch (error) {
     console.error('Error creating leave request:', error);
-    return NextResponse.json(
-      { success: false, error: 'İzin talebi oluşturulamadı' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'İzin talebi oluşturulamadı' }, { status: 500 });
   }
 }

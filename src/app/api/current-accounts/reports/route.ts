@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import prisma from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 
 export async function GET(request: NextRequest) {
   try {
@@ -74,400 +74,571 @@ export async function GET(request: NextRequest) {
 }
 
 async function getBalanceReport(baseWhere: any, startDate?: string | null, endDate?: string | null) {
-  // Get all current accounts with their movements count
-  const accounts = await prisma.cariler.findMany({
-    where: baseWhere,
-    include: {
-      _count: {
-        select: {
-          cari_movements: true
-        }
+  const client = await getDbClient()
+  
+  try {
+    // Build WHERE clause for accounts
+    const conditions: string[] = []
+    const values: any[] = []
+    let paramIndex = 1
+    
+    if (baseWhere.type) {
+      conditions.push(`c.type = $${paramIndex}`)
+      values.push(baseWhere.type)
+      paramIndex++
+    }
+    
+    if (baseWhere.isActive !== undefined) {
+      conditions.push(`c."isActive" = $${paramIndex}`)
+      values.push(baseWhere.isActive)
+      paramIndex++
+    }
+    
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    
+    // Get all accounts with movement counts
+    const accountsQuery = `
+      SELECT 
+        c.*,
+        (SELECT COUNT(*) FROM cari_movements WHERE "cariId" = c.id) as "movementCount"
+      FROM cariler c
+      ${whereClause}
+    `
+    
+    const accountsResult = await client.query(accountsQuery, values)
+    const accounts = accountsResult.rows
+    
+    // Calculate totals for each account
+    const accountsWithTotals = await Promise.all(accounts.map(async (account) => {
+      const dateConditions: string[] = [`"cariId" = $1`]
+      const dateValues: any[] = [account.id]
+      let dateParamIndex = 2
+      
+      if (startDate) {
+        dateConditions.push(`date >= $${dateParamIndex}`)
+        dateValues.push(new Date(startDate))
+        dateParamIndex++
       }
-    }
-  })
-  
-  // Calculate totals for each account
-  const accountsWithTotals = await Promise.all(accounts.map(async (account) => {
-    const dateFilter: any = {}
-    if (startDate || endDate) {
-      dateFilter.date = {}
-      if (startDate) dateFilter.date.gte = new Date(startDate)
-      if (endDate) dateFilter.date.lte = new Date(endDate)
-    }
+      if (endDate) {
+        dateConditions.push(`date <= $${dateParamIndex}`)
+        dateValues.push(new Date(endDate))
+        dateParamIndex++
+      }
+      
+      const dateWhere = `WHERE ${dateConditions.join(' AND ')}`
+      
+      // Get debit total
+      const debitQuery = `
+        SELECT COALESCE(SUM(amount), 0) as total
+        FROM cari_movements
+        ${dateWhere} AND type = 'BORC'
+      `
+      const debitResult = await client.query(debitQuery, dateValues)
+      
+      // Get credit total
+      const creditQuery = `
+        SELECT COALESCE(SUM(amount), 0) as total
+        FROM cari_movements
+        ${dateWhere} AND type = 'ALACAK'
+      `
+      const creditResult = await client.query(creditQuery, dateValues)
+      
+      // Get last movement
+      const lastMovementQuery = `
+        SELECT date FROM cari_movements
+        WHERE "cariId" = $1
+        ORDER BY date DESC
+        LIMIT 1
+      `
+      const lastMovementResult = await client.query(lastMovementQuery, [account.id])
+      
+      const debitTotal = parseFloat(debitResult.rows[0].total)
+      const creditTotal = parseFloat(creditResult.rows[0].total)
+      
+      return {
+        id: account.id,
+        accountCode: account.code,
+        accountName: account.name,
+        accountType: account.type,
+        debitTotal,
+        creditTotal,
+        balance: creditTotal - debitTotal,
+        movementCount: parseInt(account.movementCount),
+        lastActivity: lastMovementResult.rows[0]?.date || null,
+        status: account.isActive ? 'active' : 'inactive'
+      }
+    }))
     
-    const [debitTotal, creditTotal, lastMovement] = await Promise.all([
-      prisma.cari_movements.aggregate({
-        where: {
-          cariId: account.id,
-          type: 'BORC',
-          ...dateFilter
-        },
-        _sum: { amount: true }
-      }),
-      prisma.cari_movements.aggregate({
-        where: {
-          cariId: account.id,
-          type: 'ALACAK',
-          ...dateFilter
-        },
-        _sum: { amount: true }
-      }),
-      prisma.cari_movements.findFirst({
-        where: { cariId: account.id },
-        orderBy: { date: 'desc' },
-        select: { date: true }
-      })
-    ])
+    // Calculate summary statistics
+    const summary = accountsWithTotals.reduce((acc, account) => {
+      acc.totalDebit += account.debitTotal
+      acc.totalCredit += account.creditTotal
+      acc.netBalance += account.balance
+      acc.totalAccounts++
+      if (account.status === 'active') acc.activeAccounts++
+      return acc
+    }, {
+      totalDebit: 0,
+      totalCredit: 0,
+      netBalance: 0,
+      totalAccounts: 0,
+      activeAccounts: 0
+    })
     
-    return {
-      id: account.id,
-      accountCode: account.code,
-      accountName: account.name,
-      accountType: account.type,
-      debitTotal: debitTotal._sum.amount || 0,
-      creditTotal: creditTotal._sum.amount || 0,
-      balance: (creditTotal._sum.amount || 0) - (debitTotal._sum.amount || 0),
-      movementCount: account._count.cari_movements,
-      lastActivity: lastMovement?.date || null,
-      status: account.isActive ? 'active' : 'inactive'
-    }
-  }))
-  
-  // Calculate summary statistics
-  const summary = accountsWithTotals.reduce((acc, account) => {
-    acc.totalDebit += account.debitTotal
-    acc.totalCredit += account.creditTotal
-    acc.netBalance += account.balance
-    acc.totalAccounts++
-    if (account.status === 'active') acc.activeAccounts++
-    return acc
-  }, {
-    totalDebit: 0,
-    totalCredit: 0,
-    netBalance: 0,
-    totalAccounts: 0,
-    activeAccounts: 0
-  })
-  
-  return NextResponse.json({
-    success: true,
-    reportType: 'balance',
-    data: accountsWithTotals,
-    summary
-  })
+    await client.end()
+    
+    return NextResponse.json({
+      success: true,
+      reportType: 'balance',
+      data: accountsWithTotals,
+      summary
+    })
+  } catch (error) {
+    await client.end()
+    throw error
+  }
 }
 
 async function getAgingReport(baseWhere: any) {
-  const today = new Date()
-  const days30 = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000)
-  const days60 = new Date(today.getTime() - 60 * 24 * 60 * 60 * 1000)
-  const days90 = new Date(today.getTime() - 90 * 24 * 60 * 60 * 1000)
+  const client = await getDbClient()
   
-  // Get accounts with movements (simplified aging calculation)
-  const accounts = await prisma.cariler.findMany({
-    where: baseWhere,
-    include: {
-      cari_movements: {
-        where: {
-          type: 'BORC' // Focusing on debit movements for aging
-        }
-      }
+  try {
+    const today = new Date()
+    const days30 = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000)
+    const days60 = new Date(today.getTime() - 60 * 24 * 60 * 60 * 1000)
+    const days90 = new Date(today.getTime() - 90 * 24 * 60 * 60 * 1000)
+    
+    // Build WHERE clause
+    const conditions: string[] = []
+    const values: any[] = []
+    let paramIndex = 1
+    
+    if (baseWhere.type) {
+      conditions.push(`c.type = $${paramIndex}`)
+      values.push(baseWhere.type)
+      paramIndex++
     }
-  })
-  
-  // Calculate aging for each account
-  const agingData = accounts.map(account => {
-    const aging = {
-      id: account.id,
-      accountCode: account.code,
-      accountName: account.name,
+    
+    if (baseWhere.isActive !== undefined) {
+      conditions.push(`c."isActive" = $${paramIndex}`)
+      values.push(baseWhere.isActive)
+      paramIndex++
+    }
+    
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    
+    // Get accounts with debit movements
+    const accountsQuery = `
+      SELECT 
+        c.id,
+        c.code,
+        c.name,
+        (
+          SELECT json_agg(json_build_object('date', cm.date, 'amount', cm.amount))
+          FROM cari_movements cm
+          WHERE cm."cariId" = c.id AND cm.type = 'BORC'
+        ) as movements
+      FROM cariler c
+      ${whereClause}
+    `
+    
+    const accountsResult = await client.query(accountsQuery, values)
+    const accounts = accountsResult.rows
+    
+    // Calculate aging for each account
+    const agingData = accounts.map(account => {
+      const aging = {
+        id: account.id,
+        accountCode: account.code,
+        accountName: account.name,
+        current: 0,
+        days30: 0,
+        days60: 0,
+        days90: 0,
+        over90: 0,
+        total: 0
+      }
+      
+      if (account.movements) {
+        account.movements.forEach((movement: any) => {
+          const moveDate = new Date(movement.date)
+          const amount = movement.amount
+          
+          if (moveDate >= today) {
+            aging.current += amount
+          } else if (moveDate >= days30) {
+            aging.days30 += amount
+          } else if (moveDate >= days60) {
+            aging.days60 += amount
+          } else if (moveDate >= days90) {
+            aging.days90 += amount
+          } else {
+            aging.over90 += amount
+          }
+          
+          aging.total += amount
+        })
+      }
+      
+      return aging
+    }).filter(a => a.total > 0)
+    
+    // Calculate percentages
+    const grandTotal = agingData.reduce((sum, a) => sum + a.total, 0)
+    const agingWithPercentages = agingData.map(a => ({
+      ...a,
+      percentage: grandTotal > 0 ? Math.round((a.total / grandTotal) * 100) : 0
+    }))
+    
+    // Calculate summary
+    const summary = agingWithPercentages.reduce((acc, account) => {
+      acc.current += account.current
+      acc.days30 += account.days30
+      acc.days60 += account.days60
+      acc.days90 += account.days90
+      acc.over90 += account.over90
+      acc.total += account.total
+      return acc
+    }, {
       current: 0,
       days30: 0,
       days60: 0,
       days90: 0,
       over90: 0,
       total: 0
-    }
-    
-    account.cari_movements.forEach(movement => {
-      const moveDate = movement.date
-      const amount = movement.amount
-      
-      if (moveDate >= today) {
-        aging.current += amount
-      } else if (moveDate >= days30) {
-        aging.days30 += amount
-      } else if (moveDate >= days60) {
-        aging.days60 += amount
-      } else if (moveDate >= days90) {
-        aging.days90 += amount
-      } else {
-        aging.over90 += amount
-      }
-      
-      aging.total += amount
     })
     
-    return aging
-  }).filter(a => a.total > 0) // Only include accounts with outstanding amounts
-  
-  // Calculate percentages
-  const grandTotal = agingData.reduce((sum, a) => sum + a.total, 0)
-  const agingWithPercentages = agingData.map(a => ({
-    ...a,
-    percentage: grandTotal > 0 ? Math.round((a.total / grandTotal) * 100) : 0
-  }))
-  
-  // Calculate summary
-  const summary = agingWithPercentages.reduce((acc, account) => {
-    acc.current += account.current
-    acc.days30 += account.days30
-    acc.days60 += account.days60
-    acc.days90 += account.days90
-    acc.over90 += account.over90
-    acc.total += account.total
-    return acc
-  }, {
-    current: 0,
-    days30: 0,
-    days60: 0,
-    days90: 0,
-    over90: 0,
-    total: 0
-  })
-  
-  return NextResponse.json({
-    success: true,
-    reportType: 'aging',
-    data: agingWithPercentages,
-    summary
-  })
+    await client.end()
+    
+    return NextResponse.json({
+      success: true,
+      reportType: 'aging',
+      data: agingWithPercentages,
+      summary
+    })
+  } catch (error) {
+    await client.end()
+    throw error
+  }
 }
 
 async function getStatementReport(accountId: string, startDate?: string | null, endDate?: string | null) {
-  // Get account details
-  const account = await prisma.cariler.findUnique({
-    where: { id: accountId },
-    select: {
-      id: true,
-      name: true,
-      code: true,
-      type: true,
-      currentBalance: true
-    }
-  })
+  const client = await getDbClient()
   
-  if (!account) {
-    return NextResponse.json(
-      { success: false, error: 'Account not found' },
-      { status: 404 }
-    )
+  try {
+    // Get account details
+    const accountQuery = `
+      SELECT id, name, code, type, "currentDebt" as "currentBalance"
+      FROM cariler
+      WHERE id = $1
+    `
+    const accountResult = await client.query(accountQuery, [accountId])
+    
+    if (accountResult.rows.length === 0) {
+      await client.end()
+      return NextResponse.json(
+        { success: false, error: 'Account not found' },
+        { status: 404 }
+      )
+    }
+    
+    const account = accountResult.rows[0]
+    
+    // Build date filter
+    const conditions: string[] = [`"cariId" = $1`]
+    const values: any[] = [accountId]
+    let paramIndex = 2
+    
+    if (startDate) {
+      conditions.push(`date >= $${paramIndex}`)
+      values.push(new Date(startDate))
+      paramIndex++
+    }
+    if (endDate) {
+      conditions.push(`date <= $${paramIndex}`)
+      values.push(new Date(endDate))
+      paramIndex++
+    }
+    
+    const whereClause = `WHERE ${conditions.join(' AND ')}`
+    
+    // Get movements
+    const movementsQuery = `
+      SELECT * FROM cari_movements
+      ${whereClause}
+      ORDER BY date ASC
+    `
+    const movementsResult = await client.query(movementsQuery, values)
+    const movements = movementsResult.rows
+    
+    // Calculate running balance
+    let runningBalance = 0
+    const movementsWithBalance = movements.map(movement => {
+      runningBalance += movement.type === 'ALACAK' ? movement.amount : -movement.amount
+      return {
+        ...movement,
+        runningBalance
+      }
+    })
+    
+    // Calculate period totals
+    const periodTotals = movements.reduce((acc, movement) => {
+      if (movement.type === 'BORC') {
+        acc.totalDebit += movement.amount
+        acc.debitCount++
+      } else {
+        acc.totalCredit += movement.amount
+        acc.creditCount++
+      }
+      return acc
+    }, {
+      totalDebit: 0,
+      totalCredit: 0,
+      debitCount: 0,
+      creditCount: 0
+    })
+    
+    await client.end()
+    
+    return NextResponse.json({
+      success: true,
+      reportType: 'statement',
+      account: account,
+      movements: movementsWithBalance,
+      periodTotals: {
+        ...periodTotals,
+        netChange: periodTotals.totalCredit - periodTotals.totalDebit,
+        closingBalance: runningBalance
+      }
+    })
+  } catch (error) {
+    await client.end()
+    throw error
   }
-  
-  // Build date filter
-  const dateFilter: any = {}
-  if (startDate || endDate) {
-    dateFilter.date = {}
-    if (startDate) dateFilter.date.gte = new Date(startDate)
-    if (endDate) dateFilter.date.lte = new Date(endDate)
-  }
-  
-  // Get movements
-  const movements = await prisma.cari_movements.findMany({
-    where: {
-      cariId: accountId,
-      ...dateFilter
-    },
-    orderBy: { date: 'asc' }
-  })
-  
-  // Calculate running balance
-  let runningBalance = 0
-  const movementsWithBalance = movements.map(movement => {
-    runningBalance += movement.type === 'ALACAK' ? movement.amount : -movement.amount
-    return {
-      ...movement,
-      runningBalance
-    }
-  })
-  
-  // Calculate period totals
-  const periodTotals = movements.reduce((acc, movement) => {
-    if (movement.type === 'BORC') {
-      acc.totalDebit += movement.amount
-      acc.debitCount++
-    } else {
-      acc.totalCredit += movement.amount
-      acc.creditCount++
-    }
-    return acc
-  }, {
-    totalDebit: 0,
-    totalCredit: 0,
-    debitCount: 0,
-    creditCount: 0
-  })
-  
-  return NextResponse.json({
-    success: true,
-    reportType: 'statement',
-    account: account,
-    movements: movementsWithBalance,
-    periodTotals: {
-      ...periodTotals,
-      netChange: periodTotals.totalCredit - periodTotals.totalDebit,
-      closingBalance: runningBalance
-    }
-  })
 }
 
 async function getSummaryReport(baseWhere: any, startDate?: string | null, endDate?: string | null) {
-  const dateFilter: any = {}
-  if (startDate || endDate) {
-    dateFilter.date = {}
-    if (startDate) dateFilter.date.gte = new Date(startDate)
-    if (endDate) dateFilter.date.lte = new Date(endDate)
-  }
+  const client = await getDbClient()
   
-  // Get various statistics
-  const [
-    totalAccounts,
-    activeAccounts,
-    customerCount,
-    supplierCount,
-    totalMovements,
-    debitMovements,
-    creditMovements
-  ] = await Promise.all([
-    prisma.cariler.count({ where: baseWhere }),
-    prisma.cariler.count({ where: { ...baseWhere, isActive: true } }),
-    prisma.cariler.count({ where: { ...baseWhere, type: 'MUSTERI' } }),
-    prisma.cariler.count({ where: { ...baseWhere, type: 'TEDARIKCI' } }),
-    prisma.cari_movements.count({ where: dateFilter }),
-    prisma.cari_movements.aggregate({
-      where: { type: 'BORC', ...dateFilter },
-      _sum: { amount: true },
-      _count: { id: true }
-    }),
-    prisma.cari_movements.aggregate({
-      where: { type: 'ALACAK', ...dateFilter },
-      _sum: { amount: true },
-      _count: { id: true }
-    })
-  ])
-  
-  // Get top accounts by current balance
-  const topAccounts = await prisma.cariler.findMany({
-    where: baseWhere,
-    orderBy: { currentBalance: 'desc' },
-    take: 10,
-    select: {
-      id: true,
-      name: true,
-      code: true,
-      currentBalance: true,
-      type: true
+  try {
+    // Build WHERE clauses
+    const accountConditions: string[] = []
+    const accountValues: any[] = []
+    let accountParamIndex = 1
+    
+    if (baseWhere.type) {
+      accountConditions.push(`type = $${accountParamIndex}`)
+      accountValues.push(baseWhere.type)
+      accountParamIndex++
     }
-  })
-  
-  // Get recent movements
-  const recentMovements = await prisma.cari_movements.findMany({
-    where: dateFilter,
-    orderBy: { date: 'desc' },
-    take: 10,
-    include: {
-      cariler: {
-        select: {
-          name: true,
-          code: true
+    if (baseWhere.isActive !== undefined) {
+      accountConditions.push(`"isActive" = $${accountParamIndex}`)
+      accountValues.push(baseWhere.isActive)
+      accountParamIndex++
+    }
+    
+    const accountWhere = accountConditions.length > 0 ? `WHERE ${accountConditions.join(' AND ')}` : ''
+    
+    // Date filter for movements
+    const dateConditions: string[] = []
+    const dateValues: any[] = []
+    let dateParamIndex = 1
+    
+    if (startDate) {
+      dateConditions.push(`date >= $${dateParamIndex}`)
+      dateValues.push(new Date(startDate))
+      dateParamIndex++
+    }
+    if (endDate) {
+      dateConditions.push(`date <= $${dateParamIndex}`)
+      dateValues.push(new Date(endDate))
+      dateParamIndex++
+    }
+    
+    const dateWhere = dateConditions.length > 0 ? `WHERE ${dateConditions.join(' AND ')}` : ''
+    
+    // Get account statistics
+    const accountStatsQuery = `
+      SELECT 
+        COUNT(*) as total,
+        COUNT(CASE WHEN "isActive" = true THEN 1 END) as active,
+        COUNT(CASE WHEN type = 'MUSTERI' THEN 1 END) as customers,
+        COUNT(CASE WHEN type = 'TEDARIKCI' THEN 1 END) as suppliers
+      FROM cariler
+      ${accountWhere}
+    `
+    const accountStatsResult = await client.query(accountStatsQuery, accountValues)
+    const accountStats = accountStatsResult.rows[0]
+    
+    // Get movement statistics
+    const movementStatsQuery = `
+      SELECT 
+        COUNT(*) as total,
+        COUNT(CASE WHEN type = 'BORC' THEN 1 END) as "debitCount",
+        COUNT(CASE WHEN type = 'ALACAK' THEN 1 END) as "creditCount",
+        COALESCE(SUM(CASE WHEN type = 'BORC' THEN amount ELSE 0 END), 0) as "debitAmount",
+        COALESCE(SUM(CASE WHEN type = 'ALACAK' THEN amount ELSE 0 END), 0) as "creditAmount"
+      FROM cari_movements
+      ${dateWhere}
+    `
+    const movementStatsResult = await client.query(movementStatsQuery, dateValues)
+    const movementStats = movementStatsResult.rows[0]
+    
+    // Get top accounts by balance
+    const topAccountsQuery = `
+      SELECT id, name, code, "currentDebt" as "currentBalance", type
+      FROM cariler
+      ${accountWhere}
+      ORDER BY "currentDebt" DESC
+      LIMIT 10
+    `
+    const topAccountsResult = await client.query(topAccountsQuery, accountValues)
+    
+    // Get recent movements
+    const recentMovementsQuery = `
+      SELECT 
+        cm.*,
+        json_build_object('name', c.name, 'code', c.code) as cariler
+      FROM cari_movements cm
+      LEFT JOIN cariler c ON cm."cariId" = c.id
+      ${dateWhere}
+      ORDER BY cm.date DESC
+      LIMIT 10
+    `
+    const recentMovementsResult = await client.query(recentMovementsQuery, dateValues)
+    
+    await client.end()
+    
+    return NextResponse.json({
+      success: true,
+      reportType: 'summary',
+      statistics: {
+        accounts: {
+          total: parseInt(accountStats.total),
+          active: parseInt(accountStats.active),
+          inactive: parseInt(accountStats.total) - parseInt(accountStats.active),
+          customers: parseInt(accountStats.customers),
+          suppliers: parseInt(accountStats.suppliers)
+        },
+        movements: {
+          total: parseInt(movementStats.total),
+          debitCount: parseInt(movementStats.debitCount),
+          creditCount: parseInt(movementStats.creditCount),
+          debitAmount: parseFloat(movementStats.debitAmount),
+          creditAmount: parseFloat(movementStats.creditAmount),
+          netAmount: parseFloat(movementStats.creditAmount) - parseFloat(movementStats.debitAmount)
         }
-      }
-    }
-  })
-  
-  return NextResponse.json({
-    success: true,
-    reportType: 'summary',
-    statistics: {
-      accounts: {
-        total: totalAccounts,
-        active: activeAccounts,
-        inactive: totalAccounts - activeAccounts,
-        customers: customerCount,
-        suppliers: supplierCount
       },
-      movements: {
-        total: totalMovements,
-        debitCount: debitMovements._count.id,
-        creditCount: creditMovements._count.id,
-        debitAmount: debitMovements._sum.amount || 0,
-        creditAmount: creditMovements._sum.amount || 0,
-        netAmount: (creditMovements._sum.amount || 0) - (debitMovements._sum.amount || 0)
-      }
-    },
-    topAccounts,
-    recentMovements
-  })
+      topAccounts: topAccountsResult.rows,
+      recentMovements: recentMovementsResult.rows
+    })
+  } catch (error) {
+    await client.end()
+    throw error
+  }
 }
 
 async function getDetailedReport(baseWhere: any, startDate?: string | null, endDate?: string | null) {
-  const dateFilter: any = {}
-  if (startDate || endDate) {
-    dateFilter.date = {}
-    if (startDate) dateFilter.date.gte = new Date(startDate)
-    if (endDate) dateFilter.date.lte = new Date(endDate)
-  }
+  const client = await getDbClient()
   
-  // Get all accounts with their movements
-  const accounts = await prisma.cariler.findMany({
-    where: baseWhere,
-    include: {
-      cari_movements: {
-        where: dateFilter,
-        orderBy: { date: 'desc' }
-      }
-    }
-  })
-  
-  // Transform data
-  const detailedData = accounts.map(account => {
-    const movements = account.cari_movements
-    const debitTotal = movements
-      .filter(m => m.type === 'BORC')
-      .reduce((sum, m) => sum + m.amount, 0)
-    const creditTotal = movements
-      .filter(m => m.type === 'ALACAK')
-      .reduce((sum, m) => sum + m.amount, 0)
+  try {
+    // Build WHERE clauses
+    const accountConditions: string[] = []
+    const accountValues: any[] = []
+    let accountParamIndex = 1
     
-    return {
-      account: {
-        id: account.id,
-        name: account.name,
-        code: account.code,
-        type: account.type
-      },
-      summary: {
-        movementCount: movements.length,
-        debitTotal,
-        creditTotal,
-        balance: creditTotal - debitTotal
-      },
-      movements: movements.map(m => ({
-        id: m.id,
-        date: m.date,
-        type: m.type,
-        amount: m.amount,
-        description: m.description,
-        reference: m.reference
-      }))
+    if (baseWhere.type) {
+      accountConditions.push(`c.type = $${accountParamIndex}`)
+      accountValues.push(baseWhere.type)
+      accountParamIndex++
     }
-  })
-  
-  return NextResponse.json({
-    success: true,
-    reportType: 'detailed',
-    data: detailedData
-  })
+    if (baseWhere.isActive !== undefined) {
+      accountConditions.push(`c."isActive" = $${accountParamIndex}`)
+      accountValues.push(baseWhere.isActive)
+      accountParamIndex++
+    }
+    
+    const accountWhere = accountConditions.length > 0 ? `WHERE ${accountConditions.join(' AND ')}` : ''
+    
+    // Get all accounts
+    const accountsQuery = `
+      SELECT id, name, code, type
+      FROM cariler
+      ${accountWhere}
+    `
+    const accountsResult = await client.query(accountsQuery, accountValues)
+    const accounts = accountsResult.rows
+    
+    // Get movements for each account
+    const detailedData = await Promise.all(accounts.map(async (account) => {
+      const dateConditions: string[] = [`"cariId" = $1`]
+      const dateValues: any[] = [account.id]
+      let dateParamIndex = 2
+      
+      if (startDate) {
+        dateConditions.push(`date >= $${dateParamIndex}`)
+        dateValues.push(new Date(startDate))
+        dateParamIndex++
+      }
+      if (endDate) {
+        dateConditions.push(`date <= $${dateParamIndex}`)
+        dateValues.push(new Date(endDate))
+        dateParamIndex++
+      }
+      
+      const dateWhere = `WHERE ${dateConditions.join(' AND ')}`
+      
+      const movementsQuery = `
+        SELECT id, date, type, amount, description, reference
+        FROM cari_movements
+        ${dateWhere}
+        ORDER BY date DESC
+      `
+      const movementsResult = await client.query(movementsQuery, dateValues)
+      const movements = movementsResult.rows
+      
+      const debitTotal = movements
+        .filter(m => m.type === 'BORC')
+        .reduce((sum, m) => sum + parseFloat(m.amount), 0)
+      const creditTotal = movements
+        .filter(m => m.type === 'ALACAK')
+        .reduce((sum, m) => sum + parseFloat(m.amount), 0)
+      
+      return {
+        account: {
+          id: account.id,
+          name: account.name,
+          code: account.code,
+          type: account.type
+        },
+        summary: {
+          movementCount: movements.length,
+          debitTotal,
+          creditTotal,
+          balance: creditTotal - debitTotal
+        },
+        movements: movements.map(m => ({
+          id: m.id,
+          date: m.date,
+          type: m.type,
+          amount: parseFloat(m.amount),
+          description: m.description,
+          reference: m.reference
+        }))
+      }
+    }))
+    
+    await client.end()
+    
+    return NextResponse.json({
+      success: true,
+      reportType: 'detailed',
+      data: detailedData
+    })
+  } catch (error) {
+    await client.end()
+    throw error
+  }
 }
 
 async function getComparisonReport(baseWhere: any, startDate?: string | null, endDate?: string | null) {
@@ -541,144 +712,172 @@ async function getComparisonReport(baseWhere: any, startDate?: string | null, en
 }
 
 async function getPeriodStats(baseWhere: any, startDate: Date, endDate: Date) {
-  const [movements, newAccounts] = await Promise.all([
-    prisma.cari_movements.aggregate({
-      where: {
-        date: {
-          gte: startDate,
-          lte: endDate
-        }
-      },
-      _count: { id: true },
-      _sum: { amount: true }
-    }),
-    prisma.cariler.count({
-      where: {
-        ...baseWhere,
-        createdAt: {
-          gte: startDate,
-          lte: endDate
-        }
-      }
-    })
-  ])
+  const client = await getDbClient()
   
-  const [debitStats, creditStats] = await Promise.all([
-    prisma.cari_movements.aggregate({
-      where: {
-        type: 'BORC',
-        date: {
-          gte: startDate,
-          lte: endDate
-        }
-      },
-      _sum: { amount: true }
-    }),
-    prisma.cari_movements.aggregate({
-      where: {
-        type: 'ALACAK',
-        date: {
-          gte: startDate,
-          lte: endDate
-        }
-      },
-      _sum: { amount: true }
-    })
-  ])
-  
-  return {
-    movementCount: movements._count.id,
-    debitTotal: debitStats._sum.amount || 0,
-    creditTotal: creditStats._sum.amount || 0,
-    newAccounts
+  try {
+    // Build account WHERE clause
+    const accountConditions: string[] = []
+    const accountValues: any[] = []
+    let accountParamIndex = 1
+    
+    if (baseWhere.type) {
+      accountConditions.push(`type = $${accountParamIndex}`)
+      accountValues.push(baseWhere.type)
+      accountParamIndex++
+    }
+    if (baseWhere.isActive !== undefined) {
+      accountConditions.push(`"isActive" = $${accountParamIndex}`)
+      accountValues.push(baseWhere.isActive)
+      accountParamIndex++
+    }
+    
+    accountConditions.push(`"createdAt" >= $${accountParamIndex}`)
+    accountValues.push(startDate)
+    accountParamIndex++
+    accountConditions.push(`"createdAt" <= $${accountParamIndex}`)
+    accountValues.push(endDate)
+    accountParamIndex++
+    
+    const accountWhere = `WHERE ${accountConditions.join(' AND ')}`
+    
+    // Get movement stats
+    const movementStatsQuery = `
+      SELECT 
+        COUNT(*) as count,
+        COALESCE(SUM(CASE WHEN type = 'BORC' THEN amount ELSE 0 END), 0) as "debitTotal",
+        COALESCE(SUM(CASE WHEN type = 'ALACAK' THEN amount ELSE 0 END), 0) as "creditTotal"
+      FROM cari_movements
+      WHERE date >= $1 AND date <= $2
+    `
+    const movementStatsResult = await client.query(movementStatsQuery, [startDate, endDate])
+    const movementStats = movementStatsResult.rows[0]
+    
+    // Get new accounts count
+    const newAccountsQuery = `
+      SELECT COUNT(*) as count
+      FROM cariler
+      ${accountWhere}
+    `
+    const newAccountsResult = await client.query(newAccountsQuery, accountValues)
+    
+    await client.end()
+    
+    return {
+      movementCount: parseInt(movementStats.count),
+      debitTotal: parseFloat(movementStats.debitTotal),
+      creditTotal: parseFloat(movementStats.creditTotal),
+      newAccounts: parseInt(newAccountsResult.rows[0].count)
+    }
+  } catch (error) {
+    await client.end()
+    throw error
   }
 }
 
 async function getCashFlowReport(startDate?: string | null, endDate?: string | null) {
-  const dateFilter: any = {}
-  if (startDate || endDate) {
-    dateFilter.date = {}
-    if (startDate) dateFilter.date.gte = new Date(startDate)
-    if (endDate) dateFilter.date.lte = new Date(endDate)
-  }
+  const client = await getDbClient()
   
-  // Get all cash movements (simplified - all movements for now)
-  const movements = await prisma.cari_movements.findMany({
-    where: dateFilter,
-    include: {
-      cariler: {
-        select: {
-          name: true,
-          code: true,
-          type: true
-        }
+  try {
+    // Build date filter
+    const conditions: string[] = []
+    const values: any[] = []
+    let paramIndex = 1
+    
+    if (startDate) {
+      conditions.push(`cm.date >= $${paramIndex}`)
+      values.push(new Date(startDate))
+      paramIndex++
+    }
+    if (endDate) {
+      conditions.push(`cm.date <= $${paramIndex}`)
+      values.push(new Date(endDate))
+      paramIndex++
+    }
+    
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    
+    // Get all movements with account info
+    const movementsQuery = `
+      SELECT 
+        cm.*,
+        json_build_object('name', c.name, 'code', c.code, 'type', c.type) as cariler
+      FROM cari_movements cm
+      LEFT JOIN cariler c ON cm."cariId" = c.id
+      ${whereClause}
+      ORDER BY cm.date ASC
+    `
+    
+    const movementsResult = await client.query(movementsQuery, values)
+    const movements = movementsResult.rows
+    
+    // Group by date and calculate daily totals
+    const dailyFlow: Record<string, { inflow: number; outflow: number; net: number; movements: any[] }> = {}
+    
+    movements.forEach(movement => {
+      const dateKey = movement.date.toISOString().split('T')[0]
+      if (!dailyFlow[dateKey]) {
+        dailyFlow[dateKey] = { inflow: 0, outflow: 0, net: 0, movements: [] }
       }
-    },
-    orderBy: { date: 'asc' }
-  })
-  
-  // Group by date and calculate daily totals
-  const dailyFlow: Record<string, { inflow: number; outflow: number; net: number; movements: any[] }> = {}
-  
-  movements.forEach(movement => {
-    const dateKey = movement.date.toISOString().split('T')[0]
-    if (!dailyFlow[dateKey]) {
-      dailyFlow[dateKey] = { inflow: 0, outflow: 0, net: 0, movements: [] }
-    }
-    
-    if (movement.type === 'ALACAK') {
-      dailyFlow[dateKey].inflow += movement.amount
-    } else {
-      dailyFlow[dateKey].outflow += movement.amount
-    }
-    
-    dailyFlow[dateKey].net = dailyFlow[dateKey].inflow - dailyFlow[dateKey].outflow
-    dailyFlow[dateKey].movements.push({
-      id: movement.id,
-      time: movement.date.toISOString().split('T')[1],
-      type: movement.type,
-      amount: movement.amount,
-      description: movement.description,
-      accountName: movement.cariler.name
+      
+      if (movement.type === 'ALACAK') {
+        dailyFlow[dateKey].inflow += parseFloat(movement.amount)
+      } else {
+        dailyFlow[dateKey].outflow += parseFloat(movement.amount)
+      }
+      
+      dailyFlow[dateKey].net = dailyFlow[dateKey].inflow - dailyFlow[dateKey].outflow
+      dailyFlow[dateKey].movements.push({
+        id: movement.id,
+        time: movement.date.toISOString().split('T')[1],
+        type: movement.type,
+        amount: parseFloat(movement.amount),
+        description: movement.description,
+        accountName: movement.cariler.name
+      })
     })
-  })
-  
-  // Convert to array and sort
-  const flowData = Object.entries(dailyFlow)
-    .map(([date, data]) => ({ date, ...data }))
-    .sort((a, b) => a.date.localeCompare(b.date))
-  
-  // Calculate cumulative balance
-  let cumulativeBalance = 0
-  const flowWithBalance = flowData.map(day => {
-    cumulativeBalance += day.net
-    return {
-      ...day,
-      cumulativeBalance
-    }
-  })
-  
-  // Calculate summary
-  const summary = flowData.reduce((acc, day) => {
-    acc.totalInflow += day.inflow
-    acc.totalOutflow += day.outflow
-    return acc
-  }, {
-    totalInflow: 0,
-    totalOutflow: 0
-  })
-  
-  return NextResponse.json({
-    success: true,
-    reportType: 'cashflow',
-    data: flowWithBalance,
-    summary: {
-      ...summary,
-      netFlow: summary.totalInflow - summary.totalOutflow,
-      averageDailyInflow: flowData.length > 0 ? summary.totalInflow / flowData.length : 0,
-      averageDailyOutflow: flowData.length > 0 ? summary.totalOutflow / flowData.length : 0
-    }
-  })
+    
+    // Convert to array and sort
+    const flowData = Object.entries(dailyFlow)
+      .map(([date, data]) => ({ date, ...data }))
+      .sort((a, b) => a.date.localeCompare(b.date))
+    
+    // Calculate cumulative balance
+    let cumulativeBalance = 0
+    const flowWithBalance = flowData.map(day => {
+      cumulativeBalance += day.net
+      return {
+        ...day,
+        cumulativeBalance
+      }
+    })
+    
+    // Calculate summary
+    const summary = flowData.reduce((acc, day) => {
+      acc.totalInflow += day.inflow
+      acc.totalOutflow += day.outflow
+      return acc
+    }, {
+      totalInflow: 0,
+      totalOutflow: 0
+    })
+    
+    await client.end()
+    
+    return NextResponse.json({
+      success: true,
+      reportType: 'cashflow',
+      data: flowWithBalance,
+      summary: {
+        ...summary,
+        netFlow: summary.totalInflow - summary.totalOutflow,
+        averageDailyInflow: flowData.length > 0 ? summary.totalInflow / flowData.length : 0,
+        averageDailyOutflow: flowData.length > 0 ? summary.totalOutflow / flowData.length : 0
+      }
+    })
+  } catch (error) {
+    await client.end()
+    throw error
+  }
 }
 
 export async function POST(request: NextRequest) {

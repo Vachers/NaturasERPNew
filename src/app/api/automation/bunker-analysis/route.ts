@@ -1,296 +1,121 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { prisma } from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 
-// Create/Update bunker analysis schema
 const bunkerAnalysisSchema = z.object({
   productionId: z.string().min(1, 'Production ID gerekli'),
-  bunkerData: z.array(
-    z.object({
-      bunkerNumber: z.number().int().min(1).max(4, 'Bunker numarası 1-4 arasında olmalı'),
-      protein: z.number().min(0).max(100, 'Protein % 0-100 arasında olmalı').optional(),
-      fat: z.number().min(0).max(100, 'Yağ % 0-100 arasında olmalı').optional(),
-      ash: z.number().min(0).max(100, 'Kül % 0-100 arasında olmalı').optional(),
-      moisture: z.number().min(0).max(100, 'Nem % 0-100 arasında olmalı').optional(),
-      digestibility: z.number().min(0).max(100, 'Sindirilebilirlik % 0-100 arasında olmalı').optional(),
-      ffa: z.number().min(0, 'FFA negatif olamaz').optional(),
-      peroxide: z.number().min(0, 'Peroksit negatif olamaz').optional(),
-      tvbn: z.number().min(0, 'TVBN negatif olamaz').optional(),
-    })
-  ),
+  bunkerData: z.array(z.object({
+    bunkerNumber: z.number().int().min(1).max(4),
+    protein: z.number().min(0).max(100).optional(),
+    fat: z.number().min(0).max(100).optional(),
+    ash: z.number().min(0).max(100).optional(),
+    moisture: z.number().min(0).max(100).optional(),
+    digestibility: z.number().min(0).max(100).optional(),
+    ffa: z.number().min(0).optional(),
+    peroxide: z.number().min(0).optional(),
+    tvbn: z.number().min(0).optional(),
+  })),
   createdBy: z.string().optional()
 })
 
-// GET - Production'a ait bunker analiz verilerini getir
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const { searchParams } = new URL(request.url)
     const productionId = searchParams.get('productionId')
-    
-    if (!productionId) {
-      return NextResponse.json(
-        { success: false, error: 'Production ID gerekli' },
-        { status: 400 }
-      )
-    }
+    if (!productionId) { await client.end(); return NextResponse.json({ success: false, error: 'Production ID gerekli' }, { status: 400 }) }
 
-    // Production var mı kontrol et
-    const production = await prisma.automationProduction.findUnique({
-      where: { id: productionId }
-    })
+    const prodRes = await client.query('SELECT id FROM "AutomationProduction" WHERE id=$1', [productionId])
+    if (prodRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Otomasyon üretimi bulunamadı' }, { status: 404 }) }
 
-    if (!production) {
-      return NextResponse.json(
-        { success: false, error: 'Otomasyon üretimi bulunamadı' },
-        { status: 404 }
-      )
-    }
+    const res = await client.query('SELECT * FROM "BunkerAnalysisData" WHERE "productionId"=$1 ORDER BY "bunkerNumber" ASC', [productionId])
 
-    // Bunker analiz verilerini getir
-    const bunkerAnalysis = await prisma.bunkerAnalysisData.findMany({
-      where: { productionId },
-      orderBy: { bunkerNumber: 'asc' }
-    })
-
-    // Eğer veri yoksa, 4 bunker için boş veri oluştur
-    if (bunkerAnalysis.length === 0) {
-      const emptyData = Array.from({ length: 4 }, (_, index) => ({
-        id: null,
-        productionId,
-        bunkerNumber: index + 1,
-        protein: 0,
-        fat: 0,
-        ash: 0,
-        moisture: 0,
-        digestibility: 0,
-        ffa: 0,
-        peroxide: 0,
-        tvbn: 0,
-        createdAt: null,
-        updatedAt: null,
-        createdBy: null
-      }))
-
-      return NextResponse.json({
-        success: true,
-        data: emptyData
-      })
-    }
-
-    // Eksik bunker verilerini tamamla
     const completeData = Array.from({ length: 4 }, (_, index) => {
-      const bunkerNumber = index + 1
-      const existingData = bunkerAnalysis.find(b => b.bunkerNumber === bunkerNumber)
-      
-      return existingData || {
-        id: null,
-        productionId,
-        bunkerNumber,
-        protein: 0,
-        fat: 0,
-        ash: 0,
-        moisture: 0,
-        digestibility: 0,
-        ffa: 0,
-        peroxide: 0,
-        tvbn: 0,
-        createdAt: null,
-        updatedAt: null,
-        createdBy: null
-      }
+      const bn = index + 1
+      const existing = res.rows.find((b: any) => b.bunkerNumber === bn)
+      return existing || { id: null, productionId, bunkerNumber: bn, protein: 0, fat: 0, ash: 0, moisture: 0, digestibility: 0, ffa: 0, peroxide: 0, tvbn: 0, createdAt: null, updatedAt: null, createdBy: null }
     })
 
-    return NextResponse.json({
-      success: true,
-      data: completeData
-    })
-
-  } catch (error) {
-    console.error('Error fetching bunker analysis:', error)
-    return NextResponse.json(
-      { success: false, error: 'Bunker analiz verileri alınamadı' },
-      { status: 500 }
-    )
-  }
+    await client.end()
+    return NextResponse.json({ success: true, data: completeData })
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Bunker analiz verileri alınamadı' }, { status: 500 }) }
 }
 
-// POST - Bunker analiz verilerini kaydet/güncelle
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await request.json()
     const validatedData = bunkerAnalysisSchema.parse(body)
 
-    // Production var mı kontrol et
-    const production = await prisma.automationProduction.findUnique({
-      where: { id: validatedData.productionId }
-    })
-
-    if (!production) {
-      return NextResponse.json(
-        { success: false, error: 'Otomasyon üretimi bulunamadı' },
-        { status: 404 }
-      )
-    }
+    const prodRes = await client.query('SELECT id FROM "AutomationProduction" WHERE id=$1', [validatedData.productionId])
+    if (prodRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Otomasyon üretimi bulunamadı' }, { status: 404 }) }
 
     const savedData: any[] = []
-
-    // Her bunker verisi için upsert işlemi yap
-    for (const bunkerData of validatedData.bunkerData) {
-      const savedBunkerData = await prisma.bunkerAnalysisData.upsert({
-        where: {
-          productionId_bunkerNumber: {
-            productionId: validatedData.productionId,
-            bunkerNumber: bunkerData.bunkerNumber
-          }
-        },
-        update: {
-          protein: bunkerData.protein ?? 0,
-          fat: bunkerData.fat ?? 0,
-          ash: bunkerData.ash ?? 0,
-          moisture: bunkerData.moisture ?? 0,
-          digestibility: bunkerData.digestibility ?? 0,
-          ffa: bunkerData.ffa ?? 0,
-          peroxide: bunkerData.peroxide ?? 0,
-          tvbn: bunkerData.tvbn ?? 0,
-          createdBy: validatedData.createdBy
-        },
-        create: {
-          productionId: validatedData.productionId,
-          bunkerNumber: bunkerData.bunkerNumber,
-          protein: bunkerData.protein ?? 0,
-          fat: bunkerData.fat ?? 0,
-          ash: bunkerData.ash ?? 0,
-          moisture: bunkerData.moisture ?? 0,
-          digestibility: bunkerData.digestibility ?? 0,
-          ffa: bunkerData.ffa ?? 0,
-          peroxide: bunkerData.peroxide ?? 0,
-          tvbn: bunkerData.tvbn ?? 0,
-          createdBy: validatedData.createdBy
-        }
-      })
-
-      savedData.push(savedBunkerData)
+    for (const bd of validatedData.bunkerData) {
+      const existRes = await client.query('SELECT id FROM "BunkerAnalysisData" WHERE "productionId"=$1 AND "bunkerNumber"=$2', [validatedData.productionId, bd.bunkerNumber])
+      let res;
+      if (existRes.rows.length > 0) {
+        res = await client.query(
+          'UPDATE "BunkerAnalysisData" SET protein=$1, fat=$2, ash=$3, moisture=$4, digestibility=$5, ffa=$6, peroxide=$7, tvbn=$8, "createdBy"=$9, "updatedAt"=NOW() WHERE id=$10 RETURNING *',
+          [bd.protein??0, bd.fat??0, bd.ash??0, bd.moisture??0, bd.digestibility??0, bd.ffa??0, bd.peroxide??0, bd.tvbn??0, validatedData.createdBy||null, existRes.rows[0].id]
+        )
+      } else {
+        res = await client.query(
+          'INSERT INTO "BunkerAnalysisData" (id,"productionId","bunkerNumber",protein,fat,ash,moisture,digestibility,ffa,peroxide,tvbn,"createdBy","createdAt","updatedAt") VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),NOW()) RETURNING *',
+          [validatedData.productionId, bd.bunkerNumber, bd.protein??0, bd.fat??0, bd.ash??0, bd.moisture??0, bd.digestibility??0, bd.ffa??0, bd.peroxide??0, bd.tvbn??0, validatedData.createdBy||null]
+        )
+      }
+      savedData.push(res.rows[0])
     }
 
-    // Mevcut batch'lerin protein değerlerini yeniden hesapla
-    await recalculateBatchProteins(validatedData.productionId)
-
-    return NextResponse.json({
-      success: true,
-      data: savedData,
-      message: 'Bunker analiz verileri başarıyla kaydedildi'
-    })
-
+    await recalculateBatchProteins(client, validatedData.productionId)
+    await client.end()
+    return NextResponse.json({ success: true, data: savedData, message: 'Bunker analiz verileri başarıyla kaydedildi' })
   } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Geçersiz veri', 
-          details: error.issues 
-        },
-        { status: 400 }
-      )
-    }
-
-    console.error('Error saving bunker analysis:', error)
-    return NextResponse.json(
-      { success: false, error: 'Bunker analiz verileri kaydedilemedi' },
-      { status: 500 }
-    )
+    await client.end()
+    if (error instanceof z.ZodError) return NextResponse.json({ success: false, error: 'Geçersiz veri', details: error.issues }, { status: 400 })
+    console.error('Error:', error)
+    return NextResponse.json({ success: false, error: 'Bunker analiz verileri kaydedilemedi' }, { status: 500 })
   }
 }
 
-// DELETE - Bunker analiz verilerini sil
 export async function DELETE(request: NextRequest) {
+  const client = await getDbClient()
   try {
     const { searchParams } = new URL(request.url)
     const productionId = searchParams.get('productionId')
     const bunkerNumber = searchParams.get('bunkerNumber')
-    
-    if (!productionId) {
-      return NextResponse.json(
-        { success: false, error: 'Production ID gerekli' },
-        { status: 400 }
-      )
-    }
+    if (!productionId) { await client.end(); return NextResponse.json({ success: false, error: 'Production ID gerekli' }, { status: 400 }) }
 
-    let whereClause: any = { productionId }
-    
     if (bunkerNumber) {
-      whereClause.bunkerNumber = parseInt(bunkerNumber)
+      await client.query('DELETE FROM "BunkerAnalysisData" WHERE "productionId"=$1 AND "bunkerNumber"=$2', [productionId, parseInt(bunkerNumber)])
+    } else {
+      await client.query('DELETE FROM "BunkerAnalysisData" WHERE "productionId"=$1', [productionId])
     }
 
-    // Bunker analiz verilerini sil
-    await prisma.bunkerAnalysisData.deleteMany({
-      where: whereClause
-    })
-
-    // Batch'lerin protein değerlerini yeniden hesapla
-    await recalculateBatchProteins(productionId)
-
-    return NextResponse.json({
-      success: true,
-      message: bunkerNumber 
-        ? `Bunker ${bunkerNumber} analiz verileri silindi`
-        : 'Tüm bunker analiz verileri silindi'
-    })
-
-  } catch (error) {
-    console.error('Error deleting bunker analysis:', error)
-    return NextResponse.json(
-      { success: false, error: 'Bunker analiz verileri silinemedi' },
-      { status: 500 }
-    )
-  }
+    await recalculateBatchProteins(client, productionId)
+    await client.end()
+    return NextResponse.json({ success: true, message: bunkerNumber ? 'Bunker ' + bunkerNumber + ' analiz verileri silindi' : 'Tüm bunker analiz verileri silindi' })
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Bunker analiz verileri silinemedi' }, { status: 500 }) }
 }
 
-// Batch protein değerlerini yeniden hesaplama fonksiyonu
-async function recalculateBatchProteins(productionId: string) {
+async function recalculateBatchProteins(client: any, productionId: string) {
   try {
-    // Bunker analiz verilerini al
-    const bunkerData = await prisma.bunkerAnalysisData.findMany({
-      where: { productionId }
-    })
+    const bunkerData = (await client.query('SELECT * FROM "BunkerAnalysisData" WHERE "productionId"=$1', [productionId])).rows
+    const batches = (await client.query('SELECT * FROM "AutomationBatch" WHERE "productionId"=$1', [productionId])).rows
 
-    // Bu production'a ait tüm batch'leri al
-    const batches = await prisma.automationBatch.findMany({
-      where: { productionId }
-    })
-
-    // Her batch için protein'i yeniden hesapla
     for (const batch of batches) {
-      const bunker1Amount = batch.bunker1Amount ?? 0
-      const bunker2Amount = batch.bunker2Amount ?? 0
-      const bunker3Amount = batch.bunker3Amount ?? 0
-      const bunker4Amount = batch.bunker4Amount ?? 0
-      const totalAmount = bunker1Amount + bunker2Amount + bunker3Amount + bunker4Amount
-
+      const b1 = batch.bunker1Amount ?? 0, b2 = batch.bunker2Amount ?? 0, b3 = batch.bunker3Amount ?? 0, b4 = batch.bunker4Amount ?? 0
+      const total = b1 + b2 + b3 + b4
       let totalProtein = 0
-      if (totalAmount > 0 && bunkerData.length > 0) {
-        const bunker1Data = bunkerData.find(b => b.bunkerNumber === 1)
-        const bunker2Data = bunkerData.find(b => b.bunkerNumber === 2)
-        const bunker3Data = bunkerData.find(b => b.bunkerNumber === 3)
-        const bunker4Data = bunkerData.find(b => b.bunkerNumber === 4)
-
-        const weightedProtein = 
-          (bunker1Amount * (bunker1Data?.protein || 0)) +
-          (bunker2Amount * (bunker2Data?.protein || 0)) +
-          (bunker3Amount * (bunker3Data?.protein || 0)) +
-          (bunker4Amount * (bunker4Data?.protein || 0))
-
-        totalProtein = weightedProtein / totalAmount
+      if (total > 0 && bunkerData.length > 0) {
+        const bd1 = bunkerData.find((b: any) => b.bunkerNumber === 1)
+        const bd2 = bunkerData.find((b: any) => b.bunkerNumber === 2)
+        const bd3 = bunkerData.find((b: any) => b.bunkerNumber === 3)
+        const bd4 = bunkerData.find((b: any) => b.bunkerNumber === 4)
+        totalProtein = (b1*(bd1?.protein||0) + b2*(bd2?.protein||0) + b3*(bd3?.protein||0) + b4*(bd4?.protein||0)) / total
       }
-
-      // Batch'i güncelle
-      await prisma.automationBatch.update({
-        where: { id: batch.id },
-        data: {
-          totalProtein: Math.round(totalProtein * 100) / 100
-        }
-      })
+      await client.query('UPDATE "AutomationBatch" SET "totalProtein"=$1 WHERE id=$2', [Math.round(totalProtein*100)/100, batch.id])
     }
-  } catch (error) {
-    console.error('Error recalculating batch proteins:', error)
-  }
+  } catch (error) { console.error('Error recalculating batch proteins:', error) }
 }

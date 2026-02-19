@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { getDbClient } from '@/lib/db-direct'
 import { z } from 'zod'
 
 const UpdateBunkerSchema = z.object({
@@ -28,77 +28,106 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const client = await getDbClient()
+  
   try {
     const { id } = await params
-    const bunker = await prisma.advancedBunkerConfig.findUnique({
-      where: { id },
-      include: {
-        product: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            unit: true,
-            category: true,
-          }
-        },
-        recipeItems: {
-          include: {
-            recipe: {
-              select: {
-                id: true,
-                code: true,
-                name: true,
-                status: true,
-              }
-            }
-          }
-        },
-        maintenanceRecords: {
-          orderBy: { scheduledDate: 'desc' },
-          take: 5,
-          select: {
-            id: true,
-            maintenanceType: true,
-            status: true,
-            scheduledDate: true,
-            completedDate: true,
-          }
-        },
-        alerts: {
-          where: { status: 'ACTIVE' },
-          orderBy: { createdAt: 'desc' },
-          take: 10,
-          select: {
-            id: true,
-            alertType: true,
-            severity: true,
-            title: true,
-            message: true,
-            createdAt: true,
-          }
-        },
-        _count: {
-          select: {
-            recipeItems: true,
-            executionItems: true,
-            maintenanceRecords: true,
-            alerts: true,
-          }
-        }
-      }
-    })
+    
+    const bunkerQuery = `
+      SELECT 
+        abc.*,
+        json_build_object(
+          'id', p.id,
+          'code', p.code,
+          'name', p.name,
+          'unit', p.unit,
+          'category', p.category
+        ) as product,
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', dri.id,
+              'recipe', json_build_object(
+                'id', dr.id,
+                'code', dr.code,
+                'name', dr.name,
+                'status', dr.status
+              )
+            )
+          )
+          FROM "DosageRecipeItem" dri
+          LEFT JOIN "DosageRecipe" dr ON dri."recipeId" = dr.id
+          WHERE dri."bunkerConfigId" = abc.id
+        ) as "recipeItems",
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', bmr.id,
+              'maintenanceType', bmr."maintenanceType",
+              'status', bmr.status,
+              'scheduledDate', bmr."scheduledDate",
+              'completedDate', bmr."completedDate"
+            ) ORDER BY bmr."scheduledDate" DESC
+          )
+          FROM (
+            SELECT * FROM "BunkerMaintenanceRecord"
+            WHERE "bunkerId" = abc.id
+            ORDER BY "scheduledDate" DESC
+            LIMIT 5
+          ) bmr
+        ) as "maintenanceRecords",
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', ba.id,
+              'alertType', ba."alertType",
+              'severity', ba.severity,
+              'title', ba.title,
+              'message', ba.message,
+              'createdAt', ba."createdAt"
+            ) ORDER BY ba."createdAt" DESC
+          )
+          FROM (
+            SELECT * FROM "BunkerAlert"
+            WHERE "bunkerId" = abc.id AND status = 'ACTIVE'
+            ORDER BY "createdAt" DESC
+            LIMIT 10
+          ) ba
+        ) as alerts,
+        (SELECT COUNT(*) FROM "DosageRecipeItem" WHERE "bunkerConfigId" = abc.id) as "recipeItemCount",
+        (SELECT COUNT(*) FROM "DosageExecutionItem" WHERE "bunkerConfigId" = abc.id) as "executionItemCount",
+        (SELECT COUNT(*) FROM "BunkerMaintenanceRecord" WHERE "bunkerId" = abc.id) as "maintenanceRecordCount",
+        (SELECT COUNT(*) FROM "BunkerAlert" WHERE "bunkerId" = abc.id) as "alertCount"
+      FROM "AdvancedBunkerConfig" abc
+      LEFT JOIN products p ON abc."productId" = p.id
+      WHERE abc.id = $1
+    `
+    
+    const result = await client.query(bunkerQuery, [id])
+    await client.end()
 
-    if (!bunker) {
+    if (result.rows.length === 0) {
       return NextResponse.json(
         { error: 'Bunker not found' },
         { status: 404 }
       )
     }
 
+    const bunker = result.rows[0]
+    bunker.recipeItems = bunker.recipeItems || []
+    bunker.maintenanceRecords = bunker.maintenanceRecords || []
+    bunker.alerts = bunker.alerts || []
+    bunker._count = {
+      recipeItems: parseInt(bunker.recipeItemCount || 0),
+      executionItems: parseInt(bunker.executionItemCount || 0),
+      maintenanceRecords: parseInt(bunker.maintenanceRecordCount || 0),
+      alerts: parseInt(bunker.alertCount || 0)
+    }
+
     return NextResponse.json(bunker)
   } catch (error) {
     console.error('Error fetching bunker:', error)
+    await client.end()
     return NextResponse.json(
       { error: 'Failed to fetch bunker' },
       { status: 500 }
@@ -111,30 +140,38 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const client = await getDbClient()
+  
   try {
     const { id } = await params
     const body = await request.json()
     const validatedData = UpdateBunkerSchema.parse(body)
 
     // Check if bunker exists
-    const existingBunker = await prisma.advancedBunkerConfig.findUnique({
-      where: { id }
-    })
+    const existingResult = await client.query(
+      'SELECT id, "bunkerNumber" FROM "AdvancedBunkerConfig" WHERE id = $1',
+      [id]
+    )
 
-    if (!existingBunker) {
+    if (existingResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { error: 'Bunker not found' },
         { status: 404 }
       )
     }
 
+    const existingBunker = existingResult.rows[0]
+
     // Check if bunker number is being changed and already exists
     if (validatedData.bunkerNumber && validatedData.bunkerNumber !== existingBunker.bunkerNumber) {
-      const bunkerNumberExists = await prisma.advancedBunkerConfig.findUnique({
-        where: { bunkerNumber: validatedData.bunkerNumber }
-      })
+      const bunkerNumberResult = await client.query(
+        'SELECT id FROM "AdvancedBunkerConfig" WHERE "bunkerNumber" = $1',
+        [validatedData.bunkerNumber]
+      )
       
-      if (bunkerNumberExists) {
+      if (bunkerNumberResult.rows.length > 0) {
+        await client.end()
         return NextResponse.json(
           { error: 'Bunker number already exists' },
           { status: 400 }
@@ -144,10 +181,12 @@ export async function PUT(
 
     // Validate product exists if provided
     if (validatedData.productId) {
-      const product = await prisma.product.findUnique({
-        where: { id: validatedData.productId }
-      })
-      if (!product) {
+      const productResult = await client.query(
+        'SELECT id FROM products WHERE id = $1',
+        [validatedData.productId]
+      )
+      if (productResult.rows.length === 0) {
+        await client.end()
         return NextResponse.json(
           { error: 'Product not found' },
           { status: 400 }
@@ -155,24 +194,54 @@ export async function PUT(
       }
     }
 
-    const updatedBunker = await prisma.advancedBunkerConfig.update({
-      where: { id },
-      data: validatedData,
-      include: {
-        product: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            unit: true,
-          }
-        }
+    // Build update query
+    const updateFields: string[] = []
+    const updateValues: any[] = []
+    let paramIndex = 1
+
+    Object.entries(validatedData).forEach(([key, value]) => {
+      if (value !== undefined) {
+        updateFields.push(`"${key}" = $${paramIndex}`)
+        updateValues.push(value)
+        paramIndex++
       }
     })
+
+    updateFields.push(`"updatedAt" = NOW()`)
+    updateValues.push(id)
+
+    const updateQuery = `
+      UPDATE "AdvancedBunkerConfig" 
+      SET ${updateFields.join(', ')}
+      WHERE id = $${paramIndex}
+      RETURNING *
+    `
+
+    await client.query(updateQuery, updateValues)
+
+    // Fetch updated bunker with product
+    const bunkerQuery = `
+      SELECT 
+        abc.*,
+        json_build_object(
+          'id', p.id,
+          'code', p.code,
+          'name', p.name,
+          'unit', p.unit
+        ) as product
+      FROM "AdvancedBunkerConfig" abc
+      LEFT JOIN products p ON abc."productId" = p.id
+      WHERE abc.id = $1
+    `
+    const bunkerResult = await client.query(bunkerQuery, [id])
+    const updatedBunker = bunkerResult.rows[0]
+
+    await client.end()
 
     return NextResponse.json(updatedBunker)
   } catch (error) {
     console.error('Error updating bunker:', error)
+    await client.end()
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -193,45 +262,49 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const client = await getDbClient()
+  
   try {
     const { id } = await params
-    // Check if bunker exists
-    const existingBunker = await prisma.advancedBunkerConfig.findUnique({
-      where: { id },
-      include: {
-        _count: {
-          select: {
-            recipeItems: true,
-            executionItems: true,
-          }
-        }
-      }
-    })
+    
+    // Check if bunker exists and is in use
+    const checkQuery = `
+      SELECT 
+        abc.id,
+        (SELECT COUNT(*) FROM "DosageRecipeItem" WHERE "bunkerConfigId" = abc.id) as "recipeItemCount",
+        (SELECT COUNT(*) FROM "DosageExecutionItem" WHERE "bunkerConfigId" = abc.id) as "executionItemCount"
+      FROM "AdvancedBunkerConfig" abc
+      WHERE abc.id = $1
+    `
+    const checkResult = await client.query(checkQuery, [id])
 
-    if (!existingBunker) {
+    if (checkResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { error: 'Bunker not found' },
         { status: 404 }
       )
     }
 
-    // Check if bunker is in use
-    if (existingBunker._count.recipeItems > 0 || existingBunker._count.executionItems > 0) {
+    const recipeItemCount = parseInt(checkResult.rows[0].recipeItemCount)
+    const executionItemCount = parseInt(checkResult.rows[0].executionItemCount)
+
+    if (recipeItemCount > 0 || executionItemCount > 0) {
+      await client.end()
       return NextResponse.json(
         { 
           error: 'Cannot delete bunker that is referenced in recipes or executions',
           details: {
-            recipeItems: existingBunker._count.recipeItems,
-            executionItems: existingBunker._count.executionItems
+            recipeItems: recipeItemCount,
+            executionItems: executionItemCount
           }
         },
         { status: 409 }
       )
     }
 
-    await prisma.advancedBunkerConfig.delete({
-      where: { id }
-    })
+    await client.query('DELETE FROM "AdvancedBunkerConfig" WHERE id = $1', [id])
+    await client.end()
 
     return NextResponse.json(
       { message: 'Bunker deleted successfully' },
@@ -239,6 +312,7 @@ export async function DELETE(
     )
   } catch (error) {
     console.error('Error deleting bunker:', error)
+    await client.end()
     return NextResponse.json(
       { error: 'Failed to delete bunker' },
       { status: 500 }

@@ -1,292 +1,148 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
-// GET /api/personnel/departments/[id] - Belirli departmanı getir
-export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// GET /api/personnel/departments/[id]
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient()
   try {
     const { id } = await params;
 
-    const department = await prisma.department.findUnique({
-      where: { id },
-      include: {
-        parentDepartment: {
-          select: {
-            id: true,
-            name: true,
-            code: true
-          }
-        },
-        subDepartments: {
-          include: {
-            _count: {
-              select: {
-                subDepartments: true,
-                positions: true,
-                employees: true
-              }
-            }
-          }
-        },
-        positions: {
-          include: {
-            _count: {
-              select: {
-                employees: true
-              }
-            }
-          }
-        },
-        employees: {
-          select: {
-            id: true,
-            code: true,
-            firstName: true,
-            lastName: true,
-            fullName: true,
-            email: true,
-            phone: true,
-            isActive: true
-          }
-        },
-        _count: {
-          select: {
-            subDepartments: true,
-            positions: true,
-            employees: true
-          }
-        }
-      }
-    });
+    const deptQuery = `
+      SELECT 
+        d.*,
+        json_build_object('id', pd.id, 'name', pd.name, 'code', pd.code) as "parentDepartment",
+        (SELECT COUNT(*) FROM departments WHERE "parentDepartmentId" = d.id) as "subDepartmentCount",
+        (SELECT COUNT(*) FROM positions WHERE "departmentId" = d.id) as "positionCount",
+        (SELECT COUNT(*) FROM employees WHERE "departmentId" = d.id) as "employeeCount"
+      FROM departments d
+      LEFT JOIN departments pd ON d."parentDepartmentId" = pd.id
+      WHERE d.id = $1
+    `
+    const result = await client.query(deptQuery, [id])
 
-    if (!department) {
-      return NextResponse.json(
-        { success: false, error: 'Departman bulunamadı' },
-        { status: 404 }
-      );
+    if (result.rows.length === 0) {
+      await client.end()
+      return NextResponse.json({ success: false, error: 'Departman bulunamadı' }, { status: 404 });
     }
 
-    return NextResponse.json({
-      success: true,
-      data: department
-    });
+    const dept = result.rows[0]
+
+    // Sub departments
+    const subResult = await client.query(`
+      SELECT d.*, (SELECT COUNT(*) FROM employees WHERE "departmentId" = d.id) as "employeeCount"
+      FROM departments d WHERE d."parentDepartmentId" = $1
+    `, [id])
+
+    // Positions
+    const posResult = await client.query(`
+      SELECT p.*, (SELECT COUNT(*) FROM employees WHERE "positionId" = p.id) as "employeeCount"
+      FROM positions p WHERE p."departmentId" = $1
+    `, [id])
+
+    // Employees
+    const empResult = await client.query(`
+      SELECT id, code, "firstName", "lastName", "fullName", email, phone, "isActive"
+      FROM employees WHERE "departmentId" = $1
+    `, [id])
+
+    dept.parentDepartment = dept.parentDepartmentId ? dept.parentDepartment : null
+    dept.subDepartments = subResult.rows.map(s => ({ ...s, _count: { employees: parseInt(s.employeeCount || 0) } }))
+    dept.positions = posResult.rows.map(p => ({ ...p, _count: { employees: parseInt(p.employeeCount || 0) } }))
+    dept.employees = empResult.rows
+    dept._count = { subDepartments: parseInt(dept.subDepartmentCount || 0), positions: parseInt(dept.positionCount || 0), employees: parseInt(dept.employeeCount || 0) }
+
+    await client.end()
+    return NextResponse.json({ success: true, data: dept });
   } catch (error) {
     console.error('Department Get Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Departman bilgisi alınırken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Departman bilgisi alınırken hata oluştu' }, { status: 500 });
   }
 }
 
-// PUT /api/personnel/departments/[id] - Departmanı güncelle
-export async function PUT(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// PUT /api/personnel/departments/[id]
+export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient()
   try {
     const { id } = await params;
     const body = await req.json();
-    const { 
-      code,
-      name,
-      description,
-      parentDepartmentId,
-      managerId,
-      costCenter,
-      budget,
-      location,
-      isActive
-    } = body;
 
-    // Departman varlık kontrolü
-    const existingDepartment = await prisma.department.findUnique({
-      where: { id }
-    });
-    if (!existingDepartment) {
-      return NextResponse.json(
-        { success: false, error: 'Departman bulunamadı' },
-        { status: 404 }
-      );
+    const existing = await client.query('SELECT * FROM departments WHERE id = $1', [id])
+    if (existing.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Departman bulunamadı' }, { status: 404 }); }
+    const dept = existing.rows[0]
+
+    if (body.code && body.code !== dept.code) {
+      const dup = await client.query('SELECT id FROM departments WHERE code = $1 AND id != $2', [body.code, id])
+      if (dup.rows.length > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Bu departman kodu zaten kullanılıyor' }, { status: 400 }); }
     }
 
-    // Kod benzersizliği kontrolü (kendi kaydı hariç)
-    if (code && code !== existingDepartment.code) {
-      const duplicateCode = await prisma.department.findFirst({
-        where: { 
-          code,
-          id: { not: id }
-        }
-      });
-      if (duplicateCode) {
-        return NextResponse.json(
-          { success: false, error: 'Bu departman kodu zaten kullanılıyor' },
-          { status: 400 }
-        );
-      }
+    if (body.parentDepartmentId === id) { await client.end(); return NextResponse.json({ success: false, error: 'Departman kendi alt departmanı olamaz' }, { status: 400 }); }
+
+    let level = dept.level
+    if (body.parentDepartmentId !== undefined && body.parentDepartmentId !== dept.parentDepartmentId) {
+      if (body.parentDepartmentId) {
+        const parent = await client.query('SELECT level FROM departments WHERE id = $1', [body.parentDepartmentId])
+        level = (parent.rows[0]?.level || 0) + 1
+      } else { level = 1 }
     }
 
-    // Üst departman varlık kontrolü
-    if (parentDepartmentId && parentDepartmentId !== existingDepartment.parentDepartmentId) {
-      const parentDepartment = await prisma.department.findUnique({
-        where: { id: parentDepartmentId }
-      });
-      if (!parentDepartment) {
-        return NextResponse.json(
-          { success: false, error: 'Geçersiz üst departman' },
-          { status: 400 }
-        );
-      }
-      
-      // Döngüsel bağımlılık kontrolü
-      if (parentDepartmentId === id) {
-        return NextResponse.json(
-          { success: false, error: 'Departman kendi alt departmanı olamaz' },
-          { status: 400 }
-        );
-      }
+    const fields: string[] = []
+    const vals: any[] = []
+    let pi = 1
+    const map: Record<string, any> = {
+      code: body.code, name: body.name, description: body.description,
+      parentDepartmentId: body.parentDepartmentId || null, managerId: body.managerId || null,
+      costCenter: body.costCenter, location: body.location, isActive: body.isActive
     }
+    if (body.budget !== undefined) map.budget = body.budget ? parseFloat(body.budget) : null
+    map.level = level
 
-    // Manager varlık kontrolü
-    if (managerId) {
-      const manager = await prisma.employee.findUnique({
-        where: { id: managerId }
-      });
-      if (!manager) {
-        return NextResponse.json(
-          { success: false, error: 'Geçersiz departman müdürü' },
-          { status: 400 }
-        );
-      }
-    }
+    Object.entries(map).forEach(([key, value]) => {
+      if (value !== undefined) { fields.push(`"${key}" = $${pi}`); vals.push(value); pi++ }
+    })
+    fields.push(`"updatedAt" = NOW()`)
+    vals.push(id)
 
-    // Hierarchical level hesaplama
-    let level = existingDepartment.level;
-    if (parentDepartmentId !== existingDepartment.parentDepartmentId) {
-      if (parentDepartmentId) {
-        const parent = await prisma.department.findUnique({
-          where: { id: parentDepartmentId }
-        });
-        level = (parent?.level || 0) + 1;
-      } else {
-        level = 1;
-      }
-    }
+    const updateQuery = `UPDATE departments SET ${fields.join(', ')} WHERE id = $${pi} RETURNING *`
+    const result = await client.query(updateQuery, vals)
+    const updated = result.rows[0]
+    updated._count = { subDepartments: 0, positions: 0, employees: 0 }
 
-    const department = await prisma.department.update({
-      where: { id },
-      data: {
-        code: code || existingDepartment.code,
-        name: name || existingDepartment.name,
-        description,
-        parentDepartmentId: parentDepartmentId || null,
-        managerId: managerId || null,
-        costCenter,
-        budget: budget ? parseFloat(budget) : null,
-        location,
-        level,
-        isActive: isActive !== undefined ? isActive : existingDepartment.isActive
-      },
-      include: {
-        parentDepartment: {
-          select: {
-            id: true,
-            name: true,
-            code: true
-          }
-        },
-        _count: {
-          select: {
-            subDepartments: true,
-            positions: true,
-            employees: true
-          }
-        }
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: department,
-      message: 'Departman başarıyla güncellendi'
-    });
+    await client.end()
+    return NextResponse.json({ success: true, data: updated, message: 'Departman başarıyla güncellendi' });
   } catch (error) {
     console.error('Department Update Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Departman güncellenirken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Departman güncellenirken hata oluştu' }, { status: 500 });
   }
 }
 
-// DELETE /api/personnel/departments/[id] - Departmanı sil
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// DELETE /api/personnel/departments/[id]
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient()
   try {
     const { id } = await params;
 
-    // Departman varlık kontrolü
-    const existingDepartment = await prisma.department.findUnique({
-      where: { id },
-      include: {
-        _count: {
-          select: {
-            subDepartments: true,
-            positions: true,
-            employees: true
-          }
-        }
-      }
-    });
+    const countsQuery = `
+      SELECT 
+        (SELECT COUNT(*) FROM departments WHERE "parentDepartmentId" = $1) as "subCount",
+        (SELECT COUNT(*) FROM positions WHERE "departmentId" = $1) as "posCount",
+        (SELECT COUNT(*) FROM employees WHERE "departmentId" = $1) as "empCount"
+    `
+    const counts = await client.query(countsQuery, [id])
+    const c = counts.rows[0]
 
-    if (!existingDepartment) {
-      return NextResponse.json(
-        { success: false, error: 'Departman bulunamadı' },
-        { status: 404 }
-      );
-    }
+    if (!c) { await client.end(); return NextResponse.json({ success: false, error: 'Departman bulunamadı' }, { status: 404 }); }
+    if (parseInt(c.subCount) > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Alt departmanı bulunan departman silinemez' }, { status: 400 }); }
+    if (parseInt(c.posCount) > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Pozisyonu bulunan departman silinemez' }, { status: 400 }); }
+    if (parseInt(c.empCount) > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Çalışanı bulunan departman silinemez' }, { status: 400 }); }
 
-    // Alt departman kontrolü
-    if (existingDepartment._count.subDepartments > 0) {
-      return NextResponse.json(
-        { success: false, error: 'Alt departmanı bulunan departman silinemez' },
-        { status: 400 }
-      );
-    }
-
-    // Pozisyon kontrolü
-    if (existingDepartment._count.positions > 0) {
-      return NextResponse.json(
-        { success: false, error: 'Pozisyonu bulunan departman silinemez' },
-        { status: 400 }
-      );
-    }
-
-    // Çalışan kontrolü
-    if (existingDepartment._count.employees > 0) {
-      return NextResponse.json(
-        { success: false, error: 'Çalışanı bulunan departman silinemez' },
-        { status: 400 }
-      );
-    }
-
-    await prisma.department.delete({
-      where: { id }
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: 'Departman başarıyla silindi'
-    });
+    await client.query('DELETE FROM departments WHERE id = $1', [id])
+    await client.end()
+    return NextResponse.json({ success: true, message: 'Departman başarıyla silindi' });
   } catch (error) {
     console.error('Department Delete Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Departman silinirken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Departman silinirken hata oluştu' }, { status: 500 });
   }
 }

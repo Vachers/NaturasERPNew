@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { getDbClient } from '@/lib/db-direct';
 import { z } from 'zod';
 
-// Communication validation schema
 const createCommunicationSchema = z.object({
   type: z.enum(['TELEFON_GORUSMESI', 'EMAIL', 'TOPLANTI', 'VIDEO_GORUSME', 'SMS', 'WHATSAPP', 'MEKTUP', 'FAKS', 'ZIYARET', 'OTHER']).default('TELEFON_GORUSMESI'),
   direction: z.enum(['GELEN', 'GIDEN', 'IKI_YONLU']).default('GIDEN'),
   subject: z.string().optional(),
   content: z.string().min(1, 'İçerik zorunludur'),
   participantName: z.string().optional(),
-  participantEmail: z.string().email('Geçerli e-posta adresi giriniz').optional().or(z.literal('')),
+  participantEmail: z.string().email().optional().or(z.literal('')),
   participantPhone: z.string().optional(),
   duration: z.number().optional(),
   scheduledAt: z.string().optional(),
@@ -30,307 +29,122 @@ const createCommunicationSchema = z.object({
   createdByName: z.string().default('Current User'),
 });
 
-const updateCommunicationSchema = createCommunicationSchema.partial();
-
-// GET /api/current-accounts/[id]/communications
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// GET
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
-
-    // Parse query parameters
+    const { id: accountId } = await params;
     const url = new URL(request.url);
     const type = url.searchParams.get('type');
     const status = url.searchParams.get('status');
     const search = url.searchParams.get('search');
 
-    // Verify account exists
-    const account = await prisma.cariler.findUnique({
-      where: { id: accountId }
-    });
+    const accRes = await client.query('SELECT id FROM cariler WHERE id=$1', [accountId]);
+    if (accRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 }); }
 
-    if (!account) {
-      return NextResponse.json(
-        { success: false, error: 'Cari hesap bulunamadı' },
-        { status: 404 }
-      );
-    }
+    const conds: string[] = ['"accountId"=$1']; const p: any[] = [accountId]; let i = 2;
+    if (type && type !== 'all') { conds.push('type=$' + i); p.push(type); i++; }
+    if (status && status !== 'all') { conds.push('status=$' + i); p.push(status); i++; }
+    if (search) { conds.push('(subject ILIKE $' + i + ' OR content ILIKE $' + i + ' OR "participantName" ILIKE $' + i + ')'); p.push('%'+search+'%'); i++; }
 
-    // Build filter conditions
-    const whereClause: any = { accountId };
-    
-    if (type && type !== 'all') {
-      whereClause.type = type;
-    }
-
-    if (status && status !== 'all') {
-      whereClause.status = status;
-    }
-
-    if (search) {
-      whereClause.OR = [
-        { subject: { contains: search, mode: 'insensitive' } },
-        { content: { contains: search, mode: 'insensitive' } },
-        { participantName: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
-    // Fetch communications
-    const communications = await prisma.account_communications.findMany({
-      where: whereClause,
-      orderBy: [
-        { createdAt: 'desc' }
-      ]
-    });
-
-    // Transform data
-    const transformedCommunications = communications.map(comm => ({
-      ...comm,
-      tags: comm.tags ? JSON.parse(comm.tags) : [],
-    }));
-
-    return NextResponse.json({
-      success: true,
-      data: transformedCommunications,
-      count: communications.length
-    });
-  } catch (error) {
-    console.error('Error fetching communications:', error);
-    return NextResponse.json(
-      { success: false, error: 'İletişim kayıtları getirilirken hata oluştu' },
-      { status: 500 }
-    );
-  }
+    const res = await client.query('SELECT * FROM account_communications WHERE ' + conds.join(' AND ') + ' ORDER BY "createdAt" DESC', p);
+    const data = res.rows.map((c: any) => ({ ...c, tags: c.tags ? JSON.parse(c.tags) : [] }));
+    await client.end();
+    return NextResponse.json({ success: true, data, count: data.length });
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'İletişim kayıtları getirilirken hata oluştu' }, { status: 500 }); }
 }
 
-// POST /api/current-accounts/[id]/communications
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// POST
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const body = await request.json();
+    const d = createCommunicationSchema.parse(body);
 
-    // Validate input
-    const validatedData = createCommunicationSchema.parse(body);
+    const accRes = await client.query('SELECT id FROM cariler WHERE id=$1', [accountId]);
+    if (accRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 }); }
 
-    // Verify account exists
-    const account = await prisma.cariler.findUnique({
-      where: { id: accountId }
-    });
-
-    if (!account) {
-      return NextResponse.json(
-        { success: false, error: 'Cari hesap bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Create communication
-    const communication = await prisma.account_communications.create({
-      data: {
-        accountId,
-        type: validatedData.type,
-        direction: validatedData.direction,
-        subject: validatedData.subject,
-        content: validatedData.content,
-        participantName: validatedData.participantName,
-        participantEmail: validatedData.participantEmail || undefined,
-        participantPhone: validatedData.participantPhone,
-        duration: validatedData.duration,
-        scheduledAt: validatedData.scheduledAt ? new Date(validatedData.scheduledAt) : undefined,
-        completedAt: validatedData.completedAt ? new Date(validatedData.completedAt) : 
-          (validatedData.status === 'TAMAMLANDI' ? new Date() : undefined),
-        status: validatedData.status,
-        priority: validatedData.priority,
-        tags: validatedData.tags ? JSON.stringify(validatedData.tags) : undefined,
-        followUpRequired: validatedData.followUpRequired,
-        followUpDate: validatedData.followUpDate ? new Date(validatedData.followUpDate) : undefined,
-        followUpCompleted: validatedData.followUpCompleted,
-        reminderSet: validatedData.reminderSet,
-        reminderDate: validatedData.reminderDate ? new Date(validatedData.reminderDate) : undefined,
-        location: validatedData.location,
-        meetingLink: validatedData.meetingLink,
-        outcome: validatedData.outcome,
-        nextAction: validatedData.nextAction,
-        createdBy: validatedData.createdBy,
-        createdByName: validatedData.createdByName,
-      }
-    });
-
-    // Create activity log
-    await prisma.account_activities.create({
-      data: {
-        accountId,
-        type: validatedData.direction === 'GELEN' ? 'ILETISIM_ALINDI' : 'ILETISIM_GONDERILDI',
-        category: 'ILETISIM',
-        title: `İletişim ${validatedData.direction === 'GELEN' ? 'Alındı' : 'Gönderildi'}`,
-        description: validatedData.subject || `${validatedData.type} türünde iletişim`,
-        referenceId: communication.id,
-        referenceType: 'COMMUNICATION',
-        status: 'BASARILI',
-        priority: 'DUSUK',
-        userId: validatedData.createdBy,
-        userName: validatedData.createdByName,
-        userRole: 'User',
-        metadata: JSON.stringify({
-          type: validatedData.type,
-          direction: validatedData.direction,
-          participantName: validatedData.participantName,
-        }),
-        tags: JSON.stringify(['iletişim', validatedData.type.toLowerCase()]),
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        ...communication,
-        tags: communication.tags ? JSON.parse(communication.tags) : [],
-      },
-      message: 'İletişim kaydı başarıyla eklendi'
-    });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { success: false, error: 'Geçersiz veri formatı', details: error.issues },
-        { status: 400 }
-      );
-    }
-
-    console.error('Error creating communication:', error);
-    return NextResponse.json(
-      { success: false, error: 'İletişim kaydı eklenirken hata oluştu' },
-      { status: 500 }
+    const res = await client.query(
+      `INSERT INTO account_communications (id, "accountId", type, direction, subject, content, "participantName", "participantEmail", "participantPhone", duration, "scheduledAt", "completedAt", status, priority, tags, "followUpRequired", "followUpDate", "followUpCompleted", "reminderSet", "reminderDate", location, "meetingLink", outcome, "nextAction", "createdBy", "createdByName", "createdAt", "updatedAt")
+       VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,NOW(),NOW()) RETURNING *`,
+      [accountId, d.type, d.direction, d.subject||null, d.content, d.participantName||null, d.participantEmail||null, d.participantPhone||null, d.duration||null,
+       d.scheduledAt ? new Date(d.scheduledAt) : null, d.completedAt ? new Date(d.completedAt) : (d.status === 'TAMAMLANDI' ? new Date() : null),
+       d.status, d.priority, d.tags ? JSON.stringify(d.tags) : null, d.followUpRequired,
+       d.followUpDate ? new Date(d.followUpDate) : null, d.followUpCompleted, d.reminderSet,
+       d.reminderDate ? new Date(d.reminderDate) : null, d.location||null, d.meetingLink||null, d.outcome||null, d.nextAction||null, d.createdBy, d.createdByName]
     );
+
+    // Activity log
+    await client.query(
+      `INSERT INTO account_activities (id, "accountId", type, category, title, description, "referenceId", "referenceType", status, priority, "userId", "userName", "userRole", metadata, tags, "createdAt", "updatedAt")
+       VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NOW(),NOW())`,
+      [accountId, d.direction === 'GELEN' ? 'ILETISIM_ALINDI' : 'ILETISIM_GONDERILDI', 'ILETISIM',
+       d.direction === 'GELEN' ? 'İletişim Alındı' : 'İletişim Gönderildi', d.subject || d.type + ' türünde iletişim',
+       res.rows[0].id, 'COMMUNICATION', 'BASARILI', 'DUSUK', d.createdBy, d.createdByName, 'User',
+       JSON.stringify({ type: d.type, direction: d.direction, participantName: d.participantName }),
+       JSON.stringify(['iletişim', d.type.toLowerCase()])]
+    );
+
+    await client.end();
+    return NextResponse.json({ success: true, data: { ...res.rows[0], tags: res.rows[0].tags ? JSON.parse(res.rows[0].tags) : [] }, message: 'İletişim kaydı başarıyla eklendi' });
+  } catch (error) {
+    await client.end();
+    if (error instanceof z.ZodError) return NextResponse.json({ success: false, error: 'Geçersiz veri formatı', details: error.issues }, { status: 400 });
+    console.error('Error:', error);
+    return NextResponse.json({ success: false, error: 'İletişim kaydı eklenirken hata oluştu' }, { status: 500 });
   }
 }
 
-// PUT /api/current-accounts/[id]/communications/[communicationId]
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// PUT
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const url = new URL(request.url);
     const communicationId = url.pathname.split('/').pop();
-    
-    if (!communicationId) {
-      return NextResponse.json(
-        { success: false, error: 'İletişim kaydı ID gerekli' },
-        { status: 400 }
-      );
-    }
+    if (!communicationId) { await client.end(); return NextResponse.json({ success: false, error: 'İletişim kaydı ID gerekli' }, { status: 400 }); }
 
     const body = await request.json();
-    const validatedData = updateCommunicationSchema.parse(body);
+    const exRes = await client.query('SELECT id FROM account_communications WHERE id=$1 AND "accountId"=$2', [communicationId, accountId]);
+    if (exRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'İletişim kaydı bulunamadı' }, { status: 404 }); }
 
-    // Verify communication exists and belongs to account
-    const existingCommunication = await prisma.account_communications.findFirst({
-      where: { 
-        id: communicationId,
-        accountId 
-      }
-    });
+    // Build dynamic update
+    const sets: string[] = ['"updatedAt"=NOW()']; const vals: any[] = []; let idx = 1;
+    const fields = ['type','direction','subject','content','participantName','participantEmail','participantPhone','duration','status','priority','location','meetingLink','outcome','nextAction','followUpRequired','followUpCompleted','reminderSet'];
+    for (const f of fields) { if (body[f] !== undefined) { sets.push('"' + f + '"=$' + idx); vals.push(body[f]); idx++; } }
+    if (body.tags) { sets.push('tags=$' + idx); vals.push(JSON.stringify(body.tags)); idx++; }
+    if (body.scheduledAt) { sets.push('"scheduledAt"=$' + idx); vals.push(new Date(body.scheduledAt)); idx++; }
+    if (body.completedAt) { sets.push('"completedAt"=$' + idx); vals.push(new Date(body.completedAt)); idx++; }
+    if (body.followUpDate) { sets.push('"followUpDate"=$' + idx); vals.push(new Date(body.followUpDate)); idx++; }
+    if (body.reminderDate) { sets.push('"reminderDate"=$' + idx); vals.push(new Date(body.reminderDate)); idx++; }
 
-    if (!existingCommunication) {
-      return NextResponse.json(
-        { success: false, error: 'İletişim kaydı bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Update communication
-    const communication = await prisma.account_communications.update({
-      where: { id: communicationId },
-      data: {
-        ...validatedData,
-        tags: validatedData.tags ? JSON.stringify(validatedData.tags) : undefined,
-        scheduledAt: validatedData.scheduledAt ? new Date(validatedData.scheduledAt) : undefined,
-        completedAt: validatedData.completedAt ? new Date(validatedData.completedAt) : undefined,
-        followUpDate: validatedData.followUpDate ? new Date(validatedData.followUpDate) : undefined,
-        reminderDate: validatedData.reminderDate ? new Date(validatedData.reminderDate) : undefined,
-      }
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        ...communication,
-        tags: communication.tags ? JSON.parse(communication.tags) : [],
-      },
-      message: 'İletişim kaydı başarıyla güncellendi'
-    });
+    vals.push(communicationId);
+    const res = await client.query('UPDATE account_communications SET ' + sets.join(',') + ' WHERE id=$' + idx + ' RETURNING *', vals);
+    await client.end();
+    return NextResponse.json({ success: true, data: { ...res.rows[0], tags: res.rows[0].tags ? JSON.parse(res.rows[0].tags) : [] }, message: 'İletişim kaydı başarıyla güncellendi' });
   } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { success: false, error: 'Geçersiz veri formatı', details: error.issues },
-        { status: 400 }
-      );
-    }
-
-    console.error('Error updating communication:', error);
-    return NextResponse.json(
-      { success: false, error: 'İletişim kaydı güncellenirken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end();
+    if (error instanceof z.ZodError) return NextResponse.json({ success: false, error: 'Geçersiz veri formatı', details: error.issues }, { status: 400 });
+    console.error('Error:', error);
+    return NextResponse.json({ success: false, error: 'İletişim kaydı güncellenirken hata oluştu' }, { status: 500 });
   }
 }
 
-// DELETE /api/current-accounts/[id]/communications/[communicationId]  
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// DELETE
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const client = await getDbClient();
   try {
-    const resolvedParams = await params;
-    const accountId = resolvedParams.id;
+    const { id: accountId } = await params;
     const url = new URL(request.url);
     const communicationId = url.pathname.split('/').pop();
-    
-    if (!communicationId) {
-      return NextResponse.json(
-        { success: false, error: 'İletişim kaydı ID gerekli' },
-        { status: 400 }
-      );
-    }
+    if (!communicationId) { await client.end(); return NextResponse.json({ success: false, error: 'İletişim kaydı ID gerekli' }, { status: 400 }); }
 
-    // Verify communication exists and belongs to account
-    const existingCommunication = await prisma.account_communications.findFirst({
-      where: { 
-        id: communicationId,
-        accountId 
-      }
-    });
+    const exRes = await client.query('SELECT id FROM account_communications WHERE id=$1 AND "accountId"=$2', [communicationId, accountId]);
+    if (exRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'İletişim kaydı bulunamadı' }, { status: 404 }); }
 
-    if (!existingCommunication) {
-      return NextResponse.json(
-        { success: false, error: 'İletişim kaydı bulunamadı' },
-        { status: 404 }
-      );
-    }
-
-    // Delete communication
-    await prisma.account_communications.delete({
-      where: { id: communicationId }
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: 'İletişim kaydı başarıyla silindi'
-    });
-  } catch (error) {
-    console.error('Error deleting communication:', error);
-    return NextResponse.json(
-      { success: false, error: 'İletişim kaydı silinirken hata oluştu' },
-      { status: 500 }
-    );
-  }
+    await client.query('DELETE FROM account_communications WHERE id=$1', [communicationId]);
+    await client.end();
+    return NextResponse.json({ success: true, message: 'İletişim kaydı başarıyla silindi' });
+  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'İletişim kaydı silinirken hata oluştu' }, { status: 500 }); }
 }

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { getDbClient } from "@/lib/db-direct";
 
-// GET /api/personnel/attendance - Mesai kayıtlarını getir
+// GET /api/personnel/attendance
 export async function GET(req: NextRequest) {
+  const client = await getDbClient()
   try {
     const searchParams = req.nextUrl.searchParams;
     const employeeId = searchParams.get("employeeId");
@@ -11,143 +12,78 @@ export async function GET(req: NextRequest) {
     const page = parseInt(searchParams.get("page") || "1");
     const pageSize = parseInt(searchParams.get("pageSize") || "50");
 
-    const where: any = {};
-    
-    if (employeeId) {
-      where.employeeId = employeeId;
-    }
-    
+    const conditions: string[] = []
+    const values: any[] = []
+    let idx = 1
+
+    if (employeeId) { conditions.push(`a."employeeId" = $${idx}`); values.push(employeeId); idx++ }
     if (startDate && endDate) {
-      where.date = {
-        gte: new Date(startDate),
-        lte: new Date(endDate)
-      };
+      conditions.push(`a.date >= $${idx}`); values.push(new Date(startDate)); idx++
+      conditions.push(`a.date <= $${idx}`); values.push(new Date(endDate)); idx++
     }
 
-    const [attendances, totalCount] = await Promise.all([
-      prisma.attendance.findMany({
-        where,
-        include: {
-          employee: {
-            select: { code: true, fullName: true, departmentId: true }
-          }
-        },
-        orderBy: { date: 'desc' },
-        take: pageSize,
-        skip: (page - 1) * pageSize,
-      }),
-      prisma.attendance.count({ where })
-    ]);
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
-    // Mesai istatistiklerini hesapla
-    const stats = await prisma.attendance.aggregate({
-      where,
-      _avg: {
-        overtime: true,
-        breakTime: true
-      },
-      _sum: {
-        overtime: true,
-        breakTime: true
-      }
-    });
+    const countResult = await client.query(`SELECT COUNT(*) as count FROM attendances a ${whereClause}`, values)
+    const totalCount = parseInt(countResult.rows[0].count)
 
+    const statsResult = await client.query(`SELECT AVG(overtime) as avg_overtime, SUM(overtime) as sum_overtime, AVG("breakTime") as avg_break, SUM("breakTime") as sum_break FROM attendances a ${whereClause}`, values)
+    const stats = statsResult.rows[0]
+
+    const query = `
+      SELECT a.*, json_build_object('code', e.code, 'fullName', e."fullName", 'departmentId', e."departmentId") as employee
+      FROM attendances a LEFT JOIN employees e ON a."employeeId" = e.id
+      ${whereClause} ORDER BY a.date DESC LIMIT $${idx} OFFSET $${idx + 1}
+    `
+    values.push(pageSize, (page - 1) * pageSize)
+    const result = await client.query(query, values)
+
+    await client.end()
     return NextResponse.json({
-      success: true,
-      data: attendances,
-      stats: {
-        totalRecords: totalCount,
-        averageOvertime: stats._avg.overtime || 0,
-        totalOvertime: stats._sum.overtime || 0,
-        averageBreakTime: stats._avg.breakTime || 0,
-        totalBreakTime: stats._sum.breakTime || 0
-      },
-      pagination: {
-        page,
-        pageSize,
-        totalCount,
-        totalPages: Math.ceil(totalCount / pageSize)
-      }
+      success: true, data: result.rows,
+      stats: { totalRecords: totalCount, averageOvertime: parseFloat(stats.avg_overtime) || 0, totalOvertime: parseFloat(stats.sum_overtime) || 0, averageBreakTime: parseFloat(stats.avg_break) || 0, totalBreakTime: parseFloat(stats.sum_break) || 0 },
+      pagination: { page, pageSize, totalCount, totalPages: Math.ceil(totalCount / pageSize) }
     });
   } catch (error) {
     console.error('Attendance API Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Mesai kayıtları alınırken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Mesai kayıtları alınırken hata oluştu' }, { status: 500 });
   }
 }
 
-// POST /api/personnel/attendance - Yeni mesai kaydı oluştur
+// POST /api/personnel/attendance
 export async function POST(req: NextRequest) {
+  const client = await getDbClient()
   try {
     const body = await req.json();
-    const { 
-      employeeId,
-      date,
-      checkIn,
-      checkOut,
-      breakTime = 0,
-      overtime = 0,
-      notes
-    } = body;
+    const { employeeId, date, checkIn, checkOut, breakTime = 0, overtime = 0, notes } = body;
 
-    // Aynı çalışan ve tarih için kayıt var mı kontrol et
-    const existingAttendance = await prisma.attendance.findUnique({
-      where: {
-        employeeId_date: {
-          employeeId,
-          date: new Date(date)
-        }
-      }
-    });
-
-    if (existingAttendance) {
-      return NextResponse.json(
-        { success: false, error: 'Bu çalışan için bu tarihte zaten mesai kaydı bulunuyor' },
-        { status: 400 }
-      );
+    const existing = await client.query('SELECT id FROM attendances WHERE "employeeId" = $1 AND date = $2', [employeeId, new Date(date)])
+    if (existing.rows.length > 0) {
+      await client.end()
+      return NextResponse.json({ success: false, error: 'Bu çalışan için bu tarihte zaten mesai kaydı bulunuyor' }, { status: 400 });
     }
 
-    // Çalışan var mı kontrol et
-    const employee = await prisma.employee.findUnique({
-      where: { id: employeeId }
-    });
-
-    if (!employee) {
-      return NextResponse.json(
-        { success: false, error: 'Çalışan bulunamadı' },
-        { status: 404 }
-      );
+    const empCheck = await client.query('SELECT id FROM employees WHERE id = $1', [employeeId])
+    if (empCheck.rows.length === 0) {
+      await client.end()
+      return NextResponse.json({ success: false, error: 'Çalışan bulunamadı' }, { status: 404 });
     }
 
-    const attendance = await prisma.attendance.create({
-      data: {
-        employeeId,
-        date: new Date(date),
-        checkIn: checkIn ? new Date(checkIn) : null,
-        checkOut: checkOut ? new Date(checkOut) : null,
-        breakTime: parseFloat(breakTime),
-        overtime: parseFloat(overtime),
-        notes
-      },
-      include: {
-        employee: {
-          select: { code: true, fullName: true, departmentId: true }
-        }
-      }
-    });
+    const result = await client.query(`
+      INSERT INTO attendances ("employeeId", date, "checkIn", "checkOut", "breakTime", overtime, notes, "createdAt", "updatedAt")
+      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW()) RETURNING *
+    `, [employeeId, new Date(date), checkIn ? new Date(checkIn) : null, checkOut ? new Date(checkOut) : null, parseFloat(breakTime), parseFloat(overtime), notes])
 
-    return NextResponse.json({
-      success: true,
-      data: attendance,
-      message: 'Mesai kaydı başarıyla oluşturuldu'
-    }, { status: 201 });
+    const att = result.rows[0]
+    const empResult = await client.query('SELECT code, "fullName", "departmentId" FROM employees WHERE id = $1', [employeeId])
+    att.employee = empResult.rows[0]
+
+    await client.end()
+    return NextResponse.json({ success: true, data: att, message: 'Mesai kaydı başarıyla oluşturuldu' }, { status: 201 });
   } catch (error) {
     console.error('Attendance Create Error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Mesai kaydı oluşturulurken hata oluştu' },
-      { status: 500 }
-    );
+    await client.end()
+    return NextResponse.json({ success: false, error: 'Mesai kaydı oluşturulurken hata oluştu' }, { status: 500 });
   }
 }

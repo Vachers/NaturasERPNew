@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { getDbClient } from "@/lib/db-direct"
 import { z } from "zod"
 
 // Document validation schema
@@ -54,51 +54,111 @@ export async function GET(request: NextRequest) {
     if (departmentId) where.departmentId = departmentId
     if (createdById) where.createdById = createdById
 
-    // Fetch documents with relations
-    const [documents, total] = await Promise.all([
-      prisma.document.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: { [sortBy]: sortOrder },
-        include: {
-          createdBy: {
-            select: {
-              id: true,
-              name: true,
-              email: true
-            }
-          },
-          cariler: {
-            select: {
-              id: true,
-              name: true,
-              code: true
-            }
+    const client = await getDbClient()
+
+    try {
+      // Build WHERE clause
+      const conditions: string[] = []
+      const values: any[] = []
+      let paramIndex = 1
+
+      if (search) {
+        conditions.push(`(
+          d.title ILIKE $${paramIndex} OR 
+          d.description ILIKE $${paramIndex} OR 
+          $${paramIndex + 1} = ANY(d.tags)
+        )`)
+        values.push(`%${search}%`, search)
+        paramIndex += 2
+      }
+
+      if (type) {
+        conditions.push(`d.type = $${paramIndex}`)
+        values.push(type)
+        paramIndex++
+      }
+
+      if (status) {
+        conditions.push(`d.status = $${paramIndex}`)
+        values.push(status)
+        paramIndex++
+      }
+
+      if (category) {
+        conditions.push(`d.category = $${paramIndex}`)
+        values.push(category)
+        paramIndex++
+      }
+
+      if (departmentId) {
+        conditions.push(`d."departmentId" = $${paramIndex}`)
+        values.push(departmentId)
+        paramIndex++
+      }
+
+      if (createdById) {
+        conditions.push(`d."createdById" = $${paramIndex}`)
+        values.push(createdById)
+        paramIndex++
+      }
+
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+
+      // Get total count
+      const countQuery = `SELECT COUNT(*) as count FROM documents d ${whereClause}`
+      const countResult = await client.query(countQuery, values)
+      const total = parseInt(countResult.rows[0].count)
+
+      // Fetch documents with relations
+      const documentsQuery = `
+        SELECT 
+          d.*,
+          json_build_object(
+            'id', u.id,
+            'name', u.name,
+            'email', u.email
+          ) as "createdBy",
+          json_build_object(
+            'id', c.id,
+            'name', c.name,
+            'code', c.code
+          ) as cariler
+        FROM documents d
+        LEFT JOIN users u ON d."createdById" = u.id
+        LEFT JOIN cariler c ON d."cariId" = c.id
+        ${whereClause}
+        ORDER BY d."${sortBy}" ${sortOrder.toUpperCase()}
+        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+      `
+      values.push(limit, skip)
+      
+      const documentsResult = await client.query(documentsQuery, values)
+      const documents = documentsResult.rows
+
+      await client.end()
+
+      const totalPages = Math.ceil(total / limit)
+      const hasNextPage = page < totalPages
+      const hasPrevPage = page > 1
+
+      return NextResponse.json({
+        success: true,
+        data: {
+          documents,
+          pagination: {
+            page,
+            limit,
+            total,
+            totalPages,
+            hasNextPage,
+            hasPrevPage
           }
         }
-      }),
-      prisma.document.count({ where })
-    ])
-
-    const totalPages = Math.ceil(total / limit)
-    const hasNextPage = page < totalPages
-    const hasPrevPage = page > 1
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        documents,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages,
-          hasNextPage,
-          hasPrevPage
-        }
-      }
-    })
+      })
+    } catch (error) {
+      await client.end()
+      throw error
+    }
 
   } catch (error) {
     console.error("Documents GET error:", error)
@@ -118,41 +178,63 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     
-    // Validate input data
     const validatedData = documentSchema.parse(body)
+    const client = await getDbClient()
 
-    // Convert date strings to Date objects if provided
-    const documentData: any = {
-      ...validatedData,
-      expiryDate: validatedData.expiryDate ? new Date(validatedData.expiryDate) : null
+    try {
+      // Create document
+      const insertQuery = `
+        INSERT INTO documents (
+          title, description, type, category, "filePath", "fileSize", "fileType",
+          tags, status, "createdById", "departmentId", "expiryDate", "isPublic",
+          version, "createdAt", "updatedAt"
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW())
+        RETURNING *
+      `
+      
+      const documentResult = await client.query(insertQuery, [
+        validatedData.title,
+        validatedData.description || null,
+        validatedData.type,
+        validatedData.category,
+        validatedData.filePath || null,
+        validatedData.fileSize || null,
+        validatedData.fileType || null,
+        validatedData.tags || [],
+        validatedData.status,
+        validatedData.createdById,
+        validatedData.departmentId || null,
+        validatedData.expiryDate ? new Date(validatedData.expiryDate) : null,
+        validatedData.isPublic,
+        validatedData.version
+      ])
+
+      const document = documentResult.rows[0]
+
+      // Fetch relations
+      const relationsQuery = `
+        SELECT 
+          d.*,
+          json_build_object('id', u.id, 'name', u.name, 'email', u.email) as "createdBy",
+          json_build_object('id', c.id, 'name', c.name, 'code', c.code) as cariler
+        FROM documents d
+        LEFT JOIN users u ON d."createdById" = u.id
+        LEFT JOIN cariler c ON d."cariId" = c.id
+        WHERE d.id = $1
+      `
+      const fullDocResult = await client.query(relationsQuery, [document.id])
+      
+      await client.end()
+
+      return NextResponse.json({
+        success: true,
+        message: "Döküman başarıyla oluşturuldu",
+        data: fullDocResult.rows[0]
+      }, { status: 201 })
+    } catch (error) {
+      await client.end()
+      throw error
     }
-
-    // Create document
-    const document = await prisma.document.create({
-      data: documentData,
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true
-          }
-        },
-        cariler: {
-          select: {
-            id: true,
-            name: true,
-            code: true
-          }
-        }
-      }
-    })
-
-    return NextResponse.json({
-      success: true,
-      message: "Döküman başarıyla oluşturuldu",
-      data: document
-    }, { status: 201 })
 
   } catch (error) {
     console.error("Document POST error:", error)
@@ -212,22 +294,41 @@ export async function PUT(request: NextRequest) {
       )
     }
 
-    // Update documents
-    const updatedDocuments = await prisma.document.updateMany({
-      where: {
-        id: { in: ids }
-      },
-      data: {
-        ...validUpdates,
-        updatedAt: new Date()
-      }
-    })
+    const client = await getDbClient()
 
-    return NextResponse.json({
-      success: true,
-      message: `${updatedDocuments.count} döküman güncellendi`,
-      data: { updatedCount: updatedDocuments.count }
-    })
+    try {
+      // Build update query
+      const setFields: string[] = []
+      const updateValues: any[] = []
+      let paramIndex = 1
+
+      Object.entries(validUpdates).forEach(([key, value]) => {
+        setFields.push(`"${key}" = $${paramIndex}`)
+        updateValues.push(value)
+        paramIndex++
+      })
+
+      setFields.push(`"updatedAt" = NOW()`)
+      updateValues.push(ids)
+
+      const updateQuery = `
+        UPDATE documents 
+        SET ${setFields.join(', ')}
+        WHERE id = ANY($${paramIndex})
+      `
+
+      const result = await client.query(updateQuery, updateValues)
+      await client.end()
+
+      return NextResponse.json({
+        success: true,
+        message: `${result.rowCount} döküman güncellendi`,
+        data: { updatedCount: result.rowCount }
+      })
+    } catch (error) {
+      await client.end()
+      throw error
+    }
 
   } catch (error) {
     console.error("Documents PUT error:", error)
@@ -264,35 +365,41 @@ export async function DELETE(request: NextRequest) {
       )
     }
 
-    // Check if documents exist and can be deleted
-    const documentsToDelete = await prisma.document.findMany({
-      where: {
-        id: { in: ids },
-        status: { not: "APPROVED" } // Don't allow deleting approved documents
-      }
-    })
+    const client = await getDbClient()
 
-    if (documentsToDelete.length === 0) {
-      return NextResponse.json(
-        { success: false, error: "Silinecek döküman bulunamadı" },
-        { status: 404 }
-      )
+    try {
+      // Check if documents exist and can be deleted
+      const checkQuery = `
+        SELECT id FROM documents 
+        WHERE id = ANY($1) AND status != 'APPROVED'
+      `
+      const checkResult = await client.query(checkQuery, [ids])
+
+      if (checkResult.rows.length === 0) {
+        await client.end()
+        return NextResponse.json(
+          { success: false, error: "Silinecek döküman bulunamadı" },
+          { status: 404 }
+        )
+      }
+
+      const idsToDelete = checkResult.rows.map(r => r.id)
+
+      // Delete documents
+      const deleteQuery = `DELETE FROM documents WHERE id = ANY($1)`
+      const deleteResult = await client.query(deleteQuery, [idsToDelete])
+      
+      await client.end()
+
+      return NextResponse.json({
+        success: true,
+        message: `${deleteResult.rowCount} döküman silindi`,
+        data: { deletedCount: deleteResult.rowCount }
+      })
+    } catch (error) {
+      await client.end()
+      throw error
     }
-
-    // No related records to delete for basic Document model
-
-    // Delete documents
-    const deletedDocuments = await prisma.document.deleteMany({
-      where: {
-        id: { in: documentsToDelete.map(d => d.id) }
-      }
-    })
-
-    return NextResponse.json({
-      success: true,
-      message: `${deletedDocuments.count} döküman silindi`,
-      data: { deletedCount: deletedDocuments.count }
-    })
 
   } catch (error) {
     console.error("Documents DELETE error:", error)

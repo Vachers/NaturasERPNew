@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { getDbClient } from "@/lib/db-direct"
 import { z } from "zod"
 
 // Validation schemas
@@ -20,6 +20,8 @@ const updateVehicleSchema = createVehicleSchema.partial().extend({
 
 // GET: Fetch logistics vehicles with filters
 export async function GET(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const searchParams = request.nextUrl.searchParams
     const page = parseInt(searchParams.get("page") || "1")
@@ -31,89 +33,126 @@ export async function GET(request: NextRequest) {
     const sortBy = searchParams.get("sortBy") || "createdAt"
     const sortOrder = searchParams.get("sortOrder") || "desc"
 
-    // Build where clause
-    const where: any = {}
-    
+    // Build WHERE clause
+    const conditions: string[] = []
+    const values: any[] = []
+    let paramIndex = 1
+
     if (search) {
-      where.OR = [
-        { plate: { contains: search, mode: "insensitive" } },
-        { brand: { contains: search, mode: "insensitive" } },
-        { model: { contains: search, mode: "insensitive" } },
-        { company: { name: { contains: search, mode: "insensitive" } } }
-      ]
-    }
-    
-    if (companyId) {
-      where.companyId = companyId
-    }
-    
-    if (vehicleType) {
-      where.vehicleType = vehicleType
-    }
-    
-    if (isActive !== null && isActive !== undefined) {
-      where.isActive = isActive === "true"
+      conditions.push(`(
+        lv.plate ILIKE $${paramIndex} OR 
+        lv.brand ILIKE $${paramIndex} OR 
+        lv.model ILIKE $${paramIndex} OR
+        lc.name ILIKE $${paramIndex}
+      )`)
+      values.push(`%${search}%`)
+      paramIndex++
     }
 
-    // Get total count for pagination
-    const totalCount = await prisma.logisticVehicle.count({ where })
+    if (companyId) {
+      conditions.push(`lv."companyId" = $${paramIndex}`)
+      values.push(companyId)
+      paramIndex++
+    }
+
+    if (vehicleType) {
+      conditions.push(`lv."vehicleType" = $${paramIndex}`)
+      values.push(vehicleType)
+      paramIndex++
+    }
+
+    if (isActive !== null && isActive !== undefined) {
+      conditions.push(`lv."isActive" = $${paramIndex}`)
+      values.push(isActive === "true")
+      paramIndex++
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+
+    // Get total count
+    const countQuery = `SELECT COUNT(*) as count FROM "LogisticVehicle" lv LEFT JOIN "LogisticCompany" lc ON lv."companyId" = lc.id ${whereClause}`
+    const countResult = await client.query(countQuery, values)
+    const totalCount = parseInt(countResult.rows[0].count)
     const totalPages = Math.ceil(totalCount / limit)
 
-    // Fetch vehicles with pagination and relations
-    const vehicles = await prisma.logisticVehicle.findMany({
-      where,
-      include: {
-        company: {
-          select: { id: true, name: true, code: true, phone: true }
-        },
-        shipments: {
-          where: {
-            status: { in: ["PLANNED", "IN_TRANSIT"] }
-          },
-          select: { id: true, code: true, status: true, departureDate: true },
-          orderBy: { departureDate: 'desc' },
-          take: 5
-        },
-        _count: {
-          select: {
-            shipments: true
-          }
-        }
-      },
-      orderBy: {
-        [sortBy]: sortOrder
-      },
-      skip: (page - 1) * limit,
-      take: limit
-    })
+    // Fetch vehicles with relations
+    const vehiclesQuery = `
+      SELECT 
+        lv.*,
+        json_build_object(
+          'id', lc.id,
+          'name', lc.name,
+          'code', lc.code,
+          'phone', lc.phone
+        ) as company,
+        (
+          SELECT json_agg(json_build_object('id', s.id, 'code', s.code, 'status', s.status, 'departureDate', s."departureDate"))
+          FROM (
+            SELECT * FROM shipments
+            WHERE "logisticVehicleId" = lv.id AND status IN ('PLANNED', 'IN_TRANSIT')
+            ORDER BY "departureDate" DESC
+            LIMIT 5
+          ) s
+        ) as shipments,
+        (SELECT COUNT(*) FROM shipments WHERE "logisticVehicleId" = lv.id) as "shipmentCount"
+      FROM "LogisticVehicle" lv
+      LEFT JOIN "LogisticCompany" lc ON lv."companyId" = lc.id
+      ${whereClause}
+      ORDER BY lv."${sortBy}" ${sortOrder.toUpperCase()}
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `
+    values.push(limit, (page - 1) * limit)
+    
+    const vehiclesResult = await client.query(vehiclesQuery, values)
+    const vehicles = vehiclesResult.rows.map(row => ({
+      ...row,
+      shipments: row.shipments || [],
+      _count: {
+        shipments: parseInt(row.shipmentCount || 0)
+      }
+    }))
 
     // Calculate statistics
+    const statsQuery = `
+      SELECT 
+        COUNT(*) as total,
+        COUNT(CASE WHEN "isActive" = true THEN 1 END) as active,
+        COUNT(CASE WHEN "isActive" = false THEN 1 END) as inactive,
+        (SELECT COUNT(*) FROM shipments WHERE "logisticVehicleId" IS NOT NULL AND status IN ('PLANNED', 'IN_TRANSIT')) as "activeShipments",
+        COUNT(CASE WHEN "vehicleType" = 'TRUCK' THEN 1 END) as truck,
+        COUNT(CASE WHEN "vehicleType" = 'VAN' THEN 1 END) as van,
+        COUNT(CASE WHEN "vehicleType" = 'PICKUP' THEN 1 END) as pickup,
+        COUNT(CASE WHEN "vehicleType" = 'TRAILER' THEN 1 END) as trailer,
+        COUNT(CASE WHEN "vehicleType" = 'CONTAINER' THEN 1 END) as container,
+        (SELECT SUM(capacity) FROM "LogisticVehicle" WHERE capacity IS NOT NULL AND "isActive" = true) as "totalCapacity"
+      FROM "LogisticVehicle"
+    `
+    const statsResult = await client.query(statsQuery)
+    
+    const byCompanyQuery = `
+      SELECT "companyId", COUNT(*) as count
+      FROM "LogisticVehicle"
+      GROUP BY "companyId"
+    `
+    const byCompanyResult = await client.query(byCompanyQuery)
+    
     const stats = {
-      total: totalCount,
-      active: await prisma.logisticVehicle.count({ where: { isActive: true } }),
-      inactive: await prisma.logisticVehicle.count({ where: { isActive: false } }),
-      activeShipments: await prisma.shipment.count({
-        where: {
-          logisticVehicleId: { not: null },
-          status: { in: ["PLANNED", "IN_TRANSIT"] }
-        }
-      }),
+      total: parseInt(statsResult.rows[0].total),
+      active: parseInt(statsResult.rows[0].active),
+      inactive: parseInt(statsResult.rows[0].inactive),
+      activeShipments: parseInt(statsResult.rows[0].activeShipments),
       byType: {
-        truck: await prisma.logisticVehicle.count({ where: { vehicleType: "TRUCK" } }),
-        van: await prisma.logisticVehicle.count({ where: { vehicleType: "VAN" } }),
-        pickup: await prisma.logisticVehicle.count({ where: { vehicleType: "PICKUP" } }),
-        trailer: await prisma.logisticVehicle.count({ where: { vehicleType: "TRAILER" } }),
-        container: await prisma.logisticVehicle.count({ where: { vehicleType: "CONTAINER" } })
+        truck: parseInt(statsResult.rows[0].truck),
+        van: parseInt(statsResult.rows[0].van),
+        pickup: parseInt(statsResult.rows[0].pickup),
+        trailer: parseInt(statsResult.rows[0].trailer),
+        container: parseInt(statsResult.rows[0].container)
       },
-      totalCapacity: await prisma.logisticVehicle.aggregate({
-        where: { capacity: { not: null }, isActive: true },
-        _sum: { capacity: true }
-      }).then(result => result._sum.capacity || 0),
-      byCompany: await prisma.logisticVehicle.groupBy({
-        by: ["companyId"],
-        _count: { id: true }
-      }).catch(() => [])
+      totalCapacity: parseFloat(statsResult.rows[0].totalCapacity || 0),
+      byCompany: byCompanyResult.rows.map(r => ({ companyId: r.companyId, _count: { id: parseInt(r.count) } }))
     }
+
+    await client.end()
 
     return NextResponse.json({
       success: true,
@@ -128,6 +167,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error: any) {
     console.error("Error fetching logistics vehicles:", error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: error.message || "Failed to fetch logistics vehicles" },
       { status: 500 }
@@ -137,16 +177,20 @@ export async function GET(request: NextRequest) {
 
 // POST: Create new logistics vehicle
 export async function POST(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
     const validatedData = createVehicleSchema.parse(body)
 
     // Check if company exists
-    const company = await prisma.logisticCompany.findUnique({
-      where: { id: validatedData.companyId }
-    })
+    const companyResult = await client.query(
+      'SELECT id FROM "LogisticCompany" WHERE id = $1',
+      [validatedData.companyId]
+    )
 
-    if (!company) {
+    if (companyResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Logistics company not found" },
         { status: 400 }
@@ -154,11 +198,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if license plate already exists
-    const existingVehicle = await prisma.logisticVehicle.findUnique({
-      where: { plate: validatedData.plate }
-    })
+    const existingResult = await client.query(
+      'SELECT id FROM "LogisticVehicle" WHERE plate = $1',
+      [validatedData.plate]
+    )
 
-    if (existingVehicle) {
+    if (existingResult.rows.length > 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "License plate already exists" },
         { status: 400 }
@@ -166,19 +212,47 @@ export async function POST(request: NextRequest) {
     }
 
     // Create the vehicle
-    const vehicle = await prisma.logisticVehicle.create({
-      data: validatedData,
-      include: {
-        company: {
-          select: { id: true, name: true, code: true }
-        },
-        _count: {
-          select: {
-            shipments: true
-          }
-        }
-      }
-    })
+    const insertQuery = `
+      INSERT INTO "LogisticVehicle" (
+        "companyId", plate, brand, model, year, capacity, "vehicleType", "isActive", "createdAt", "updatedAt"
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
+      RETURNING *
+    `
+    
+    const vehicleResult = await client.query(insertQuery, [
+      validatedData.companyId,
+      validatedData.plate,
+      validatedData.brand || null,
+      validatedData.model || null,
+      validatedData.year || null,
+      validatedData.capacity || null,
+      validatedData.vehicleType,
+      validatedData.isActive
+    ])
+
+    const vehicle = vehicleResult.rows[0]
+
+    // Fetch company info
+    const companyInfoQuery = `
+      SELECT json_build_object('id', id, 'name', name, 'code', code) as company
+      FROM "LogisticCompany"
+      WHERE id = $1
+    `
+    const companyInfo = await client.query(companyInfoQuery, [vehicle.companyId])
+    vehicle.company = companyInfo.rows[0].company
+
+    // Get counts
+    const countsQuery = `
+      SELECT COUNT(*) as shipments
+      FROM shipments
+      WHERE "logisticVehicleId" = $1
+    `
+    const countsResult = await client.query(countsQuery, [vehicle.id])
+    vehicle._count = {
+      shipments: parseInt(countsResult.rows[0].shipments)
+    }
+
+    await client.end()
 
     return NextResponse.json({
       success: true,
@@ -187,6 +261,7 @@ export async function POST(request: NextRequest) {
     })
   } catch (error: any) {
     console.error("Error creating logistics vehicle:", error)
+    await client.end()
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -204,30 +279,38 @@ export async function POST(request: NextRequest) {
 
 // PUT: Update logistics vehicle
 export async function PUT(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const body = await request.json()
     const validatedData = updateVehicleSchema.parse(body)
     const { id, ...updateData } = validatedData
 
     // Check if vehicle exists
-    const existingVehicle = await prisma.logisticVehicle.findUnique({
-      where: { id }
-    })
+    const existingResult = await client.query(
+      'SELECT id, plate FROM "LogisticVehicle" WHERE id = $1',
+      [id]
+    )
 
-    if (!existingVehicle) {
+    if (existingResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Logistics vehicle not found" },
         { status: 404 }
       )
     }
 
+    const existingVehicle = existingResult.rows[0]
+
     // Check if company exists (if being updated)
     if (updateData.companyId) {
-      const company = await prisma.logisticCompany.findUnique({
-        where: { id: updateData.companyId }
-      })
+      const companyResult = await client.query(
+        'SELECT id FROM "LogisticCompany" WHERE id = $1',
+        [updateData.companyId]
+      )
 
-      if (!company) {
+      if (companyResult.rows.length === 0) {
+        await client.end()
         return NextResponse.json(
           { success: false, error: "Logistics company not found" },
           { status: 400 }
@@ -235,16 +318,15 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    // Check if license plate conflicts with another vehicle
+    // Check if license plate conflicts
     if (updateData.plate && updateData.plate !== existingVehicle.plate) {
-      const plateExists = await prisma.logisticVehicle.findFirst({
-        where: { 
-          plate: updateData.plate,
-          id: { not: id }
-        }
-      })
+      const plateResult = await client.query(
+        'SELECT id FROM "LogisticVehicle" WHERE plate = $1 AND id != $2',
+        [updateData.plate, id]
+      )
 
-      if (plateExists) {
+      if (plateResult.rows.length > 0) {
+        await client.end()
         return NextResponse.json(
           { success: false, error: "License plate already exists" },
           { status: 400 }
@@ -252,25 +334,60 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    // Update the vehicle
-    const vehicle = await prisma.logisticVehicle.update({
-      where: { id },
-      data: updateData,
-      include: {
-        company: {
-          select: { id: true, name: true, code: true }
-        },
-        shipments: {
-          where: { status: { in: ["PLANNED", "IN_TRANSIT"] } },
-          select: { id: true, code: true, status: true }
-        },
-        _count: {
-          select: {
-            shipments: true
-          }
-        }
+    // Build update query
+    const updateFields: string[] = []
+    const updateValues: any[] = []
+    let paramIndex = 1
+
+    Object.entries(updateData).forEach(([key, value]) => {
+      if (value !== undefined) {
+        updateFields.push(`"${key}" = $${paramIndex}`)
+        updateValues.push(value)
+        paramIndex++
       }
     })
+
+    updateFields.push(`"updatedAt" = NOW()`)
+    updateValues.push(id)
+
+    const updateQuery = `
+      UPDATE "LogisticVehicle" 
+      SET ${updateFields.join(', ')}
+      WHERE id = $${paramIndex}
+      RETURNING *
+    `
+
+    const vehicleResult = await client.query(updateQuery, updateValues)
+    const vehicle = vehicleResult.rows[0]
+
+    // Fetch relations
+    const companyQuery = `
+      SELECT json_build_object('id', id, 'name', name, 'code', code) as company
+      FROM "LogisticCompany"
+      WHERE id = $1
+    `
+    const companyInfo = await client.query(companyQuery, [vehicle.companyId])
+    vehicle.company = companyInfo.rows[0].company
+
+    const shipmentsQuery = `
+      SELECT json_agg(json_build_object('id', id, 'code', code, 'status', status)) as shipments
+      FROM shipments
+      WHERE "logisticVehicleId" = $1 AND status IN ('PLANNED', 'IN_TRANSIT')
+    `
+    const shipmentsInfo = await client.query(shipmentsQuery, [vehicle.id])
+    vehicle.shipments = shipmentsInfo.rows[0].shipments || []
+
+    const countsQuery = `
+      SELECT COUNT(*) as shipments
+      FROM shipments
+      WHERE "logisticVehicleId" = $1
+    `
+    const countsResult = await client.query(countsQuery, [vehicle.id])
+    vehicle._count = {
+      shipments: parseInt(countsResult.rows[0].shipments)
+    }
+
+    await client.end()
 
     return NextResponse.json({
       success: true,
@@ -279,6 +396,7 @@ export async function PUT(request: NextRequest) {
     })
   } catch (error: any) {
     console.error("Error updating logistics vehicle:", error)
+    await client.end()
     
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -296,46 +414,50 @@ export async function PUT(request: NextRequest) {
 
 // DELETE: Delete logistics vehicle
 export async function DELETE(request: NextRequest) {
+  const client = await getDbClient()
+  
   try {
     const searchParams = request.nextUrl.searchParams
     const id = searchParams.get("id")
 
     if (!id) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Vehicle ID is required" },
         { status: 400 }
       )
     }
 
-    // Check if vehicle exists
-    const vehicle = await prisma.logisticVehicle.findUnique({
-      where: { id },
-      include: {
-        shipments: {
-          where: { status: { in: ["PLANNED", "IN_TRANSIT"] } }
-        }
-      }
-    })
+    // Check if vehicle exists and has active shipments
+    const vehicleResult = await client.query(
+      `SELECT lv.id,
+        (SELECT COUNT(*) FROM shipments WHERE "logisticVehicleId" = lv.id AND status IN ('PLANNED', 'IN_TRANSIT')) as "activeShipments"
+       FROM "LogisticVehicle" lv
+       WHERE lv.id = $1`,
+      [id]
+    )
 
-    if (!vehicle) {
+    if (vehicleResult.rows.length === 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Logistics vehicle not found" },
         { status: 404 }
       )
     }
 
-    // Don't delete if there are active shipments
-    if (vehicle.shipments.length > 0) {
+    const vehicle = vehicleResult.rows[0]
+
+    if (parseInt(vehicle.activeShipments) > 0) {
+      await client.end()
       return NextResponse.json(
         { success: false, error: "Cannot delete vehicle with active shipments" },
         { status: 400 }
       )
     }
 
-    // Delete the vehicle (cascade will handle related records)
-    await prisma.logisticVehicle.delete({
-      where: { id }
-    })
+    // Delete the vehicle
+    await client.query('DELETE FROM "LogisticVehicle" WHERE id = $1', [id])
+    await client.end()
 
     return NextResponse.json({
       success: true,
@@ -343,6 +465,7 @@ export async function DELETE(request: NextRequest) {
     })
   } catch (error: any) {
     console.error("Error deleting logistics vehicle:", error)
+    await client.end()
     return NextResponse.json(
       { success: false, error: error.message || "Failed to delete logistics vehicle" },
       { status: 500 }
