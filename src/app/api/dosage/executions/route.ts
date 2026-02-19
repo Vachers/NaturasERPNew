@@ -193,7 +193,7 @@ export async function POST(request: NextRequest) {
     const newExecution = execRes.rows[0]
 
     // Create execution items
-    const executionItems = []
+    const executionItems: any[] = []
     for (const item of items) {
       const plannedAmount = (validatedData.plannedBatchSize * item.targetPercentage) / 100
       const itemRes = await client.query(
