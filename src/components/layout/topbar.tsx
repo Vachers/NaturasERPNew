@@ -1,11 +1,10 @@
 "use client"
 
 import React from "react"
-import { Bell, User, Search, LogOut, Settings } from "lucide-react"
+import { Bell, User, LogOut, Settings, Shield } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,79 +14,70 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Badge } from "@/components/ui/badge"
-import { useRouter } from "next/navigation"
+import { useAuth } from "@/components/auth/auth-provider"
 
-interface TopbarProps {
-  className?: string
+const roleLabels: Record<string, string> = {
+  ADMIN: "Yönetici",
+  MANAGER: "Müdür",
+  USER: "Kullanıcı",
+  VIEWER: "Görüntüleyici",
 }
 
-export function Topbar({ className }: TopbarProps) {
-  const router = useRouter()
+export function Topbar({ className }: { className?: string }) {
+  const { user, logout } = useAuth()
 
-  const handleLogout = () => {
-    // Clear authentication data
-    localStorage.removeItem("authToken")
-    localStorage.removeItem("pareto-user")
-    localStorage.removeItem("rememberMe")
-    
-    // Redirect to login page
-    router.push("/auth/login")
+  const initials = (user?.name || "")
+    .split(" ")
+    .map(w => w.charAt(0))
+    .join("")
+    .toUpperCase()
+    .slice(0, 2) || "?"
+
+  const handleLogout = async () => {
+    await logout()
   }
 
   return (
     <header className={cn(
-      "sticky top-0 z-50 w-full bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60",
+      "sticky top-0 z-50 w-full bg-white/95 backdrop-blur border-b",
       className
     )}>
-      <div className="flex h-20 items-center justify-between px-4 lg:px-6 border-b">
-        {/* Search */}
-        <div className="flex-1 max-w-md">
-          <div className="relative hidden sm:block">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              type="search"
-              placeholder="Arama yap..."
-              className="w-full rounded-lg bg-background pl-8 h-10"
-            />
-          </div>
-        </div>
+      <div className="flex h-14 items-center justify-between px-4 lg:px-6">
+        <div className="flex-1" />
 
-        {/* Right side actions - positioned at far right */}
-        <div className="flex items-center gap-2 ml-auto">
-          {/* Mobile Search Button */}
-          <Button variant="ghost" size="icon" className="sm:hidden h-9 w-9 rounded-lg hover:bg-gray-100">
-            <Search className="h-[1.1rem] w-[1.1rem]" />
-            <span className="sr-only">Arama</span>
-          </Button>
-
+        <div className="flex items-center gap-2">
           {/* Notifications */}
           <Button variant="ghost" size="icon" className="relative h-9 w-9 rounded-lg hover:bg-gray-100">
-            <Bell className="h-[1.1rem] w-[1.1rem]" />
-            <Badge
-              variant="destructive"
-              className="absolute -top-1 -right-1 h-4 w-4 rounded-full p-0 text-[10px] font-medium flex items-center justify-center"
-            >
-              3
-            </Badge>
+            <Bell className="h-4 w-4 text-gray-600" />
             <span className="sr-only">Bildirimler</span>
           </Button>
 
           {/* User menu */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="relative h-9 w-9 rounded-lg hover:bg-gray-100 p-0">
-                <Avatar className="h-8 w-8">
-                  <AvatarFallback className="bg-green-100 text-green-700 font-semibold text-sm">AD</AvatarFallback>
+              <Button variant="ghost" className="h-9 gap-2 px-2 hover:bg-gray-100 rounded-lg">
+                <Avatar className="h-7 w-7">
+                  <AvatarFallback className="bg-green-100 text-green-700 font-semibold text-xs">
+                    {initials}
+                  </AvatarFallback>
                 </Avatar>
+                <span className="text-sm font-medium text-gray-700 hidden sm:inline">
+                  {user?.name || "Kullanıcı"}
+                </span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-56" align="end" forceMount>
               <DropdownMenuLabel className="font-normal">
                 <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium leading-none">Admin User</p>
-                  <p className="text-xs leading-none text-muted-foreground">
-                    admin@naturafeed.com
-                  </p>
+                  <p className="text-sm font-medium">{user?.name || "Kullanıcı"}</p>
+                  <p className="text-xs text-muted-foreground">{user?.email || ""}</p>
+                  <div className="flex items-center gap-1 mt-1">
+                    <Shield className="h-3 w-3 text-muted-foreground" />
+                    <span className="text-xs text-muted-foreground">{roleLabels[user?.role || ""] || user?.role}</span>
+                    {user?.department && (
+                      <span className="text-xs text-muted-foreground">• {user.department}</span>
+                    )}
+                  </div>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
@@ -100,7 +90,7 @@ export function Topbar({ className }: TopbarProps) {
                 <span>Ayarlar</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={handleLogout} className="text-red-600 focus:text-red-600">
+              <DropdownMenuItem onClick={handleLogout} className="text-red-600 focus:text-red-600 focus:bg-red-50">
                 <LogOut className="mr-2 h-4 w-4" />
                 <span>Çıkış Yap</span>
               </DropdownMenuItem>
