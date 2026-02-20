@@ -179,28 +179,18 @@ const sidebarItems: MenuItem[] = [
     icon: Warehouse,
     children: [
       {
-        title: "Stok Özet",
-        href: "/dashboard/inventory/summary",
+        title: "Stok Durumu",
+        href: "/dashboard/inventory",
         icon: Circle
       },
       {
         title: "Depolar",
-        href: "/dashboard/inventory/warehouses",
+        href: "/dashboard/definitions/warehouses",
         icon: Circle
       },
       {
         title: "Ürünler",
-        href: "/dashboard/inventory/products",
-        icon: Circle
-      },
-      {
-        title: "Hareketler",
-        href: "/dashboard/inventory/movements",
-        icon: Circle
-      },
-      {
-        title: "Sayım",
-        href: "/dashboard/inventory/counting",
+        href: "/dashboard/definitions/products",
         icon: Circle
       },
     ],
