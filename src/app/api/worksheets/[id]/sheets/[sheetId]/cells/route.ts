@@ -25,7 +25,7 @@ export async function GET(
 
     // Verify sheet exists
     const sheetRes = await client.query(
-      'SELECT * FROM "WorksheetSheet" WHERE id = $1 AND "worksheetId" = $2 LIMIT 1',
+      'SELECT * FROM worksheet_sheets WHERE id = $1 AND "worksheetId" = $2 LIMIT 1',
       [sheetId, id]
     );
     if (sheetRes.rows.length === 0) {
@@ -44,7 +44,7 @@ export async function GET(
       }
     }
 
-    let query = `SELECT * FROM "WorksheetCell" WHERE "sheetId" = $1 AND row >= $2 AND row <= $3 AND "column" >= $4 AND "column" <= $5`;
+    let query = `SELECT * FROM worksheet_cells WHERE "sheetId" = $1 AND row >= $2 AND row <= $3 AND "column" >= $4 AND "column" <= $5`;
     const queryParams: any[] = [sheetId, sRow, eRow, sCol, eCol];
 
     if (!includeEmpty) {
@@ -107,7 +107,7 @@ export async function POST(
 
     // Verify sheet exists
     const sheetRes = await client.query(
-      'SELECT * FROM "WorksheetSheet" WHERE id = $1 AND "worksheetId" = $2 LIMIT 1',
+      'SELECT * FROM worksheet_sheets WHERE id = $1 AND "worksheetId" = $2 LIMIT 1',
       [sheetId, id]
     );
     if (sheetRes.rows.length === 0) {
@@ -133,13 +133,13 @@ export async function POST(
 
     // Update worksheet last saved time if auto-save enabled
     if (autoSave) {
-      await client.query('UPDATE "Worksheet" SET "lastSavedAt" = NOW() WHERE id = $1', [id]);
+      await client.query('UPDATE worksheets SET "lastSavedAt" = NOW() WHERE id = $1', [id]);
     }
 
     // Create audit log
     if (userId && userName && results.some(r => r.success)) {
       await client.query(
-        `INSERT INTO "WorksheetAudit" (id, "worksheetId", action, entity, "userId", "userName", "sheetName", "affectedCellCount", "newValues", "createdAt")
+        `INSERT INTO worksheet_audits (id, "worksheetId", action, entity, "userId", "userName", "sheetName", "affectedCellCount", "newValues", "createdAt")
          VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
         [id, 'UPDATE_CELL', 'CELL_RANGE', userId, userName, sheet.name, affectedCells.length,
          JSON.stringify({ operations: operations.length, affectedCells, hasFormulas: operations.some((op: any) => op.formula) })]
@@ -191,13 +191,13 @@ async function processCellOperation(client: any, sheetId: string, operation: any
   }
 
   if (type === 'DELETE') {
-    await client.query('DELETE FROM "WorksheetCell" WHERE "sheetId" = $1 AND row = $2 AND "column" = $3', [sheetId, cellRow, cellColumn]);
+    await client.query('DELETE FROM worksheet_cells WHERE "sheetId" = $1 AND row = $2 AND "column" = $3', [sheetId, cellRow, cellColumn]);
     return { success: true, action: 'deleted', address: cellAddress };
   }
 
   // Check if cell exists
   const existingRes = await client.query(
-    'SELECT id FROM "WorksheetCell" WHERE "sheetId" = $1 AND row = $2 AND "column" = $3 LIMIT 1',
+    'SELECT id FROM worksheet_cells WHERE "sheetId" = $1 AND row = $2 AND "column" = $3 LIMIT 1',
     [sheetId, cellRow, cellColumn]
   );
 
@@ -219,13 +219,13 @@ async function processCellOperation(client: any, sheetId: string, operation: any
 
     if (sets.length > 0) {
       vals.push(existingRes.rows[0].id);
-      await client.query(`UPDATE "WorksheetCell" SET ${sets.join(', ')} WHERE id = $${idx}`, vals);
+      await client.query(`UPDATE worksheet_cells SET ${sets.join(', ')} WHERE id = $${idx}`, vals);
     }
     return { success: true, action: 'updated', address: cellAddress, cellId: existingRes.rows[0].id };
   } else {
     // Insert
     const res = await client.query(
-      `INSERT INTO "WorksheetCell" (id, "sheetId", row, "column", address, "rawValue", "displayValue", "dataType", "hasFormula", formula, "calculatedValue", "formatId", "lastModifiedBy", "lastModifiedAt")
+      `INSERT INTO worksheet_cells (id, "sheetId", row, "column", address, "rawValue", "displayValue", "dataType", "hasFormula", formula, "calculatedValue", "formatId", "lastModifiedBy", "lastModifiedAt")
        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, NOW()) RETURNING id`,
       [sheetId, cellRow, cellColumn, cellAddress, value || null, dataType || 'TEXT', hasFormula, formula || null, calculatedValue, formatId || null, userId || null]
     );

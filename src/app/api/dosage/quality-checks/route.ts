@@ -58,22 +58,22 @@ export async function GET(request: NextRequest) {
           json_build_object('id', e.id, 'executionCode', e."executionCode", 'status', e.status, 'operatorName', e."operatorName",
             'recipe', json_build_object('id', r.id, 'code', r.code, 'name', r.name, 'category', r.category)
           ) as execution
-        FROM "QualityControlCheck" qc
-        LEFT JOIN "DosageExecution" e ON qc."executionId" = e.id
-        LEFT JOIN "DosageRecipe" r ON e."recipeId" = r.id
+        FROM quality_control_checks qc
+        LEFT JOIN dosage_executions e ON qc."executionId" = e.id
+        LEFT JOIN dosage_recipes r ON e."recipeId" = r.id
         WHERE ${whereClause}
         ORDER BY ${orderCol} ${sortOrder}
         LIMIT $${idx} OFFSET $${idx + 1}`,
         [...params, limit, offset]
       ),
-      client.query(`SELECT COUNT(*) FROM "QualityControlCheck" qc LEFT JOIN "DosageExecution" e ON qc."executionId" = e.id WHERE ${whereClause}`, params),
+      client.query(`SELECT COUNT(*) FROM quality_control_checks qc LEFT JOIN dosage_executions e ON qc."executionId" = e.id WHERE ${whereClause}`, params),
       client.query(
         `SELECT AVG(score) as avg_score, AVG(protein) as avg_protein, AVG(fat) as avg_fat,
                 AVG(moisture) as avg_moisture, AVG(ash) as avg_ash, AVG("deviationFromTarget") as avg_deviation, COUNT(*) as total
-         FROM "QualityControlCheck" qc LEFT JOIN "DosageExecution" e ON qc."executionId" = e.id WHERE ${whereClause}`, params
+         FROM quality_control_checks qc LEFT JOIN dosage_executions e ON qc."executionId" = e.id WHERE ${whereClause}`, params
       ),
       client.query(
-        `SELECT status, COUNT(*) as count FROM "QualityControlCheck" qc LEFT JOIN "DosageExecution" e ON qc."executionId" = e.id WHERE ${whereClause} GROUP BY status`, params
+        `SELECT status, COUNT(*) as count FROM quality_control_checks qc LEFT JOIN dosage_executions e ON qc."executionId" = e.id WHERE ${whereClause} GROUP BY status`, params
       )
     ])
 
@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
     const execRes = await client.query(
       `SELECT e.id, e.status, e."executionCode", e."operatorName",
         json_build_object('id', r.id, 'code', r.code, 'name', r.name) as recipe
-       FROM "DosageExecution" e LEFT JOIN "DosageRecipe" r ON e."recipeId" = r.id
+       FROM dosage_executions e LEFT JOIN dosage_recipes r ON e."recipeId" = r.id
        WHERE e.id = $1`,
       [validatedData.executionId]
     )
@@ -130,7 +130,7 @@ export async function POST(request: NextRequest) {
     }
 
     const res = await client.query(
-      `INSERT INTO "QualityControlCheck" (id, "executionId", "checkType", "checkPhase", result, status, "createdAt", "updatedAt")
+      `INSERT INTO quality_control_checks (id, "executionId", "checkType", "checkPhase", result, status, "createdAt", "updatedAt")
        VALUES (gen_random_uuid(), $1, $2, $3, $4, 'PENDING', NOW(), NOW()) RETURNING *`,
       [validatedData.executionId, validatedData.checkType, validatedData.checkPhase, validatedData.result]
     )

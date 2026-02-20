@@ -203,7 +203,7 @@ export async function POST(req: NextRequest) {
       if (materials.length > 0) {
         for (const material of materials) {
           await client.query(
-            `INSERT INTO "ProductionMaterial" (
+            `INSERT INTO production_materials (
               "productionId", "materialId", quantity, unit, "createdAt", "updatedAt"
             ) VALUES ($1, $2, $3, $4, NOW(), NOW())`,
             [production.id, material.materialId, parseFloat(material.quantity), material.unit]

@@ -32,7 +32,7 @@ export async function GET(
     const { id } = await params
 
     const execRes = await client.query(
-      'SELECT id, status, "executionCode" FROM "DosageExecution" WHERE id = $1', [id]
+      'SELECT id, status, "executionCode" FROM dosage_executions WHERE id = $1', [id]
     )
     if (execRes.rows.length === 0) {
       await client.end()
@@ -47,9 +47,9 @@ export async function GET(
           'isActive', b."isActive", 'minLevel', b."minLevel", 'maxLevel', b."maxLevel",
           'product', CASE WHEN p.id IS NOT NULL THEN json_build_object('id', p.id, 'code', p.code, 'name', p.name, 'unit', p.unit, 'category', p.category) ELSE NULL END
         ) as "bunkerConfig"
-      FROM "DosageExecutionItem" di
-      LEFT JOIN "AdvancedBunkerConfig" b ON di."bunkerConfigId" = b.id
-      LEFT JOIN "Product" p ON b."productId" = p.id
+      FROM dosage_execution_items di
+      LEFT JOIN advanced_bunker_configs b ON di."bunkerConfigId" = b.id
+      LEFT JOIN products p ON b."productId" = p.id
       WHERE di."executionId" = $1
       ORDER BY b."bunkerNumber" ASC`, [id]
     )
@@ -108,7 +108,7 @@ export async function PUT(
     const validatedData = UpdateMultipleDetailsSchema.parse(body)
 
     const execRes = await client.query(
-      `SELECT e.id, e.status FROM "DosageExecution" e WHERE e.id = $1`, [id]
+      `SELECT e.id, e.status FROM dosage_executions e WHERE e.id = $1`, [id]
     )
     if (execRes.rows.length === 0) { await client.end(); return NextResponse.json({ error: 'Execution not found' }, { status: 404 }) }
     const execution = execRes.rows[0]
@@ -119,7 +119,7 @@ export async function PUT(
     }
 
     // Get all item IDs for this execution
-    const itemsRes = await client.query('SELECT id, status FROM "DosageExecutionItem" WHERE "executionId" = $1', [id])
+    const itemsRes = await client.query('SELECT id, status FROM dosage_execution_items WHERE "executionId" = $1', [id])
     const executionDetailIds = itemsRes.rows.map((r: any) => r.id)
     const detailIds = validatedData.details.map(d => d.detailId)
     const invalidIds = detailIds.filter(did => !executionDetailIds.includes(did))
@@ -146,14 +146,14 @@ export async function PUT(
 
       vals.push(du.detailId)
       const updRes = await client.query(
-        `UPDATE "DosageExecutionItem" SET ${sets.join(', ')} WHERE id = $${pi} RETURNING *`, vals
+        `UPDATE dosage_execution_items SET ${sets.join(', ')} WHERE id = $${pi} RETURNING *`, vals
       )
 
       // Get bunker info
       if (updRes.rows.length > 0) {
         const bRes = await client.query(
           `SELECT b.id, b."bunkerNumber", b.name, json_build_object('id',p.id,'code',p.code,'name',p.name) as product
-           FROM "AdvancedBunkerConfig" b LEFT JOIN "Product" p ON b."productId"=p.id WHERE b.id=$1`,
+           FROM advanced_bunker_configs b LEFT JOIN products p ON b."productId"=p.id WHERE b.id=$1`,
           [updRes.rows[0].bunkerConfigId]
         )
         results.push({ ...updRes.rows[0], bunkerConfig: bRes.rows[0] || null })
@@ -163,7 +163,7 @@ export async function PUT(
     await client.query('COMMIT')
 
     // Check completion status
-    const allDets = await client.query('SELECT status FROM "DosageExecutionItem" WHERE "executionId"=$1', [id])
+    const allDets = await client.query('SELECT status FROM dosage_execution_items WHERE "executionId"=$1', [id])
     const completedCount = allDets.rows.filter((d: any) => d.status === 'COMPLETED').length
     const failedCount = allDets.rows.filter((d: any) => d.status === 'FAILED').length
 
@@ -173,7 +173,7 @@ export async function PUT(
 
     if (newStatus !== execution.status) {
       const updateData: any[] = [newStatus, id]
-      let q = 'UPDATE "DosageExecution" SET status = $1'
+      let q = 'UPDATE dosage_executions SET status = $1'
       if (newStatus === 'COMPLETED') { q += ', "actualEndTime" = NOW()' }
       q += ' WHERE id = $2'
       await client.query(q, updateData)

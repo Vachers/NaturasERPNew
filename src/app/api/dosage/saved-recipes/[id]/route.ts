@@ -33,11 +33,11 @@ export async function GET(
               )
             )
           )
-          FROM "DosageRecipeItem" dri
-          LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+          FROM dosage_recipe_items dri
+          LEFT JOIN advanced_bunker_configs abc ON dri."bunkerConfigId" = abc.id
           WHERE dri."recipeId" = dr.id
         ) as items
-      FROM "DosageRecipe" dr
+      FROM dosage_recipes dr
       WHERE dr.id = $1
     `
     
@@ -75,7 +75,7 @@ export async function DELETE(
   try {
     const { id } = await context.params
     
-    await client.query('DELETE FROM "DosageRecipe" WHERE id = $1', [id])
+    await client.query('DELETE FROM dosage_recipes WHERE id = $1', [id])
     await client.end()
 
     return NextResponse.json({

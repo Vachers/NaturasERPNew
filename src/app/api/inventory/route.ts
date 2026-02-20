@@ -194,7 +194,7 @@ export async function POST(req: NextRequest) {
           const movementQuantity = Math.abs(quantityDifference);
 
           await client.query(
-            `INSERT INTO "StockMovement" (
+            `INSERT INTO stock_movements (
               "stockId", type, quantity, description, reference, "createdAt", "updatedAt"
             ) VALUES ($1, $2, $3, $4, 'MANUAL_ADJUSTMENT', NOW(), NOW())`,
             [
@@ -227,7 +227,7 @@ export async function POST(req: NextRequest) {
 
         // Stok hareketi oluştur
         await client.query(
-          `INSERT INTO "StockMovement" (
+          `INSERT INTO stock_movements (
             "stockId", type, quantity, description, reference, "createdAt", "updatedAt"
           ) VALUES ($1, 'IN', $2, $3, 'INITIAL_STOCK', NOW(), NOW())`,
           [stockResult.id, parseFloat(quantity), `İlk stok girişi - ${adjustmentReason}`]

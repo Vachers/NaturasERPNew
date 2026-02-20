@@ -67,8 +67,8 @@ export async function GET(request: NextRequest) {
         d.*,
         json_build_object('id', lc.id, 'name', lc.name, 'code', lc.code) as company,
         (SELECT COUNT(*) FROM shipments WHERE "logisticDriverId" = d.id) as "shipmentCount"
-      FROM "LogisticDriver" d
-      LEFT JOIN "LogisticCompany" lc ON d."companyId" = lc.id
+      FROM logistic_drivers d
+      LEFT JOIN logistic_companies lc ON d."companyId" = lc.id
       ${whereClause}
       ORDER BY d."${sortBy}" ${sortOrder}
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
@@ -104,7 +104,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Get total count
-    const countQuery = `SELECT COUNT(*) as count FROM "LogisticDriver" d ${whereClause}`;
+    const countQuery = `SELECT COUNT(*) as count FROM logistic_drivers d ${whereClause}`;
     const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3));
     const totalCount = parseInt(countResult.rows[0].count);
 
@@ -114,7 +114,7 @@ export async function GET(request: NextRequest) {
         COUNT(*) as total,
         COUNT(CASE WHEN "isActive" = true THEN 1 END) as active,
         COUNT(CASE WHEN "isActive" = false THEN 1 END) as inactive
-      FROM "LogisticDriver" d
+      FROM logistic_drivers d
       ${whereClause}
     `;
     const statsResult = await client.query(statsQuery, values.slice(0, paramIndex - 3));
@@ -157,7 +157,7 @@ export async function POST(request: NextRequest) {
 
     // Check for duplicate license number
     const existingResult = await client.query(
-      'SELECT id FROM "LogisticDriver" WHERE "licenseNumber" = $1',
+      'SELECT id FROM logistic_drivers WHERE "licenseNumber" = $1',
       [validatedData.licenseNumber]
     );
 
@@ -171,7 +171,7 @@ export async function POST(request: NextRequest) {
 
     // Check if company exists
     const companyResult = await client.query(
-      'SELECT id FROM "LogisticCompany" WHERE id = $1',
+      'SELECT id FROM logistic_companies WHERE id = $1',
       [validatedData.companyId]
     );
 
@@ -185,7 +185,7 @@ export async function POST(request: NextRequest) {
 
     // Create the driver
     const driverResult = await client.query(
-      `INSERT INTO "LogisticDriver" (
+      `INSERT INTO logistic_drivers (
         "companyId", "firstName", "lastName", phone, email, "licenseNumber", "isActive", rating,
         "createdAt", "updatedAt"
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
@@ -206,7 +206,7 @@ export async function POST(request: NextRequest) {
 
     // Get company data
     const companyDataResult = await client.query(
-      'SELECT id, name, code FROM "LogisticCompany" WHERE id = $1',
+      'SELECT id, name, code FROM logistic_companies WHERE id = $1',
       [driver.companyId]
     );
     driver.company = companyDataResult.rows[0];
@@ -247,7 +247,7 @@ export async function PUT(request: NextRequest) {
 
     // Check if driver exists
     const existingResult = await client.query(
-      'SELECT * FROM "LogisticDriver" WHERE id = $1',
+      'SELECT * FROM logistic_drivers WHERE id = $1',
       [id]
     );
 
@@ -264,7 +264,7 @@ export async function PUT(request: NextRequest) {
     // Check for duplicate license number if it's being changed
     if (updateData.licenseNumber && updateData.licenseNumber !== existing.licenseNumber) {
       const duplicateResult = await client.query(
-        'SELECT id FROM "LogisticDriver" WHERE "licenseNumber" = $1 AND id != $2',
+        'SELECT id FROM logistic_drivers WHERE "licenseNumber" = $1 AND id != $2',
         [updateData.licenseNumber, id]
       );
 
@@ -280,7 +280,7 @@ export async function PUT(request: NextRequest) {
     // If companyId is being changed, check if company exists
     if (updateData.companyId && updateData.companyId !== existing.companyId) {
       const companyResult = await client.query(
-        'SELECT id FROM "LogisticCompany" WHERE id = $1',
+        'SELECT id FROM logistic_companies WHERE id = $1',
         [updateData.companyId]
       );
 
@@ -310,7 +310,7 @@ export async function PUT(request: NextRequest) {
     updateValues.push(id);
 
     const updateQuery = `
-      UPDATE "LogisticDriver"
+      UPDATE logistic_drivers
       SET ${updateFields.join(', ')}
       WHERE id = $${paramIndex}
       RETURNING *
@@ -321,7 +321,7 @@ export async function PUT(request: NextRequest) {
 
     // Get company data
     const companyDataResult = await client.query(
-      'SELECT id, name, code FROM "LogisticCompany" WHERE id = $1',
+      'SELECT id, name, code FROM logistic_companies WHERE id = $1',
       [driver.companyId]
     );
     driver.company = companyDataResult.rows[0];
@@ -372,7 +372,7 @@ export async function DELETE(request: NextRequest) {
       `SELECT 
         d.id,
         (SELECT COUNT(*) FROM shipments WHERE "logisticDriverId" = d.id AND status IN ('PLANNED', 'IN_TRANSIT')) as "activeShipments"
-      FROM "LogisticDriver" d
+      FROM logistic_drivers d
       WHERE d.id = $1`,
       [id]
     );
@@ -396,7 +396,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Delete the driver
-    await client.query('DELETE FROM "LogisticDriver" WHERE id = $1', [id]);
+    await client.query('DELETE FROM logistic_drivers WHERE id = $1', [id]);
     await client.end();
 
     return NextResponse.json({

@@ -7,13 +7,12 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import {
-  Plus, Search, Download, Eye, Edit, Trash2, CheckCircle, Clock, TrendingUp,
-  Factory, MoreHorizontal, PlayCircle, XCircle, RotateCcw,
+  Plus, Search, Eye, Edit, Trash2, CheckCircle, Clock, TrendingUp,
+  Factory, RotateCcw,
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -293,39 +292,17 @@ export default function AutomationPage() {
                       <TableCell>{getStatusBadge(production.status)}</TableCell>
                       <TableCell className="text-sm text-gray-600 max-w-[200px] truncate">{production.notes || "-"}</TableCell>
                       <TableCell className="text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm"><MoreHorizontal className="h-4 w-4" /></Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => handleViewDetail(production.id)}>
-                              <Eye className="h-4 w-4 mr-2" />Görüntüle
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => openEditDialog(production)}>
-                              <Edit className="h-4 w-4 mr-2" />Düzenle
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            {production.status !== "IN_PROGRESS" && (
-                              <DropdownMenuItem onClick={() => handleStatusChange(production.id, "IN_PROGRESS")}>
-                                <PlayCircle className="h-4 w-4 mr-2 text-blue-600" />Üretime Başla
-                              </DropdownMenuItem>
-                            )}
-                            {production.status !== "COMPLETED" && (
-                              <DropdownMenuItem onClick={() => handleStatusChange(production.id, "COMPLETED")}>
-                                <CheckCircle className="h-4 w-4 mr-2 text-green-600" />Tamamla
-                              </DropdownMenuItem>
-                            )}
-                            {production.status !== "CANCELLED" && (
-                              <DropdownMenuItem onClick={() => handleStatusChange(production.id, "CANCELLED")}>
-                                <XCircle className="h-4 w-4 mr-2 text-orange-600" />İptal Et
-                              </DropdownMenuItem>
-                            )}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => openDeleteDialog(production.id)} className="text-red-600 focus:text-red-600">
-                              <Trash2 className="h-4 w-4 mr-2" />Sil
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <div className="flex items-center justify-end gap-1">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Görüntüle" onClick={() => handleViewDetail(production.id)}>
+                            <Eye className="h-4 w-4 text-gray-600" />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Düzenle" onClick={() => router.push(`/dashboard/automation/production/${production.id}`)}>
+                            <Edit className="h-4 w-4 text-blue-600" />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Sil" onClick={() => openDeleteDialog(production.id)}>
+                            <Trash2 className="h-4 w-4 text-red-500" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -389,6 +366,11 @@ export default function AutomationPage() {
             <div className="text-center py-8 text-gray-500">Yükleniyor...</div>
           ) : detailRecord ? (
             <div className="space-y-4">
+              <div className="flex justify-end">
+                <Button size="sm" className="gap-2" onClick={() => { setDetailDialogOpen(false); router.push(`/dashboard/automation/production/${detailRecord.id}`) }}>
+                  <Edit className="h-4 w-4" />Düzenlemeye Git
+                </Button>
+              </div>
               <div className="grid grid-cols-2 gap-4">
                 <div><p className="text-sm text-gray-500">Üretim Kodu</p><p className="font-mono font-medium">{detailRecord.code}</p></div>
                 <div><p className="text-sm text-gray-500">Batch No</p><p className="font-medium">{detailRecord.batchNumber}</p></div>

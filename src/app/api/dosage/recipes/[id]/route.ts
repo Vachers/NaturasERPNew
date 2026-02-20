@@ -97,8 +97,8 @@ export async function GET(
               )
             ) ORDER BY dri.priority ASC
           )
-          FROM "DosageRecipeItem" dri
-          LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+          FROM dosage_recipe_items dri
+          LEFT JOIN advanced_bunker_configs abc ON dri."bunkerConfigId" = abc.id
           LEFT JOIN products p ON abc."productId" = p.id
           WHERE dri."recipeId" = dr.id
         ) as items,
@@ -116,7 +116,7 @@ export async function GET(
               'createdAt', de."createdAt"
             ) ORDER BY de."createdAt" DESC
           )
-          FROM (SELECT * FROM "DosageExecution" WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 10) de
+          FROM (SELECT * FROM dosage_executions WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 10) de
         ) as executions,
         (
           SELECT json_agg(
@@ -130,7 +130,7 @@ export async function GET(
               'createdAt', dqc."createdAt"
             ) ORDER BY dqc."createdAt" DESC
           )
-          FROM (SELECT * FROM "DosageQualityCheck" WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 5) dqc
+          FROM (SELECT * FROM quality_control_checks WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 5) dqc
         ) as "qualityChecks",
         (
           SELECT json_agg(
@@ -145,7 +145,7 @@ export async function GET(
               'createdAt', dcl."createdAt"
             ) ORDER BY dcl."createdAt" DESC
           )
-          FROM (SELECT * FROM "DosageCalculationLog" WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 5) dcl
+          FROM (SELECT * FROM dosage_calculation_logs WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 5) dcl
         ) as "calculationLogs",
         (
           SELECT json_agg(
@@ -160,13 +160,13 @@ export async function GET(
               'createdAt', do2."createdAt"
             ) ORDER BY do2."createdAt" DESC
           )
-          FROM (SELECT * FROM "DosageOptimization" WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 3) do2
+          FROM (SELECT * FROM dosage_optimizations WHERE "recipeId" = dr.id ORDER BY "createdAt" DESC LIMIT 3) do2
         ) as optimizations,
-        (SELECT COUNT(*) FROM "DosageExecution" WHERE "recipeId" = dr.id) as "executionCount",
-        (SELECT COUNT(*) FROM "DosageQualityCheck" WHERE "recipeId" = dr.id) as "qualityCheckCount",
-        (SELECT COUNT(*) FROM "DosageCalculationLog" WHERE "recipeId" = dr.id) as "calculationLogCount",
-        (SELECT COUNT(*) FROM "DosageOptimization" WHERE "recipeId" = dr.id) as "optimizationCount"
-      FROM "DosageRecipe" dr
+        (SELECT COUNT(*) FROM dosage_executions WHERE "recipeId" = dr.id) as "executionCount",
+        (SELECT COUNT(*) FROM quality_control_checks WHERE "recipeId" = dr.id) as "qualityCheckCount",
+        (SELECT COUNT(*) FROM dosage_calculation_logs WHERE "recipeId" = dr.id) as "calculationLogCount",
+        (SELECT COUNT(*) FROM dosage_optimizations WHERE "recipeId" = dr.id) as "optimizationCount"
+      FROM dosage_recipes dr
       WHERE dr.id = $1
     `
     
@@ -218,7 +218,7 @@ export async function PUT(
 
     // Check if recipe exists
     const existingResult = await client.query(
-      'SELECT id, code FROM "DosageRecipe" WHERE id = $1',
+      'SELECT id, code FROM dosage_recipes WHERE id = $1',
       [id]
     )
 
@@ -235,7 +235,7 @@ export async function PUT(
     // Check if code is being changed and already exists
     if (validatedData.code && validatedData.code !== existingRecipe.code) {
       const codeResult = await client.query(
-        'SELECT id FROM "DosageRecipe" WHERE code = $1',
+        'SELECT id FROM dosage_recipes WHERE code = $1',
         [validatedData.code]
       )
       
@@ -253,7 +253,7 @@ export async function PUT(
       // Validate all bunker configurations exist
       const bunkerIds = validatedData.items.map(item => item.bunkerConfigId)
       const bunkersResult = await client.query(
-        'SELECT id FROM "AdvancedBunkerConfig" WHERE id = ANY($1)',
+        'SELECT id FROM advanced_bunker_configs WHERE id = ANY($1)',
         [bunkerIds]
       )
 
@@ -288,12 +288,12 @@ export async function PUT(
       // If items are provided, replace all items
       if (items) {
         // Delete existing items
-        await client.query('DELETE FROM "DosageRecipeItem" WHERE "recipeId" = $1', [id])
+        await client.query('DELETE FROM dosage_recipe_items WHERE "recipeId" = $1', [id])
 
         // Create new items
         for (const item of items) {
           await client.query(`
-            INSERT INTO "DosageRecipeItem" (
+            INSERT INTO dosage_recipe_items (
               "recipeId", "bunkerConfigId", "minPercentage", "maxPercentage", "targetPercentage",
               priority, "proteinContribution", "fatContribution", "moistureContribution", "ashContribution",
               "costPerKg", "availabilityFactor", "qualityFactor", "minBatchSize", "maxBatchSize",
@@ -338,7 +338,7 @@ export async function PUT(
         updateValues.push(id)
 
         const updateQuery = `
-          UPDATE "DosageRecipe" 
+          UPDATE dosage_recipes 
           SET ${updateFields.join(', ')}
           WHERE id = $${paramIndex}
         `
@@ -372,12 +372,12 @@ export async function PUT(
                 )
               ) ORDER BY dri.priority ASC
             )
-            FROM "DosageRecipeItem" dri
-            LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+            FROM dosage_recipe_items dri
+            LEFT JOIN advanced_bunker_configs abc ON dri."bunkerConfigId" = abc.id
             LEFT JOIN products p ON abc."productId" = p.id
             WHERE dri."recipeId" = dr.id
           ) as items
-        FROM "DosageRecipe" dr
+        FROM dosage_recipes dr
         WHERE dr.id = $1
       `
       const fullRecipeResult = await client.query(fullRecipeQuery, [id])
@@ -424,8 +424,8 @@ export async function DELETE(
     const checkQuery = `
       SELECT 
         dr.id,
-        (SELECT COUNT(*) FROM "DosageExecution" WHERE "recipeId" = dr.id) as "executionCount"
-      FROM "DosageRecipe" dr
+        (SELECT COUNT(*) FROM dosage_executions WHERE "recipeId" = dr.id) as "executionCount"
+      FROM dosage_recipes dr
       WHERE dr.id = $1
     `
     const checkResult = await client.query(checkQuery, [id])
@@ -452,7 +452,7 @@ export async function DELETE(
     }
 
     // Delete recipe (items will be deleted due to cascade)
-    await client.query('DELETE FROM "DosageRecipe" WHERE id = $1', [id])
+    await client.query('DELETE FROM dosage_recipes WHERE id = $1', [id])
     await client.end()
 
     return NextResponse.json(

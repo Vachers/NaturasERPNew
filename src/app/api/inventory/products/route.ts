@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
         p.*,
         (SELECT COUNT(*) FROM stock WHERE "productId" = p.id) as "stockCount",
         (SELECT COUNT(*) FROM production WHERE "productId" = p.id) as "productionCount",
-        (SELECT COUNT(*) FROM "ShipmentItem" WHERE "productId" = p.id) as "shipmentCount"
+        (SELECT COUNT(*) FROM shipment_items WHERE "productId" = p.id) as "shipmentCount"
       FROM products p
       ${whereClause}
       ORDER BY "${sortBy}" ${sortOrder}

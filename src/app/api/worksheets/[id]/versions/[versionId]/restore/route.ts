@@ -22,7 +22,7 @@ export async function POST(
 
     // Get the version to restore
     const versionRes = await client.query(
-      'SELECT * FROM "WorksheetVersion" WHERE id = $1 AND "worksheetId" = $2 LIMIT 1',
+      'SELECT * FROM worksheet_versions WHERE id = $1 AND "worksheetId" = $2 LIMIT 1',
       [versionId, id]
     );
 
@@ -46,7 +46,7 @@ export async function POST(
     }
 
     // Get current worksheet with sheets and cells for backup
-    const wsRes = await client.query('SELECT * FROM "Worksheet" WHERE id = $1', [id]);
+    const wsRes = await client.query('SELECT * FROM worksheets WHERE id = $1', [id]);
     if (wsRes.rows.length === 0) {
       await client.end();
       return NextResponse.json(
@@ -57,7 +57,7 @@ export async function POST(
     const currentWorksheet = wsRes.rows[0];
 
     const sheetsRes = await client.query(
-      'SELECT * FROM "WorksheetSheet" WHERE "worksheetId" = $1 ORDER BY index ASC',
+      'SELECT * FROM worksheet_sheets WHERE "worksheetId" = $1 ORDER BY index ASC',
       [id]
     );
     const currentSheets = sheetsRes.rows;
@@ -65,7 +65,7 @@ export async function POST(
     // Get cells for each sheet
     for (const sheet of currentSheets) {
       const cellsRes = await client.query(
-        'SELECT * FROM "WorksheetCell" WHERE "sheetId" = $1',
+        'SELECT * FROM worksheet_cells WHERE "sheetId" = $1',
         [sheet.id]
       );
       sheet.cells = cellsRes.rows;
@@ -73,14 +73,14 @@ export async function POST(
 
     // Get latest version number
     const latestVRes = await client.query(
-      'SELECT "versionNumber" FROM "WorksheetVersion" WHERE "worksheetId" = $1 ORDER BY "versionNumber" DESC LIMIT 1',
+      'SELECT "versionNumber" FROM worksheet_versions WHERE "worksheetId" = $1 ORDER BY "versionNumber" DESC LIMIT 1',
       [id]
     );
     const backupVersionNumber = (latestVRes.rows[0]?.versionNumber || 0) + 1;
 
     // Create backup version
     await client.query(
-      `INSERT INTO "WorksheetVersion" (id, "worksheetId", "versionNumber", "changeDescription", "sheetData", "fileSize", "changedBy", "changedByName", "versionType", "createdAt")
+      `INSERT INTO worksheet_versions (id, "worksheetId", "versionNumber", "changeDescription", "sheetData", "fileSize", "changedBy", "changedByName", "versionType", "createdAt")
        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
       [
         id,
@@ -115,7 +115,7 @@ export async function POST(
 
     // 1. Update worksheet basic info
     await client.query(
-      `UPDATE "Worksheet" SET name = $1, description = $2, status = $3, visibility = $4, "updatedAt" = NOW() WHERE id = $5`,
+      `UPDATE worksheets SET name = $1, description = $2, status = $3, visibility = $4, "updatedAt" = NOW() WHERE id = $5`,
       [versionData.worksheet.name, versionData.worksheet.description, versionData.worksheet.status, versionData.worksheet.visibility, id]
     );
 
@@ -123,19 +123,19 @@ export async function POST(
     const sheetIds = currentSheets.map((s: any) => s.id);
     if (sheetIds.length > 0) {
       await client.query(
-        `DELETE FROM "WorksheetCell" WHERE "sheetId" = ANY($1::text[])`,
+        `DELETE FROM worksheet_cells WHERE "sheetId" = ANY($1::text[])`,
         [sheetIds]
       );
     }
 
     // 3. Delete current sheets
-    await client.query('DELETE FROM "WorksheetSheet" WHERE "worksheetId" = $1', [id]);
+    await client.query('DELETE FROM worksheet_sheets WHERE "worksheetId" = $1', [id]);
 
     // 4. Recreate sheets from version
     const newSheets: any[] = [];
     for (const sheetData of versionData.sheets) {
       const newSheetRes = await client.query(
-        `INSERT INTO "WorksheetSheet" (id, "worksheetId", name, index, "rowCount", "columnCount", "isActive", "createdAt", "updatedAt")
+        `INSERT INTO worksheet_sheets (id, "worksheetId", name, index, "rowCount", "columnCount", "isActive", "createdAt", "updatedAt")
          VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, NOW(), NOW()) RETURNING *`,
         [id, sheetData.name, sheetData.index, sheetData.rowCount, sheetData.columnCount, sheetData.isActive]
       );
@@ -145,7 +145,7 @@ export async function POST(
       if (sheetData.cells && sheetData.cells.length > 0) {
         for (const cell of sheetData.cells) {
           await client.query(
-            `INSERT INTO "WorksheetCell" (id, "sheetId", row, "column", address, "rawValue", "displayValue", "dataType", "hasFormula", formula, "lastModifiedBy", "lastModifiedAt")
+            `INSERT INTO worksheet_cells (id, "sheetId", row, "column", address, "rawValue", "displayValue", "dataType", "hasFormula", formula, "lastModifiedBy", "lastModifiedAt")
              VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())`,
             [newSheet.id, cell.row, cell.column, cell.address, cell.rawValue, cell.displayValue, cell.dataType || 'TEXT', cell.hasFormula || false, cell.formula, userId]
           );
@@ -159,7 +159,7 @@ export async function POST(
 
     // Create audit log for restore
     await client.query(
-      `INSERT INTO "WorksheetAudit" (id, "worksheetId", action, entity, "entityId", "userId", "userName", "changeSet", "createdAt")
+      `INSERT INTO worksheet_audits (id, "worksheetId", action, entity, "entityId", "userId", "userName", "changeSet", "createdAt")
        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, NOW())`,
       [
         id,

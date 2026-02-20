@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
     // Get total count
-    const countQuery = `SELECT COUNT(*) as count FROM "LogisticDriver" ld LEFT JOIN "LogisticCompany" lc ON ld."companyId" = lc.id ${whereClause}`
+    const countQuery = `SELECT COUNT(*) as count FROM logistic_drivers ld LEFT JOIN logistic_companies lc ON ld."companyId" = lc.id ${whereClause}`
     const countResult = await client.query(countQuery, values)
     const totalCount = parseInt(countResult.rows[0].count)
     const totalPages = Math.ceil(totalCount / limit)
@@ -88,16 +88,16 @@ export async function GET(request: NextRequest) {
         (
           SELECT json_agg(json_build_object('id', t.id, 'status', t.status, 'timestamp', t.timestamp, 'address', t.address))
           FROM (
-            SELECT * FROM "ShipmentTracking" st
+            SELECT * FROM shipment_trackings st
             WHERE st."driverId" = ld.id
             ORDER BY st.timestamp DESC
             LIMIT 1
           ) t
         ) as trackings,
         (SELECT COUNT(*) FROM shipments WHERE "logisticDriverId" = ld.id) as "shipmentCount",
-        (SELECT COUNT(*) FROM "ShipmentTracking" WHERE "driverId" = ld.id) as "trackingCount"
-      FROM "LogisticDriver" ld
-      LEFT JOIN "LogisticCompany" lc ON ld."companyId" = lc.id
+        (SELECT COUNT(*) FROM shipment_trackings WHERE "driverId" = ld.id) as "trackingCount"
+      FROM logistic_drivers ld
+      LEFT JOIN logistic_companies lc ON ld."companyId" = lc.id
       ${whereClause}
       ORDER BY ld."${sortBy}" ${sortOrder.toUpperCase()}
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
@@ -122,14 +122,14 @@ export async function GET(request: NextRequest) {
         COUNT(CASE WHEN "isActive" = true THEN 1 END) as active,
         COUNT(CASE WHEN "isActive" = false THEN 1 END) as inactive,
         (SELECT COUNT(*) FROM shipments WHERE "logisticDriverId" IS NOT NULL AND status IN ('PLANNED', 'IN_TRANSIT')) as "activeShipments",
-        (SELECT AVG(rating) FROM "LogisticDriver" WHERE rating IS NOT NULL) as "averageRating"
-      FROM "LogisticDriver"
+        (SELECT AVG(rating) FROM logistic_drivers WHERE rating IS NOT NULL) as "averageRating"
+      FROM logistic_drivers
     `
     const statsResult = await client.query(statsQuery)
     
     const byCompanyQuery = `
       SELECT "companyId", COUNT(*) as count
-      FROM "LogisticDriver"
+      FROM logistic_drivers
       GROUP BY "companyId"
     `
     const byCompanyResult = await client.query(byCompanyQuery)
@@ -176,7 +176,7 @@ export async function POST(request: NextRequest) {
 
     // Check if company exists
     const companyResult = await client.query(
-      'SELECT id FROM "LogisticCompany" WHERE id = $1',
+      'SELECT id FROM logistic_companies WHERE id = $1',
       [validatedData.companyId]
     )
 
@@ -190,7 +190,7 @@ export async function POST(request: NextRequest) {
 
     // Check if license number already exists
     const existingResult = await client.query(
-      'SELECT id FROM "LogisticDriver" WHERE "licenseNumber" = $1',
+      'SELECT id FROM logistic_drivers WHERE "licenseNumber" = $1',
       [validatedData.licenseNumber]
     )
 
@@ -204,7 +204,7 @@ export async function POST(request: NextRequest) {
 
     // Create the driver
     const insertQuery = `
-      INSERT INTO "LogisticDriver" (
+      INSERT INTO logistic_drivers (
         "companyId", "licenseNumber", "firstName", "lastName", phone, email, "isActive", rating, "createdAt", "updatedAt"
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
       RETURNING *
@@ -226,7 +226,7 @@ export async function POST(request: NextRequest) {
     // Fetch company info
     const companyInfoQuery = `
       SELECT json_build_object('id', id, 'name', name, 'code', code) as company
-      FROM "LogisticCompany"
+      FROM logistic_companies
       WHERE id = $1
     `
     const companyInfo = await client.query(companyInfoQuery, [driver.companyId])
@@ -236,7 +236,7 @@ export async function POST(request: NextRequest) {
     const countsQuery = `
       SELECT 
         (SELECT COUNT(*) FROM shipments WHERE "logisticDriverId" = $1) as shipments,
-        (SELECT COUNT(*) FROM "ShipmentTracking" WHERE "driverId" = $1) as trackings
+        (SELECT COUNT(*) FROM shipment_trackings WHERE "driverId" = $1) as trackings
     `
     const countsResult = await client.query(countsQuery, [driver.id])
     driver._count = {
@@ -280,7 +280,7 @@ export async function PUT(request: NextRequest) {
 
     // Check if driver exists
     const existingResult = await client.query(
-      'SELECT id, "licenseNumber" FROM "LogisticDriver" WHERE id = $1',
+      'SELECT id, "licenseNumber" FROM logistic_drivers WHERE id = $1',
       [id]
     )
 
@@ -297,7 +297,7 @@ export async function PUT(request: NextRequest) {
     // Check if company exists (if being updated)
     if (updateData.companyId) {
       const companyResult = await client.query(
-        'SELECT id FROM "LogisticCompany" WHERE id = $1',
+        'SELECT id FROM logistic_companies WHERE id = $1',
         [updateData.companyId]
       )
 
@@ -313,7 +313,7 @@ export async function PUT(request: NextRequest) {
     // Check if license number conflicts
     if (updateData.licenseNumber && updateData.licenseNumber !== existingDriver.licenseNumber) {
       const licenseResult = await client.query(
-        'SELECT id FROM "LogisticDriver" WHERE "licenseNumber" = $1 AND id != $2',
+        'SELECT id FROM logistic_drivers WHERE "licenseNumber" = $1 AND id != $2',
         [updateData.licenseNumber, id]
       )
 
@@ -343,7 +343,7 @@ export async function PUT(request: NextRequest) {
     updateValues.push(id)
 
     const updateQuery = `
-      UPDATE "LogisticDriver" 
+      UPDATE logistic_drivers 
       SET ${updateFields.join(', ')}
       WHERE id = $${paramIndex}
       RETURNING *
@@ -355,7 +355,7 @@ export async function PUT(request: NextRequest) {
     // Fetch relations
     const companyQuery = `
       SELECT json_build_object('id', id, 'name', name, 'code', code) as company
-      FROM "LogisticCompany"
+      FROM logistic_companies
       WHERE id = $1
     `
     const companyInfo = await client.query(companyQuery, [driver.companyId])
@@ -372,7 +372,7 @@ export async function PUT(request: NextRequest) {
     const countsQuery = `
       SELECT 
         (SELECT COUNT(*) FROM shipments WHERE "logisticDriverId" = $1) as shipments,
-        (SELECT COUNT(*) FROM "ShipmentTracking" WHERE "driverId" = $1) as trackings
+        (SELECT COUNT(*) FROM shipment_trackings WHERE "driverId" = $1) as trackings
     `
     const countsResult = await client.query(countsQuery, [driver.id])
     driver._count = {
@@ -425,7 +425,7 @@ export async function DELETE(request: NextRequest) {
     const driverResult = await client.query(
       `SELECT ld.id,
         (SELECT COUNT(*) FROM shipments WHERE "logisticDriverId" = ld.id AND status IN ('PLANNED', 'IN_TRANSIT')) as "activeShipments"
-       FROM "LogisticDriver" ld
+       FROM logistic_drivers ld
        WHERE ld.id = $1`,
       [id]
     )
@@ -449,7 +449,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Delete the driver
-    await client.query('DELETE FROM "LogisticDriver" WHERE id = $1', [id])
+    await client.query('DELETE FROM logistic_drivers WHERE id = $1', [id])
     await client.end()
 
     return NextResponse.json({

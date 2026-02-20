@@ -16,7 +16,7 @@ export async function GET(
         lr.*,
         json_build_object('code', p.code, 'name', p.name, 'category', p.category) as product,
         json_build_object('code', prod.code, 'quantity', prod.quantity, 'status', prod.status) as production
-      FROM "LabResult" lr
+      FROM lab_results lr
       LEFT JOIN products p ON lr."productId" = p.id
       LEFT JOIN production prod ON lr."productionId" = prod.id
       WHERE lr.id = $1
@@ -71,7 +71,7 @@ export async function PUT(
 
     // Mevcut kaydı kontrol et
     const existingResult = await client.query(
-      'SELECT * FROM "LabResult" WHERE id = $1',
+      'SELECT * FROM lab_results WHERE id = $1',
       [id]
     );
 
@@ -88,7 +88,7 @@ export async function PUT(
     // Kod değiştirilmişse, benzersizliği kontrol et
     if (code && code !== existing.code) {
       const codeCheck = await client.query(
-        'SELECT id FROM "LabResult" WHERE code = $1',
+        'SELECT id FROM lab_results WHERE code = $1',
         [code]
       );
       if (codeCheck.rows.length > 0) {
@@ -101,7 +101,7 @@ export async function PUT(
     }
 
     const updateResult = await client.query(
-      `UPDATE "LabResult" SET
+      `UPDATE lab_results SET
         code = $1,
         "productId" = $2,
         "productionId" = $3,
@@ -132,7 +132,7 @@ export async function PUT(
         lr.*,
         json_build_object('code', p.code, 'name', p.name) as product,
         json_build_object('code', prod.code) as production
-      FROM "LabResult" lr
+      FROM lab_results lr
       LEFT JOIN products p ON lr."productId" = p.id
       LEFT JOIN production prod ON lr."productionId" = prod.id
       WHERE lr.id = $1
@@ -168,7 +168,7 @@ export async function DELETE(
 
     // Mevcut kaydı kontrol et
     const existingResult = await client.query(
-      'SELECT id FROM "LabResult" WHERE id = $1',
+      'SELECT id FROM lab_results WHERE id = $1',
       [id]
     );
 
@@ -180,7 +180,7 @@ export async function DELETE(
       );
     }
 
-    await client.query('DELETE FROM "LabResult" WHERE id = $1', [id]);
+    await client.query('DELETE FROM lab_results WHERE id = $1', [id]);
     await client.end();
 
     return NextResponse.json({

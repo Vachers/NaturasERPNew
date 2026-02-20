@@ -153,7 +153,7 @@ export async function GET(request: NextRequest) {
             'code', p.code,
             'unit', p.unit
           ) as product
-        FROM "ShipmentItem" si
+        FROM shipment_items si
         LEFT JOIN products p ON si."productId" = p.id
         WHERE si."shipmentId" = ANY($1)
       `
@@ -317,7 +317,7 @@ export async function POST(request: NextRequest) {
       if (items && items.length > 0) {
         for (const item of items) {
           await client.query(
-            `INSERT INTO "ShipmentItem" ("shipmentId", "productId", quantity, unit, "createdAt", "updatedAt")
+            `INSERT INTO shipment_items ("shipmentId", "productId", quantity, unit, "createdAt", "updatedAt")
              VALUES ($1, $2, $3, $4, NOW(), NOW())`,
             [shipment.id, item.productId, item.quantity, item.unit]
           )
@@ -415,13 +415,13 @@ export async function PUT(request: NextRequest) {
       // Update items if provided
       if (items !== undefined) {
         // Delete existing items
-        await client.query('DELETE FROM "ShipmentItem" WHERE "shipmentId" = $1', [id])
+        await client.query('DELETE FROM shipment_items WHERE "shipmentId" = $1', [id])
 
         // Create new items
         if (items.length > 0) {
           for (const item of items) {
             await client.query(
-              `INSERT INTO "ShipmentItem" ("shipmentId", "productId", quantity, unit, "createdAt", "updatedAt")
+              `INSERT INTO shipment_items ("shipmentId", "productId", quantity, unit, "createdAt", "updatedAt")
                VALUES ($1, $2, $3, $4, NOW(), NOW())`,
               [id, item.productId, item.quantity, item.unit]
             )

@@ -65,15 +65,15 @@ export async function GET(
                 )
               ) ORDER BY abc."bunkerNumber" ASC
             )
-            FROM "DosageExecutionItem" dei
-            LEFT JOIN "AdvancedBunkerConfig" abc ON dei."bunkerConfigId" = abc.id
+            FROM dosage_execution_items dei
+            LEFT JOIN advanced_bunker_configs abc ON dei."bunkerConfigId" = abc.id
             LEFT JOIN products p ON abc."productId" = p.id
             WHERE dei."executionId" = de.id
           )
         ) as execution
-      FROM "DosageQualityCheck" dqc
-      LEFT JOIN "DosageExecution" de ON dqc."executionId" = de.id
-      LEFT JOIN "DosageRecipe" dr ON de."recipeId" = dr.id
+      FROM quality_control_checks dqc
+      LEFT JOIN dosage_executions de ON dqc."executionId" = de.id
+      LEFT JOIN dosage_recipes dr ON de."recipeId" = dr.id
       WHERE dqc.id = $1
     `
     
@@ -150,7 +150,7 @@ export async function PUT(
 
     // Check if quality check exists
     const existingResult = await client.query(
-      'SELECT id, status FROM "DosageQualityCheck" WHERE id = $1',
+      'SELECT id, status FROM quality_control_checks WHERE id = $1',
       [id]
     )
 
@@ -263,7 +263,7 @@ export async function PUT(
     updateValues.push(id)
 
     const updateQuery = `
-      UPDATE "DosageQualityCheck" 
+      UPDATE quality_control_checks 
       SET ${updateFields.join(', ')}
       WHERE id = $${paramIndex}
       RETURNING *
@@ -285,9 +285,9 @@ export async function PUT(
             'name', dr.name
           )
         ) as execution
-      FROM "DosageQualityCheck" dqc
-      LEFT JOIN "DosageExecution" de ON dqc."executionId" = de.id
-      LEFT JOIN "DosageRecipe" dr ON de."recipeId" = dr.id
+      FROM quality_control_checks dqc
+      LEFT JOIN dosage_executions de ON dqc."executionId" = de.id
+      LEFT JOIN dosage_recipes dr ON de."recipeId" = dr.id
       WHERE dqc.id = $1
     `
     const fullResult = await client.query(fullQuery, [id])
@@ -326,7 +326,7 @@ export async function DELETE(
     
     // Check if quality check exists
     const existingResult = await client.query(
-      'SELECT id, status FROM "DosageQualityCheck" WHERE id = $1',
+      'SELECT id, status FROM quality_control_checks WHERE id = $1',
       [id]
     )
 
@@ -353,7 +353,7 @@ export async function DELETE(
     }
 
     // Delete quality check
-    await client.query('DELETE FROM "DosageQualityCheck" WHERE id = $1', [id])
+    await client.query('DELETE FROM quality_control_checks WHERE id = $1', [id])
     await client.end()
 
     return NextResponse.json(

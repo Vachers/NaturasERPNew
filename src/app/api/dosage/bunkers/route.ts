@@ -46,10 +46,10 @@ export async function GET(request: NextRequest) {
 
     const [dataRes, countRes] = await Promise.all([
       client.query(
-        'SELECT b.*, CASE WHEN pr.id IS NOT NULL THEN json_build_object(\'id\',pr.id,\'code\',pr.code,\'name\',pr.name,\'unit\',pr.unit) ELSE NULL END as product, (SELECT COUNT(*) FROM "DosageRecipeItem" WHERE "bunkerConfigId"=b.id) as ri_cnt, (SELECT COUNT(*) FROM "DosageExecutionItem" WHERE "bunkerConfigId"=b.id) as ei_cnt FROM "AdvancedBunkerConfig" b LEFT JOIN "Product" pr ON b."productId"=pr.id WHERE ' + wh + ' ORDER BY b."bunkerNumber" ASC LIMIT $' + i + ' OFFSET $' + (i+1),
+        'SELECT b.*, CASE WHEN pr.id IS NOT NULL THEN json_build_object(\'id\',pr.id,\'code\',pr.code,\'name\',pr.name,\'unit\',pr.unit) ELSE NULL END as product, (SELECT COUNT(*) FROM dosage_recipe_items WHERE "bunkerConfigId"=b.id) as ri_cnt, (SELECT COUNT(*) FROM dosage_execution_items WHERE "bunkerConfigId"=b.id) as ei_cnt FROM advanced_bunker_configs b LEFT JOIN products pr ON b."productId"=pr.id WHERE ' + wh + ' ORDER BY b."bunkerNumber" ASC LIMIT $' + i + ' OFFSET $' + (i+1),
         [...p, limit, offset]
       ),
-      client.query('SELECT COUNT(*) FROM "AdvancedBunkerConfig" b WHERE ' + wh, p)
+      client.query('SELECT COUNT(*) FROM advanced_bunker_configs b WHERE ' + wh, p)
     ])
     const total = parseInt(countRes.rows[0].count)
     const bunkers = dataRes.rows.map((r: any) => ({
@@ -69,19 +69,19 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const d = CreateBunkerSchema.parse(body)
-    const exRes = await client.query('SELECT id FROM "AdvancedBunkerConfig" WHERE "bunkerNumber"=$1', [d.bunkerNumber])
+    const exRes = await client.query('SELECT id FROM advanced_bunker_configs WHERE "bunkerNumber"=$1', [d.bunkerNumber])
     if (exRes.rows.length > 0) { await client.end(); return NextResponse.json({ error: 'Bunker number already exists' }, { status: 400 }) }
     if (d.productId) {
-      const pR = await client.query('SELECT id FROM "Product" WHERE id=$1', [d.productId])
+      const pR = await client.query('SELECT id FROM products WHERE id=$1', [d.productId])
       if (pR.rows.length === 0) { await client.end(); return NextResponse.json({ error: 'Product not found' }, { status: 400 }) }
     }
     const res = await client.query(
-      'INSERT INTO "AdvancedBunkerConfig" (id,"bunkerNumber",name,"productId",capacity,unit,"isActive",location,dimensions,"materialType","minLevel","maxLevel","optimalLevel","fillRate","dischargeRate","temperatureRange","humidityRange","plcAddress","sensorIds","createdBy","createdAt","updatedAt") VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,\'system\',NOW(),NOW()) RETURNING *',
+      'INSERT INTO advanced_bunker_configs (id,"bunkerNumber",name,"productId",capacity,unit,"isActive",location,dimensions,"materialType","minLevel","maxLevel","optimalLevel","fillRate","dischargeRate","temperatureRange","humidityRange","plcAddress","sensorIds","createdBy","createdAt","updatedAt") VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,\'system\',NOW(),NOW()) RETURNING *',
       [d.bunkerNumber,d.name,d.productId||null,d.capacity,d.unit,d.isActive,d.location||null,d.dimensions||null,d.materialType||null,d.minLevel||null,d.maxLevel||null,d.optimalLevel||null,d.fillRate||null,d.dischargeRate||null,d.temperatureRange||null,d.humidityRange||null,d.plcAddress||null,d.sensorIds||null]
     )
     let product = null
     if (d.productId) {
-      const pR = await client.query('SELECT id,code,name,unit FROM "Product" WHERE id=$1', [d.productId])
+      const pR = await client.query('SELECT id,code,name,unit FROM products WHERE id=$1', [d.productId])
       if (pR.rows.length > 0) product = pR.rows[0]
     }
     await client.end()

@@ -286,16 +286,13 @@ export async function DELETE(
 
     const batchCount = parseInt(existingResult.rows[0].batchCount)
 
+    // Delete related batches first
     if (batchCount > 0) {
-      await client.end()
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Bu üretimin batch verileri bulunuyor. Önce batch verilerini silmeniz gerekiyor.' 
-        },
-        { status: 400 }
-      )
+      await client.query('DELETE FROM automation_batches WHERE "productionId" = $1', [id])
     }
+
+    // Delete bunker analysis data
+    await client.query('DELETE FROM bunker_analysis_data WHERE "productionId" = $1', [id])
 
     // Delete production (cascade will handle related records)
     await client.query('DELETE FROM automation_productions WHERE id = $1', [id])

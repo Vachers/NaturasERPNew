@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
         lr.*,
         json_build_object('code', p.code, 'name', p.name) as product,
         json_build_object('code', prod.code) as production
-      FROM "LabResult" lr
+      FROM lab_results lr
       LEFT JOIN products p ON lr."productId" = p.id
       LEFT JOIN production prod ON lr."productionId" = prod.id
       ${whereClause}
@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
     const result = await client.query(query, values);
     const labResults = result.rows;
 
-    const countQuery = `SELECT COUNT(*) as count FROM "LabResult" lr ${whereClause}`;
+    const countQuery = `SELECT COUNT(*) as count FROM lab_results lr ${whereClause}`;
     const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3));
     const total = parseInt(countResult.rows[0].count);
 
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
     // Kod kontrolü
     if (code) {
       const existingResult = await client.query(
-        'SELECT id FROM "LabResult" WHERE code = $1',
+        'SELECT id FROM lab_results WHERE code = $1',
         [code]
       );
       if (existingResult.rows.length > 0) {
@@ -106,7 +106,7 @@ export async function POST(req: NextRequest) {
     }
 
     const labResultQuery = await client.query(
-      `INSERT INTO "LabResult" (
+      `INSERT INTO lab_results (
         code, "productId", "productionId", "testDate", result, status, "testedBy", notes,
         "createdAt", "updatedAt"
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
@@ -131,7 +131,7 @@ export async function POST(req: NextRequest) {
         lr.*,
         json_build_object('code', p.code, 'name', p.name) as product,
         json_build_object('code', prod.code) as production
-      FROM "LabResult" lr
+      FROM lab_results lr
       LEFT JOIN products p ON lr."productId" = p.id
       LEFT JOIN production prod ON lr."productionId" = prod.id
       WHERE lr.id = $1`,

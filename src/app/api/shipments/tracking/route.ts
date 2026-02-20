@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
         SELECT 
           si.*,
           json_build_object('name', p.name, 'code', p.code, 'unit', p.unit) as product
-        FROM "ShipmentItem" si
+        FROM shipment_items si
         LEFT JOIN products p ON si."productId" = p.id
         WHERE si."shipmentId" = ANY($1)
       `;

@@ -31,11 +31,11 @@ export async function GET(request: NextRequest) {
               )
             )
           )
-          FROM "DosageRecipeItem" dri
-          LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+          FROM dosage_recipe_items dri
+          LEFT JOIN advanced_bunker_configs abc ON dri."bunkerConfigId" = abc.id
           WHERE dri."recipeId" = dr.id
         ) as items
-      FROM "DosageRecipe" dr
+      FROM dosage_recipes dr
       ORDER BY dr."createdAt" DESC
       LIMIT $1 OFFSET $2
     `
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
       items: row.items || []
     }))
 
-    const countResult = await client.query('SELECT COUNT(*) as count FROM "DosageRecipe"')
+    const countResult = await client.query('SELECT COUNT(*) as count FROM dosage_recipes')
     const total = parseInt(countResult.rows[0].count)
 
     await client.end()
@@ -82,13 +82,13 @@ export async function POST(request: NextRequest) {
     } = body
 
     // Reçete kodu oluştur
-    const countResult = await client.query('SELECT COUNT(*) as count FROM "DosageRecipe"')
+    const countResult = await client.query('SELECT COUNT(*) as count FROM dosage_recipes')
     const recipeCount = parseInt(countResult.rows[0].count)
     const code = `RCP-${String(recipeCount + 1).padStart(6, "0")}`
 
     // Reçete kaydet
     const insertQuery = `
-      INSERT INTO "DosageRecipe" (
+      INSERT INTO dosage_recipes (
         code, name, description, "batchSize", "targetProtein", "targetFat", 
         "targetMoisture", "targetAsh", status, "isActive", "createdAt", "updatedAt"
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())

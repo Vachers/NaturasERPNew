@@ -83,8 +83,8 @@ export async function GET(
                 )
               ) ORDER BY abc."bunkerNumber" ASC
             )
-            FROM "DosageRecipeItem" dri
-            LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+            FROM dosage_recipe_items dri
+            LEFT JOIN advanced_bunker_configs abc ON dri."bunkerConfigId" = abc.id
             LEFT JOIN products p ON abc."productId" = p.id
             WHERE dri."recipeId" = dr.id
           )
@@ -114,8 +114,8 @@ export async function GET(
               )
             ) ORDER BY abc2."bunkerNumber" ASC
           )
-          FROM "DosageExecutionItem" dei
-          LEFT JOIN "AdvancedBunkerConfig" abc2 ON dei."bunkerConfigId" = abc2.id
+          FROM dosage_execution_items dei
+          LEFT JOIN advanced_bunker_configs abc2 ON dei."bunkerConfigId" = abc2.id
           LEFT JOIN products p2 ON abc2."productId" = p2.id
           WHERE dei."executionId" = de.id
         ) as items,
@@ -130,7 +130,7 @@ export async function GET(
               'createdAt', dqc."createdAt"
             ) ORDER BY dqc."createdAt" DESC
           )
-          FROM "DosageQualityCheck" dqc
+          FROM quality_control_checks dqc
           WHERE dqc."executionId" = de.id
         ) as "qualityChecks",
         (
@@ -145,10 +145,10 @@ export async function GET(
               'createdAt', dcl."createdAt"
             ) ORDER BY dcl."createdAt" DESC
           )
-          FROM (SELECT * FROM "DosageCalculationLog" WHERE "executionId" = de.id ORDER BY "createdAt" DESC LIMIT 10) dcl
+          FROM (SELECT * FROM dosage_calculation_logs WHERE "executionId" = de.id ORDER BY "createdAt" DESC LIMIT 10) dcl
         ) as "calculationLogs"
-      FROM "DosageExecution" de
-      LEFT JOIN "DosageRecipe" dr ON de."recipeId" = dr.id
+      FROM dosage_executions de
+      LEFT JOIN dosage_recipes dr ON de."recipeId" = dr.id
       WHERE de.id = $1
     `
     
@@ -220,7 +220,7 @@ export async function PUT(
 
     // Check if execution exists
     const existingResult = await client.query(
-      'SELECT id, status, "plannedBatchSize" FROM "DosageExecution" WHERE id = $1',
+      'SELECT id, status, "plannedBatchSize" FROM dosage_executions WHERE id = $1',
       [id]
     )
 
@@ -356,7 +356,7 @@ export async function PUT(
     updateValues.push(id)
 
     const updateQuery = `
-      UPDATE "DosageExecution" 
+      UPDATE dosage_executions 
       SET ${updateFields.join(', ')}
       WHERE id = $${paramIndex}
       RETURNING *
@@ -392,13 +392,13 @@ export async function PUT(
               )
             ) ORDER BY abc."bunkerNumber" ASC
           )
-          FROM "DosageExecutionItem" dei
-          LEFT JOIN "AdvancedBunkerConfig" abc ON dei."bunkerConfigId" = abc.id
+          FROM dosage_execution_items dei
+          LEFT JOIN advanced_bunker_configs abc ON dei."bunkerConfigId" = abc.id
           LEFT JOIN products p ON abc."productId" = p.id
           WHERE dei."executionId" = de.id
         ) as items
-      FROM "DosageExecution" de
-      LEFT JOIN "DosageRecipe" dr ON de."recipeId" = dr.id
+      FROM dosage_executions de
+      LEFT JOIN dosage_recipes dr ON de."recipeId" = dr.id
       WHERE de.id = $1
     `
     const fullResult = await client.query(fullQuery, [id])
@@ -438,7 +438,7 @@ export async function DELETE(
     
     // Check if execution exists
     const existingResult = await client.query(
-      'SELECT id, status FROM "DosageExecution" WHERE id = $1',
+      'SELECT id, status FROM dosage_executions WHERE id = $1',
       [id]
     )
 
@@ -465,7 +465,7 @@ export async function DELETE(
     }
 
     // Delete execution (details will be deleted due to cascade)
-    await client.query('DELETE FROM "DosageExecution" WHERE id = $1', [id])
+    await client.query('DELETE FROM dosage_executions WHERE id = $1', [id])
     await client.end()
 
     return NextResponse.json(

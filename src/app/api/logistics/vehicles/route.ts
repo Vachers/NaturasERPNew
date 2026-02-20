@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
     // Get total count
-    const countQuery = `SELECT COUNT(*) as count FROM "LogisticVehicle" lv LEFT JOIN "LogisticCompany" lc ON lv."companyId" = lc.id ${whereClause}`
+    const countQuery = `SELECT COUNT(*) as count FROM logistic_vehicles lv LEFT JOIN logistic_companies lc ON lv."companyId" = lc.id ${whereClause}`
     const countResult = await client.query(countQuery, values)
     const totalCount = parseInt(countResult.rows[0].count)
     const totalPages = Math.ceil(totalCount / limit)
@@ -95,8 +95,8 @@ export async function GET(request: NextRequest) {
           ) s
         ) as shipments,
         (SELECT COUNT(*) FROM shipments WHERE "logisticVehicleId" = lv.id) as "shipmentCount"
-      FROM "LogisticVehicle" lv
-      LEFT JOIN "LogisticCompany" lc ON lv."companyId" = lc.id
+      FROM logistic_vehicles lv
+      LEFT JOIN logistic_companies lc ON lv."companyId" = lc.id
       ${whereClause}
       ORDER BY lv."${sortBy}" ${sortOrder.toUpperCase()}
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
@@ -124,14 +124,14 @@ export async function GET(request: NextRequest) {
         COUNT(CASE WHEN "vehicleType" = 'PICKUP' THEN 1 END) as pickup,
         COUNT(CASE WHEN "vehicleType" = 'TRAILER' THEN 1 END) as trailer,
         COUNT(CASE WHEN "vehicleType" = 'CONTAINER' THEN 1 END) as container,
-        (SELECT SUM(capacity) FROM "LogisticVehicle" WHERE capacity IS NOT NULL AND "isActive" = true) as "totalCapacity"
-      FROM "LogisticVehicle"
+        (SELECT SUM(capacity) FROM logistic_vehicles WHERE capacity IS NOT NULL AND "isActive" = true) as "totalCapacity"
+      FROM logistic_vehicles
     `
     const statsResult = await client.query(statsQuery)
     
     const byCompanyQuery = `
       SELECT "companyId", COUNT(*) as count
-      FROM "LogisticVehicle"
+      FROM logistic_vehicles
       GROUP BY "companyId"
     `
     const byCompanyResult = await client.query(byCompanyQuery)
@@ -185,7 +185,7 @@ export async function POST(request: NextRequest) {
 
     // Check if company exists
     const companyResult = await client.query(
-      'SELECT id FROM "LogisticCompany" WHERE id = $1',
+      'SELECT id FROM logistic_companies WHERE id = $1',
       [validatedData.companyId]
     )
 
@@ -199,7 +199,7 @@ export async function POST(request: NextRequest) {
 
     // Check if license plate already exists
     const existingResult = await client.query(
-      'SELECT id FROM "LogisticVehicle" WHERE plate = $1',
+      'SELECT id FROM logistic_vehicles WHERE plate = $1',
       [validatedData.plate]
     )
 
@@ -213,7 +213,7 @@ export async function POST(request: NextRequest) {
 
     // Create the vehicle
     const insertQuery = `
-      INSERT INTO "LogisticVehicle" (
+      INSERT INTO logistic_vehicles (
         "companyId", plate, brand, model, year, capacity, "vehicleType", "isActive", "createdAt", "updatedAt"
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
       RETURNING *
@@ -235,7 +235,7 @@ export async function POST(request: NextRequest) {
     // Fetch company info
     const companyInfoQuery = `
       SELECT json_build_object('id', id, 'name', name, 'code', code) as company
-      FROM "LogisticCompany"
+      FROM logistic_companies
       WHERE id = $1
     `
     const companyInfo = await client.query(companyInfoQuery, [vehicle.companyId])
@@ -288,7 +288,7 @@ export async function PUT(request: NextRequest) {
 
     // Check if vehicle exists
     const existingResult = await client.query(
-      'SELECT id, plate FROM "LogisticVehicle" WHERE id = $1',
+      'SELECT id, plate FROM logistic_vehicles WHERE id = $1',
       [id]
     )
 
@@ -305,7 +305,7 @@ export async function PUT(request: NextRequest) {
     // Check if company exists (if being updated)
     if (updateData.companyId) {
       const companyResult = await client.query(
-        'SELECT id FROM "LogisticCompany" WHERE id = $1',
+        'SELECT id FROM logistic_companies WHERE id = $1',
         [updateData.companyId]
       )
 
@@ -321,7 +321,7 @@ export async function PUT(request: NextRequest) {
     // Check if license plate conflicts
     if (updateData.plate && updateData.plate !== existingVehicle.plate) {
       const plateResult = await client.query(
-        'SELECT id FROM "LogisticVehicle" WHERE plate = $1 AND id != $2',
+        'SELECT id FROM logistic_vehicles WHERE plate = $1 AND id != $2',
         [updateData.plate, id]
       )
 
@@ -351,7 +351,7 @@ export async function PUT(request: NextRequest) {
     updateValues.push(id)
 
     const updateQuery = `
-      UPDATE "LogisticVehicle" 
+      UPDATE logistic_vehicles 
       SET ${updateFields.join(', ')}
       WHERE id = $${paramIndex}
       RETURNING *
@@ -363,7 +363,7 @@ export async function PUT(request: NextRequest) {
     // Fetch relations
     const companyQuery = `
       SELECT json_build_object('id', id, 'name', name, 'code', code) as company
-      FROM "LogisticCompany"
+      FROM logistic_companies
       WHERE id = $1
     `
     const companyInfo = await client.query(companyQuery, [vehicle.companyId])
@@ -432,7 +432,7 @@ export async function DELETE(request: NextRequest) {
     const vehicleResult = await client.query(
       `SELECT lv.id,
         (SELECT COUNT(*) FROM shipments WHERE "logisticVehicleId" = lv.id AND status IN ('PLANNED', 'IN_TRANSIT')) as "activeShipments"
-       FROM "LogisticVehicle" lv
+       FROM logistic_vehicles lv
        WHERE lv.id = $1`,
       [id]
     )
@@ -456,7 +456,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Delete the vehicle
-    await client.query('DELETE FROM "LogisticVehicle" WHERE id = $1', [id])
+    await client.query('DELETE FROM logistic_vehicles WHERE id = $1', [id])
     await client.end()
 
     return NextResponse.json({

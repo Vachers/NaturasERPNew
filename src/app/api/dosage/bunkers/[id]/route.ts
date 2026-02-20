@@ -55,8 +55,8 @@ export async function GET(
               )
             )
           )
-          FROM "DosageRecipeItem" dri
-          LEFT JOIN "DosageRecipe" dr ON dri."recipeId" = dr.id
+          FROM dosage_recipe_items dri
+          LEFT JOIN dosage_recipes dr ON dri."recipeId" = dr.id
           WHERE dri."bunkerConfigId" = abc.id
         ) as "recipeItems",
         (
@@ -70,7 +70,7 @@ export async function GET(
             ) ORDER BY bmr."scheduledDate" DESC
           )
           FROM (
-            SELECT * FROM "BunkerMaintenanceRecord"
+            SELECT * FROM bunker_maintenance_records
             WHERE "bunkerId" = abc.id
             ORDER BY "scheduledDate" DESC
             LIMIT 5
@@ -88,17 +88,17 @@ export async function GET(
             ) ORDER BY ba."createdAt" DESC
           )
           FROM (
-            SELECT * FROM "BunkerAlert"
+            SELECT * FROM dosage_alerts
             WHERE "bunkerId" = abc.id AND status = 'ACTIVE'
             ORDER BY "createdAt" DESC
             LIMIT 10
           ) ba
         ) as alerts,
-        (SELECT COUNT(*) FROM "DosageRecipeItem" WHERE "bunkerConfigId" = abc.id) as "recipeItemCount",
-        (SELECT COUNT(*) FROM "DosageExecutionItem" WHERE "bunkerConfigId" = abc.id) as "executionItemCount",
-        (SELECT COUNT(*) FROM "BunkerMaintenanceRecord" WHERE "bunkerId" = abc.id) as "maintenanceRecordCount",
-        (SELECT COUNT(*) FROM "BunkerAlert" WHERE "bunkerId" = abc.id) as "alertCount"
-      FROM "AdvancedBunkerConfig" abc
+        (SELECT COUNT(*) FROM dosage_recipe_items WHERE "bunkerConfigId" = abc.id) as "recipeItemCount",
+        (SELECT COUNT(*) FROM dosage_execution_items WHERE "bunkerConfigId" = abc.id) as "executionItemCount",
+        (SELECT COUNT(*) FROM bunker_maintenance_records WHERE "bunkerId" = abc.id) as "maintenanceRecordCount",
+        (SELECT COUNT(*) FROM dosage_alerts WHERE "bunkerId" = abc.id) as "alertCount"
+      FROM advanced_bunker_configs abc
       LEFT JOIN products p ON abc."productId" = p.id
       WHERE abc.id = $1
     `
@@ -149,7 +149,7 @@ export async function PUT(
 
     // Check if bunker exists
     const existingResult = await client.query(
-      'SELECT id, "bunkerNumber" FROM "AdvancedBunkerConfig" WHERE id = $1',
+      'SELECT id, "bunkerNumber" FROM advanced_bunker_configs WHERE id = $1',
       [id]
     )
 
@@ -166,7 +166,7 @@ export async function PUT(
     // Check if bunker number is being changed and already exists
     if (validatedData.bunkerNumber && validatedData.bunkerNumber !== existingBunker.bunkerNumber) {
       const bunkerNumberResult = await client.query(
-        'SELECT id FROM "AdvancedBunkerConfig" WHERE "bunkerNumber" = $1',
+        'SELECT id FROM advanced_bunker_configs WHERE "bunkerNumber" = $1',
         [validatedData.bunkerNumber]
       )
       
@@ -211,7 +211,7 @@ export async function PUT(
     updateValues.push(id)
 
     const updateQuery = `
-      UPDATE "AdvancedBunkerConfig" 
+      UPDATE advanced_bunker_configs 
       SET ${updateFields.join(', ')}
       WHERE id = $${paramIndex}
       RETURNING *
@@ -229,7 +229,7 @@ export async function PUT(
           'name', p.name,
           'unit', p.unit
         ) as product
-      FROM "AdvancedBunkerConfig" abc
+      FROM advanced_bunker_configs abc
       LEFT JOIN products p ON abc."productId" = p.id
       WHERE abc.id = $1
     `
@@ -271,9 +271,9 @@ export async function DELETE(
     const checkQuery = `
       SELECT 
         abc.id,
-        (SELECT COUNT(*) FROM "DosageRecipeItem" WHERE "bunkerConfigId" = abc.id) as "recipeItemCount",
-        (SELECT COUNT(*) FROM "DosageExecutionItem" WHERE "bunkerConfigId" = abc.id) as "executionItemCount"
-      FROM "AdvancedBunkerConfig" abc
+        (SELECT COUNT(*) FROM dosage_recipe_items WHERE "bunkerConfigId" = abc.id) as "recipeItemCount",
+        (SELECT COUNT(*) FROM dosage_execution_items WHERE "bunkerConfigId" = abc.id) as "executionItemCount"
+      FROM advanced_bunker_configs abc
       WHERE abc.id = $1
     `
     const checkResult = await client.query(checkQuery, [id])
@@ -303,7 +303,7 @@ export async function DELETE(
       )
     }
 
-    await client.query('DELETE FROM "AdvancedBunkerConfig" WHERE id = $1', [id])
+    await client.query('DELETE FROM advanced_bunker_configs WHERE id = $1', [id])
     await client.end()
 
     return NextResponse.json(

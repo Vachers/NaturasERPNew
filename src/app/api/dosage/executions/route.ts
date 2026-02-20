@@ -68,23 +68,23 @@ export async function GET(request: NextRequest) {
           json_build_object('id', r.id, 'code', r.code, 'name', r.name, 'version', r.version,
             'recipeType', r."recipeType", 'category', r.category, 'batchSize', r."batchSize", 'unit', r.unit
           ) as recipe,
-          (SELECT COUNT(*) FROM "DosageExecutionItem" WHERE "executionId" = e.id) as items_count,
-          (SELECT COUNT(*) FROM "QualityControlCheck" WHERE "executionId" = e.id) as quality_checks_count,
+          (SELECT COUNT(*) FROM dosage_execution_items WHERE "executionId" = e.id) as items_count,
+          (SELECT COUNT(*) FROM quality_control_checks WHERE "executionId" = e.id) as quality_checks_count,
           COALESCE((SELECT json_agg(json_build_object(
             'id', qc.id, 'checkType', qc."checkType", 'result', qc.result, 'score', qc.score, 'status', qc.status, 'createdAt', qc."createdAt"
-          ) ORDER BY qc."createdAt" DESC) FROM (SELECT * FROM "QualityControlCheck" WHERE "executionId" = e.id ORDER BY "createdAt" DESC LIMIT 3) qc), '[]') as "qualityChecks"
-        FROM "DosageExecution" e
-        LEFT JOIN "DosageRecipe" r ON e."recipeId" = r.id
+          ) ORDER BY qc."createdAt" DESC) FROM (SELECT * FROM quality_control_checks WHERE "executionId" = e.id ORDER BY "createdAt" DESC LIMIT 3) qc), '[]') as "qualityChecks"
+        FROM dosage_executions e
+        LEFT JOIN dosage_recipes r ON e."recipeId" = r.id
         WHERE ${whereClause}
         ORDER BY ${orderCol} ${sortOrder}
         LIMIT $${idx} OFFSET $${idx + 1}`,
         [...params, limit, offset]
       ),
-      client.query(`SELECT COUNT(*) FROM "DosageExecution" e LEFT JOIN "DosageRecipe" r ON e."recipeId" = r.id WHERE ${whereClause}`, params),
+      client.query(`SELECT COUNT(*) FROM dosage_executions e LEFT JOIN dosage_recipes r ON e."recipeId" = r.id WHERE ${whereClause}`, params),
       client.query(
         `SELECT AVG(efficiency) as avg_eff, AVG(accuracy) as avg_acc, AVG("qualityScore") as avg_qs,
                 SUM("actualBatchSize") as total_batch, SUM("wastePercentage") as total_waste, COUNT(*) as total
-         FROM "DosageExecution" e LEFT JOIN "DosageRecipe" r ON e."recipeId" = r.id WHERE ${whereClause}`, params
+         FROM dosage_executions e LEFT JOIN dosage_recipes r ON e."recipeId" = r.id WHERE ${whereClause}`, params
       )
     ])
 
@@ -136,11 +136,11 @@ export async function POST(request: NextRequest) {
           'bunkerConfig', json_build_object('id', b.id, 'bunkerNumber', b."bunkerNumber", 'name', b.name,
             'isActive', b."isActive", 'optimalLevel', b."optimalLevel", 'capacity', b.capacity,
             'product', json_build_object('id', p.id, 'code', p.code, 'name', p.name))
-        )) FROM "DosageRecipeItem" ri
-        LEFT JOIN "AdvancedBunkerConfig" b ON ri."bunkerConfigId" = b.id
-        LEFT JOIN "Product" p ON b."productId" = p.id
+        )) FROM dosage_recipe_items ri
+        LEFT JOIN advanced_bunker_configs b ON ri."bunkerConfigId" = b.id
+        LEFT JOIN products p ON b."productId" = p.id
         WHERE ri."recipeId" = r.id), '[]') as items
-       FROM "DosageRecipe" r WHERE r.id = $1`,
+       FROM dosage_recipes r WHERE r.id = $1`,
       [validatedData.recipeId]
     )
 
@@ -184,7 +184,7 @@ export async function POST(request: NextRequest) {
     await client.query('BEGIN')
 
     const execRes = await client.query(
-      `INSERT INTO "DosageExecution" (id, "recipeId", "executionCode", "batchNumber", "operatorName", "shiftId",
+      `INSERT INTO dosage_executions (id, "recipeId", "executionCode", "batchNumber", "operatorName", "shiftId",
         "plannedBatchSize", "plannedStartTime", status, "createdAt", "updatedAt")
        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, NOW(), 'PLANNED', NOW(), NOW()) RETURNING *`,
       [validatedData.recipeId, executionCode, `BATCH-${Date.now().toString().slice(-6)}`,
@@ -197,7 +197,7 @@ export async function POST(request: NextRequest) {
     for (const item of items) {
       const plannedAmount = (validatedData.plannedBatchSize * item.targetPercentage) / 100
       const itemRes = await client.query(
-        `INSERT INTO "DosageExecutionItem" (id, "executionId", "bunkerConfigId", "plannedPercentage", "plannedAmount", status, "createdAt", "updatedAt")
+        `INSERT INTO dosage_execution_items (id, "executionId", "bunkerConfigId", "plannedPercentage", "plannedAmount", status, "createdAt", "updatedAt")
          VALUES (gen_random_uuid(), $1, $2, $3, $4, 'PENDING', NOW(), NOW()) RETURNING *`,
         [newExecution.id, item.bunkerConfigId, item.targetPercentage, plannedAmount]
       )

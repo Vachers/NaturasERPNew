@@ -111,7 +111,7 @@ export async function GET(request: NextRequest) {
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
     // Get total count
-    const countQuery = `SELECT COUNT(*) as count FROM "DosageRecipe" dr ${whereClause}`
+    const countQuery = `SELECT COUNT(*) as count FROM dosage_recipes dr ${whereClause}`
     const countResult = await client.query(countQuery, values)
     const total = parseInt(countResult.rows[0].count)
 
@@ -151,16 +151,16 @@ export async function GET(request: NextRequest) {
               )
             )
           )
-          FROM "DosageRecipeItem" dri
-          LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+          FROM dosage_recipe_items dri
+          LEFT JOIN advanced_bunker_configs abc ON dri."bunkerConfigId" = abc.id
           LEFT JOIN products p ON abc."productId" = p.id
           WHERE dri."recipeId" = dr.id
         ) as items,
-        (SELECT COUNT(*) FROM "DosageExecution" WHERE "recipeId" = dr.id) as "executionCount",
-        (SELECT COUNT(*) FROM "DosageQualityCheck" WHERE "recipeId" = dr.id) as "qualityCheckCount",
-        (SELECT COUNT(*) FROM "DosageCalculationLog" WHERE "recipeId" = dr.id) as "calculationLogCount",
-        (SELECT COUNT(*) FROM "DosageOptimization" WHERE "recipeId" = dr.id) as "optimizationCount"
-      FROM "DosageRecipe" dr
+        (SELECT COUNT(*) FROM dosage_executions WHERE "recipeId" = dr.id) as "executionCount",
+        (SELECT COUNT(*) FROM quality_control_checks WHERE "recipeId" = dr.id) as "qualityCheckCount",
+        (SELECT COUNT(*) FROM dosage_calculation_logs WHERE "recipeId" = dr.id) as "calculationLogCount",
+        (SELECT COUNT(*) FROM dosage_optimizations WHERE "recipeId" = dr.id) as "optimizationCount"
+      FROM dosage_recipes dr
       ${whereClause}
       ORDER BY dr.status ASC, dr."updatedAt" DESC
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
@@ -210,7 +210,7 @@ export async function POST(request: NextRequest) {
 
     // Check if recipe code already exists
     const existingResult = await client.query(
-      'SELECT id FROM "DosageRecipe" WHERE code = $1',
+      'SELECT id FROM dosage_recipes WHERE code = $1',
       [validatedData.code]
     )
 
@@ -225,7 +225,7 @@ export async function POST(request: NextRequest) {
     // Validate all bunker configurations exist
     const bunkerIds = validatedData.items.map(item => item.bunkerConfigId)
     const bunkersResult = await client.query(
-      'SELECT id FROM "AdvancedBunkerConfig" WHERE id = ANY($1)',
+      'SELECT id FROM advanced_bunker_configs WHERE id = ANY($1)',
       [bunkerIds]
     )
 
@@ -259,7 +259,7 @@ export async function POST(request: NextRequest) {
     try {
       // Create recipe
       const recipeInsertQuery = `
-        INSERT INTO "DosageRecipe" (
+        INSERT INTO dosage_recipes (
           code, name, description, version, "recipeType", category, "targetProduct",
           "targetProtein", "targetFat", "targetMoisture", "targetAsh",
           "toleranceProtein", "toleranceFat", "toleranceMoisture", "toleranceAsh",
@@ -299,7 +299,7 @@ export async function POST(request: NextRequest) {
       // Create recipe items
       for (const item of items) {
         await client.query(`
-          INSERT INTO "DosageRecipeItem" (
+          INSERT INTO dosage_recipe_items (
             "recipeId", "bunkerConfigId", "minPercentage", "maxPercentage", "targetPercentage",
             priority, "proteinContribution", "fatContribution", "moistureContribution", "ashContribution",
             "costPerKg", "availabilityFactor", "qualityFactor", "minBatchSize", "maxBatchSize",
@@ -351,12 +351,12 @@ export async function POST(request: NextRequest) {
                 )
               )
             )
-            FROM "DosageRecipeItem" dri
-            LEFT JOIN "AdvancedBunkerConfig" abc ON dri."bunkerConfigId" = abc.id
+            FROM dosage_recipe_items dri
+            LEFT JOIN advanced_bunker_configs abc ON dri."bunkerConfigId" = abc.id
             LEFT JOIN products p ON abc."productId" = p.id
             WHERE dri."recipeId" = dr.id
           ) as items
-        FROM "DosageRecipe" dr
+        FROM dosage_recipes dr
         WHERE dr.id = $1
       `
       const fullRecipeResult = await client.query(fullRecipeQuery, [recipe.id])
