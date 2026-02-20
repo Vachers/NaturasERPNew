@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
     const movements = movementsResult.rows
     
     // Calculate summary statistics
-    const statsQuery = 'SELECT COUNT(*) as total, COALESCE(SUM(CASE WHEN type = \'BORC\' THEN amount ELSE 0 END), 0) as "totalDebit", COALESCE(SUM(CASE WHEN type = \'ALACAK\' THEN amount ELSE 0 END), 0) as "totalCredit", COUNT(CASE WHEN type = \'BORC\' THEN 1 END) as "debitCount", COUNT(CASE WHEN type = \'ALACAK\' THEN 1 END) as "creditCount" FROM cari_movements cm LEFT JOIN cariler c ON cm."cariId" = c.id ' + whereClause
+    const statsQuery = 'SELECT COUNT(*) as total, COALESCE(SUM(CASE WHEN cm.type = \'BORC\' THEN cm.amount ELSE 0 END), 0) as "totalDebit", COALESCE(SUM(CASE WHEN cm.type = \'ALACAK\' THEN cm.amount ELSE 0 END), 0) as "totalCredit", COUNT(CASE WHEN cm.type = \'BORC\' THEN 1 END) as "debitCount", COUNT(CASE WHEN cm.type = \'ALACAK\' THEN 1 END) as "creditCount" FROM cari_movements cm LEFT JOIN cariler c ON cm."cariId" = c.id ' + whereClause
     const statsResult = await client.query(statsQuery, values.slice(0, filterParamCount))
     const stats = statsResult.rows[0]
     
@@ -96,7 +96,7 @@ export async function GET(request: NextRequest) {
     const transformedMovements = movements.map((movement: any) => ({
       id: movement.id,
       currentAccountId: movement.cariId,
-      type: movement.type === 'BORC' ? 'DEBIT' : 'CREDIT',
+      type: movement.type,
       amount: movement.amount,
       date: movement.date,
       dueDate: movement.dueDate,
