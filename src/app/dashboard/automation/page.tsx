@@ -276,6 +276,7 @@ export default function AutomationPage() {
                     <TableHead>Üretim Kodu</TableHead>
                     <TableHead>Batch No</TableHead>
                     <TableHead>Batch Sayısı</TableHead>
+                    <TableHead>Tonaj</TableHead>
                     <TableHead>Tarih</TableHead>
                     <TableHead>Durum</TableHead>
                     <TableHead>Notlar</TableHead>
@@ -288,6 +289,11 @@ export default function AutomationPage() {
                       <TableCell className="font-mono text-sm">{production.code}</TableCell>
                       <TableCell>{production.batchNumber}</TableCell>
                       <TableCell>{production._count?.batches || 0} batch</TableCell>
+                      <TableCell className="font-medium">
+                        {production.batches && production.batches.length > 0
+                          ? (production.batches.reduce((sum: number, b: any) => sum + (b.totalAmount || 0), 0) / 1000).toFixed(2) + " ton"
+                          : "-"}
+                      </TableCell>
                       <TableCell>{production.date ? new Date(production.date).toLocaleDateString("tr-TR") : "-"}</TableCell>
                       <TableCell>{getStatusBadge(production.status)}</TableCell>
                       <TableCell className="text-sm text-gray-600 max-w-[200px] truncate">{production.notes || "-"}</TableCell>
