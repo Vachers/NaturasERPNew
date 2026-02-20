@@ -1,16 +1,15 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import {
-  ArrowUp, ArrowDown, DollarSign, Users, Package, Truck,
-  Activity, BarChart3, RefreshCw, AlertCircle, Clock,
-  TrendingUp, TrendingDown, Factory, Warehouse, Plus,
+  Users, Package, Truck, RefreshCw, AlertCircle,
+  TrendingUp, TrendingDown, Factory, Plus, BarChart3,
+  ArrowRight, Warehouse, FlaskConical, FileText, Scale,
+  Activity, Loader2,
 } from 'lucide-react';
 import {
   AreaChart, Area, PieChart, Pie, Cell, BarChart, Bar,
@@ -44,7 +43,7 @@ const typeLabel: Record<string, string> = {
   MUSTERI: 'Müşteri', TEDARIKCI: 'Tedarikçi', PERSONEL: 'Personel',
   DIGER: 'Diğer', MUSTERI_TEDARIKCI: 'Müş/Ted', BANKA: 'Banka',
 };
-const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4', '#ec4899', '#84cc16'];
+const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4'];
 
 function formatTL(n: number): string {
   return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n);
@@ -52,13 +51,21 @@ function formatTL(n: number): string {
 function formatNum(n: number): string {
   return new Intl.NumberFormat('tr-TR').format(n);
 }
-function formatDate(d: string): string {
-  return new Date(d).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
 const monthNames: Record<string, string> = {
   '01': 'Oca', '02': 'Şub', '03': 'Mar', '04': 'Nis', '05': 'May', '06': 'Haz',
   '07': 'Tem', '08': 'Ağu', '09': 'Eyl', '10': 'Eki', '11': 'Kas', '12': 'Ara',
 };
+
+const quickActions = [
+  { label: 'Yeni Cari', desc: 'Hesap oluştur', href: '/dashboard/current-accounts/cards/new', icon: Plus, color: 'bg-blue-500', hoverColor: 'hover:bg-blue-600' },
+  { label: 'Sevkiyat Planla', desc: 'Teslimat oluştur', href: '/dashboard/shipment/new', icon: Truck, color: 'bg-purple-500', hoverColor: 'hover:bg-purple-600' },
+  { label: 'Stok Yönetimi', desc: 'Stok durumu', href: '/dashboard/inventory', icon: Package, color: 'bg-emerald-500', hoverColor: 'hover:bg-emerald-600' },
+  { label: 'Üretim Kaydı', desc: 'Yeni üretim', href: '/dashboard/automation/production/new', icon: Factory, color: 'bg-orange-500', hoverColor: 'hover:bg-orange-600' },
+  { label: 'Raporlar', desc: 'Detaylı analiz', href: '/dashboard/reports', icon: BarChart3, color: 'bg-rose-500', hoverColor: 'hover:bg-rose-600' },
+  { label: 'Laboratuvar', desc: 'Analiz sonuçları', href: '/dashboard/laboratory', icon: FlaskConical, color: 'bg-cyan-500', hoverColor: 'hover:bg-cyan-600' },
+  { label: 'Dozajlama', desc: 'Karışım hesapla', href: '/dashboard/dosage', icon: Scale, color: 'bg-amber-500', hoverColor: 'hover:bg-amber-600' },
+  { label: 'Belgeler', desc: 'Doküman yönetimi', href: '/dashboard/documents', icon: FileText, color: 'bg-indigo-500', hoverColor: 'hover:bg-indigo-600' },
+];
 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -83,12 +90,7 @@ export default function DashboardPage() {
 
   const trendData = (data?.movementTrend || []).map(m => {
     const parts = m.month.split('-');
-    return {
-      name: monthNames[parts[1]] || parts[1],
-      borc: parseFloat(m.totalDebit),
-      alacak: parseFloat(m.totalCredit),
-      hareket: parseInt(m.movementCount),
-    };
+    return { name: monthNames[parts[1]] || parts[1], borc: parseFloat(m.totalDebit), alacak: parseFloat(m.totalCredit) };
   });
 
   const categoryData = (data?.stock.byCategory || []).slice(0, 6).map((c, i) => ({
@@ -99,9 +101,7 @@ export default function DashboardPage() {
     name: typeLabel[t.type] || t.type, value: parseInt(t.count), color: COLORS[i % COLORS.length],
   }));
 
-  const shipmentStatusLabel: Record<string, string> = {
-    PLANNED: 'Planlandı', IN_TRANSIT: 'Yolda', DELIVERED: 'Teslim', CANCELLED: 'İptal',
-  };
+  const shipmentStatusLabel: Record<string, string> = { PLANNED: 'Planlandı', IN_TRANSIT: 'Yolda', DELIVERED: 'Teslim', CANCELLED: 'İptal' };
   const shipmentStatusColor: Record<string, string> = {
     PLANNED: 'bg-blue-100 text-blue-700', IN_TRANSIT: 'bg-purple-100 text-purple-700',
     DELIVERED: 'bg-green-100 text-green-700', CANCELLED: 'bg-red-100 text-red-700',
@@ -113,258 +113,301 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-6 p-4 md:p-6">
-        <div className="flex items-center justify-between">
-          <div><div className="h-8 w-48 bg-muted animate-pulse rounded" /><div className="h-4 w-72 bg-muted animate-pulse rounded mt-2" /></div>
+      <div className="p-4 md:p-6 space-y-4">
+        <div className="h-8 w-48 bg-gray-200 animate-pulse rounded" />
+        <div className="grid gap-3 grid-cols-4 sm:grid-cols-8">
+          {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-20 bg-gray-200 animate-pulse rounded-xl" />)}
         </div>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-28 bg-muted animate-pulse rounded-lg" />)}</div>
-        <div className="grid gap-4 md:grid-cols-2">{Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-80 bg-muted animate-pulse rounded-lg" />)}</div>
+        <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-24 bg-gray-200 animate-pulse rounded-xl" />)}
+        </div>
       </div>
     );
   }
 
-  if (!data) return <div className="p-6 text-center text-muted-foreground">Veri yüklenemedi</div>;
+  if (!data) return (
+    <div className="p-6 flex flex-col items-center justify-center min-h-[400px] text-gray-500">
+      <AlertCircle className="h-10 w-10 mb-3 text-gray-300" />
+      <p>Veri yüklenemedi</p>
+      <button onClick={loadData} className="mt-3 text-sm text-green-600 hover:underline">Tekrar dene</button>
+    </div>
+  );
 
   return (
-    <div className="flex flex-col gap-6 p-4 md:p-6">
+    <div className="p-4 md:p-6 space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">İşletmenizin genel durumu</p>
+          <h1 className="text-xl font-semibold text-gray-900">Dashboard</h1>
+          <p className="text-xs text-gray-500 mt-0.5">İşletmenizin genel durumu</p>
         </div>
-        <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
-          <RefreshCw className={cn('h-4 w-4 mr-1', loading && 'animate-spin')} /> Yenile
-        </Button>
+        <button
+          onClick={loadData}
+          disabled={loading}
+          className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-700 transition-colors px-3 py-1.5 rounded-lg hover:bg-gray-100"
+        >
+          <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} /> Yenile
+        </button>
       </div>
 
-      {/* KPI Cards - Row 1 */}
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4 lg:grid-cols-4">
-        <Card className="border-l-4 border-l-green-500">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground">Toplam Alacak</p>
-                <p className="text-xl font-semibold text-green-600">{formatTL(data.cari.totalReceivable)}</p>
-              </div>
-              <TrendingUp className="h-7 w-7 text-green-500 opacity-80" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-red-500">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground">Toplam Borç</p>
-                <p className="text-xl font-semibold text-red-600">{formatTL(data.cari.totalPayable)}</p>
-              </div>
-              <TrendingDown className="h-7 w-7 text-red-500 opacity-80" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-blue-500">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground">Cari Hesaplar</p>
-                <p className="text-xl font-semibold">{data.cari.totalAccounts}</p>
-                <p className="text-xs text-muted-foreground">{data.cari.customerCount} müşteri · {data.cari.supplierCount} tedarikçi</p>
-              </div>
-              <Users className="h-7 w-7 text-blue-500 opacity-80" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-purple-500">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground">Stok Değeri</p>
-                <p className="text-xl font-semibold text-purple-600">{formatTL(data.stock.totalValue)}</p>
-                <p className="text-xs text-muted-foreground">{data.stock.totalItems} kalem</p>
-              </div>
-              <Package className="h-7 w-7 text-purple-500 opacity-80" />
-            </div>
-          </CardContent>
-        </Card>
+      {/* Quick Actions - Metro Style */}
+      <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 sm:gap-3">
+        {quickActions.map(action => (
+          <Link
+            key={action.href}
+            href={action.href}
+            className={cn(
+              'group flex flex-col items-center gap-1.5 rounded-xl p-3 text-white transition-all duration-200 shadow-sm hover:shadow-md hover:scale-[1.03]',
+              action.color, action.hoverColor
+            )}
+          >
+            <action.icon className="h-5 w-5 opacity-90" />
+            <span className="text-[10px] sm:text-xs font-medium text-center leading-tight">{action.label}</span>
+          </Link>
+        ))}
       </div>
 
-      {/* KPI Cards - Row 2 */}
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4 lg:grid-cols-4">
-        <Card className="border-l-4 border-l-amber-500">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground">Sevkiyatlar</p>
-                <p className="text-xl font-semibold">{data.shipment.total}</p>
-                <p className="text-xs text-muted-foreground">{data.shipment.inTransit} yolda · {data.shipment.planned} planlı</p>
-              </div>
-              <Truck className="h-7 w-7 text-amber-500 opacity-80" />
+      {/* Metro KPI Tiles */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Alacak */}
+        <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Toplam Alacak</span>
+            <div className="h-8 w-8 rounded-lg bg-green-50 flex items-center justify-center">
+              <TrendingUp className="h-4 w-4 text-green-600" />
             </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-indigo-500">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground">Üretim</p>
-                <p className="text-xl font-semibold">{data.production.total}</p>
-                <p className="text-xs text-muted-foreground">{data.production.inProgress} devam · {data.production.completed} tamamlandı</p>
-              </div>
-              <Factory className="h-7 w-7 text-indigo-500 opacity-80" />
+          </div>
+          <p className="text-lg sm:text-xl font-bold text-green-600">{formatTL(data.cari.totalReceivable)}</p>
+          <p className="text-[11px] text-gray-400 mt-1">{data.cari.customerCount} müşteriden</p>
+        </div>
+
+        {/* Borç */}
+        <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Toplam Borç</span>
+            <div className="h-8 w-8 rounded-lg bg-red-50 flex items-center justify-center">
+              <TrendingDown className="h-4 w-4 text-red-600" />
             </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-orange-500">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground">Düşük Stok</p>
-                <p className="text-xl font-semibold text-orange-600">{data.stock.lowStockCount}</p>
-                <p className="text-xs text-muted-foreground">{data.stock.outOfStockCount} stokta yok</p>
-              </div>
-              <AlertCircle className="h-7 w-7 text-orange-500 opacity-80" />
+          </div>
+          <p className="text-lg sm:text-xl font-bold text-red-600">{formatTL(data.cari.totalPayable)}</p>
+          <p className="text-[11px] text-gray-400 mt-1">{data.cari.supplierCount} tedarikçiye</p>
+        </div>
+
+        {/* Cari Hesaplar */}
+        <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Cari Hesaplar</span>
+            <div className="h-8 w-8 rounded-lg bg-blue-50 flex items-center justify-center">
+              <Users className="h-4 w-4 text-blue-600" />
             </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-teal-500">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground">Personel</p>
-                <p className="text-xl font-semibold">{data.personnel.activeEmployees}</p>
-                <p className="text-xs text-muted-foreground">{data.personnel.departmentCount} departman</p>
-              </div>
-              <Activity className="h-7 w-7 text-teal-500 opacity-80" />
+          </div>
+          <p className="text-lg sm:text-xl font-bold text-gray-900">{data.cari.totalAccounts}</p>
+          <p className="text-[11px] text-gray-400 mt-1">{data.cari.activeAccounts} aktif hesap</p>
+        </div>
+
+        {/* Stok Değeri */}
+        <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Stok Değeri</span>
+            <div className="h-8 w-8 rounded-lg bg-purple-50 flex items-center justify-center">
+              <Package className="h-4 w-4 text-purple-600" />
             </div>
-          </CardContent>
-        </Card>
+          </div>
+          <p className="text-lg sm:text-xl font-bold text-purple-600">{formatTL(data.stock.totalValue)}</p>
+          <p className="text-[11px] text-gray-400 mt-1">{data.stock.totalItems} kalem ürün</p>
+        </div>
+
+        {/* Sevkiyat */}
+        <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Sevkiyatlar</span>
+            <div className="h-8 w-8 rounded-lg bg-amber-50 flex items-center justify-center">
+              <Truck className="h-4 w-4 text-amber-600" />
+            </div>
+          </div>
+          <p className="text-lg sm:text-xl font-bold text-gray-900">{data.shipment.total}</p>
+          <div className="flex gap-2 mt-1">
+            <span className="text-[11px] text-purple-600">{data.shipment.inTransit} yolda</span>
+            <span className="text-[11px] text-gray-300">·</span>
+            <span className="text-[11px] text-blue-600">{data.shipment.planned} planlı</span>
+          </div>
+        </div>
+
+        {/* Üretim */}
+        <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Üretim</span>
+            <div className="h-8 w-8 rounded-lg bg-indigo-50 flex items-center justify-center">
+              <Factory className="h-4 w-4 text-indigo-600" />
+            </div>
+          </div>
+          <p className="text-lg sm:text-xl font-bold text-gray-900">{data.production.total}</p>
+          <div className="flex gap-2 mt-1">
+            <span className="text-[11px] text-orange-600">{data.production.inProgress} devam</span>
+            <span className="text-[11px] text-gray-300">·</span>
+            <span className="text-[11px] text-green-600">{data.production.completed} tamamlandı</span>
+          </div>
+        </div>
+
+        {/* Düşük Stok */}
+        <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Düşük Stok</span>
+            <div className="h-8 w-8 rounded-lg bg-orange-50 flex items-center justify-center">
+              <AlertCircle className="h-4 w-4 text-orange-600" />
+            </div>
+          </div>
+          <p className={cn("text-lg sm:text-xl font-bold", data.stock.lowStockCount > 0 ? "text-orange-600" : "text-gray-900")}>{data.stock.lowStockCount}</p>
+          <p className="text-[11px] text-gray-400 mt-1">{data.stock.outOfStockCount} stokta yok</p>
+        </div>
+
+        {/* Personel */}
+        <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Personel</span>
+            <div className="h-8 w-8 rounded-lg bg-teal-50 flex items-center justify-center">
+              <Activity className="h-4 w-4 text-teal-600" />
+            </div>
+          </div>
+          <p className="text-lg sm:text-xl font-bold text-gray-900">{data.personnel.activeEmployees}</p>
+          <p className="text-[11px] text-gray-400 mt-1">{data.personnel.departmentCount} departman</p>
+        </div>
       </div>
 
       {/* Charts Row */}
-      <div className="grid gap-4 md:grid-cols-7">
+      <div className="grid gap-4 lg:grid-cols-5">
         {/* Cari Hareket Trendi */}
-        <Card className="col-span-4">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Cari Hareket Trendi</CardTitle>
-            <CardDescription>Son 6 aylık borç-alacak hareketleri</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {trendData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={280}>
-                <AreaChart data={trendData}>
-                  <defs>
-                    <linearGradient id="colorBorc" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="colorAlacak" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#22c55e" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                  <XAxis dataKey="name" stroke="#6b7280" fontSize={12} />
-                  <YAxis stroke="#6b7280" fontSize={12} tickFormatter={(v: number) => (v >= 1000 ? (v / 1000).toFixed(0) + 'K' : String(v))} />
-                  <Tooltip formatter={(value: number) => formatTL(value)} />
-                  <Area type="monotone" dataKey="borc" name="Borç" stroke="#ef4444" strokeWidth={2} fillOpacity={1} fill="url(#colorBorc)" />
-                  <Area type="monotone" dataKey="alacak" name="Alacak" stroke="#22c55e" strokeWidth={2} fillOpacity={1} fill="url(#colorAlacak)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-[280px] flex items-center justify-center text-muted-foreground">Henüz hareket verisi yok</div>
-            )}
-          </CardContent>
-        </Card>
+        <div className="lg:col-span-3 bg-white rounded-xl border border-gray-100 p-4">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900">Cari Hareket Trendi</h3>
+              <p className="text-[11px] text-gray-400 mt-0.5">Son 6 aylık borç-alacak</p>
+            </div>
+            <Link href="/dashboard/current-accounts/movements" className="text-[11px] text-green-600 hover:underline flex items-center gap-1">
+              Detay <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+          {trendData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={240}>
+              <AreaChart data={trendData}>
+                <defs>
+                  <linearGradient id="gBorc" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#ef4444" stopOpacity={0.2} />
+                    <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="gAlacak" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#22c55e" stopOpacity={0.2} />
+                    <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
+                <XAxis dataKey="name" stroke="#9ca3af" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke="#9ca3af" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v: number) => v >= 1000 ? (v / 1000).toFixed(0) + 'K' : String(v)} />
+                <Tooltip formatter={(value: number) => formatTL(value)} contentStyle={{ borderRadius: '8px', border: '1px solid #e5e7eb', fontSize: '12px' }} />
+                <Area type="monotone" dataKey="borc" name="Borç" stroke="#ef4444" strokeWidth={2} fill="url(#gBorc)" />
+                <Area type="monotone" dataKey="alacak" name="Alacak" stroke="#22c55e" strokeWidth={2} fill="url(#gAlacak)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="h-[240px] flex items-center justify-center text-gray-400 text-sm">Henüz hareket verisi yok</div>
+          )}
+        </div>
 
         {/* Cari Tür Dağılımı */}
-        <Card className="col-span-3">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Cari Hesap Dağılımı</CardTitle>
-            <CardDescription>Hesap türlerine göre dağılım</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {cariTypeData.length > 0 ? (
-              <>
-                <ResponsiveContainer width="100%" height={200}>
-                  <PieChart>
-                    <Pie data={cariTypeData} cx="50%" cy="50%" outerRadius={70} dataKey="value"
-                      label={({ name, value }) => name + ' (' + value + ')'} labelLine={false}>
-                      {cariTypeData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="mt-2 space-y-1.5">
-                  {cariTypeData.map(c => (
-                    <div key={c.name} className="flex items-center justify-between text-sm">
-                      <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: c.color }} />
-                        <span>{c.name}</span>
-                      </div>
-                      <span className="font-medium">{c.value}</span>
+        <div className="lg:col-span-2 bg-white rounded-xl border border-gray-100 p-4">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900">Cari Dağılım</h3>
+              <p className="text-[11px] text-gray-400 mt-0.5">Hesap türlerine göre</p>
+            </div>
+            <Link href="/dashboard/current-accounts/cards" className="text-[11px] text-green-600 hover:underline flex items-center gap-1">
+              Tümü <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+          {cariTypeData.length > 0 ? (
+            <>
+              <ResponsiveContainer width="100%" height={160}>
+                <PieChart>
+                  <Pie data={cariTypeData} cx="50%" cy="50%" innerRadius={40} outerRadius={65} dataKey="value" paddingAngle={2}>
+                    {cariTypeData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+                  </Pie>
+                  <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e5e7eb', fontSize: '12px' }} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="space-y-1.5 mt-2">
+                {cariTypeData.map(c => (
+                  <div key={c.name} className="flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: c.color }} />
+                      <span className="text-gray-600">{c.name}</span>
                     </div>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className="h-[280px] flex items-center justify-center text-muted-foreground">Veri yok</div>
-            )}
-          </CardContent>
-        </Card>
+                    <span className="font-semibold text-gray-900">{c.value}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="h-[240px] flex items-center justify-center text-gray-400 text-sm">Veri yok</div>
+          )}
+        </div>
       </div>
 
-      {/* Stok Kategori Dağılımı */}
+      {/* Stok Kategori Bar Chart */}
       {categoryData.length > 0 && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Stok Kategori Dağılımı (Değer Bazlı)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ResponsiveContainer width="100%" height={250}>
-              <BarChart data={categoryData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis dataKey="name" stroke="#6b7280" fontSize={12} />
-                <YAxis stroke="#6b7280" fontSize={12} tickFormatter={(v: number) => (v >= 1000 ? (v / 1000).toFixed(0) + 'K' : String(v))} />
-                <Tooltip formatter={(value: number) => formatTL(value)} />
-                <Bar dataKey="value" name="Değer" radius={[4, 4, 0, 0]}>
-                  {categoryData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
+        <div className="bg-white rounded-xl border border-gray-100 p-4">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900">Stok Kategori Dağılımı</h3>
+              <p className="text-[11px] text-gray-400 mt-0.5">Değer bazlı kategori analizi</p>
+            </div>
+            <Link href="/dashboard/inventory" className="text-[11px] text-green-600 hover:underline flex items-center gap-1">
+              Stok Yönetimi <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+          <ResponsiveContainer width="100%" height={220}>
+            <BarChart data={categoryData}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
+              <XAxis dataKey="name" stroke="#9ca3af" fontSize={11} tickLine={false} axisLine={false} />
+              <YAxis stroke="#9ca3af" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v: number) => v >= 1000 ? (v / 1000).toFixed(0) + 'K' : String(v)} />
+              <Tooltip formatter={(value: number) => formatTL(value)} contentStyle={{ borderRadius: '8px', border: '1px solid #e5e7eb', fontSize: '12px' }} />
+              <Bar dataKey="value" name="Değer" radius={[6, 6, 0, 0]}>
+                {categoryData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       )}
 
       {/* Tables Row */}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         {/* Son Sevkiyatlar */}
-        <Card>
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base">Son Sevkiyatlar</CardTitle>
-              <Button variant="outline" size="sm" asChild><Link href="/dashboard/shipment">Tümü</Link></Button>
-            </div>
-          </CardHeader>
-          <CardContent className="p-0">
+        <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-50">
+            <h3 className="text-sm font-semibold text-gray-900">Son Sevkiyatlar</h3>
+            <Link href="/dashboard/shipment" className="text-[11px] text-green-600 hover:underline flex items-center gap-1">
+              Tümü <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/50">
-                  <TableHead className="text-xs">Kod</TableHead>
-                  <TableHead className="text-xs">Cari</TableHead>
-                  <TableHead className="text-xs">Güzergah</TableHead>
-                  <TableHead className="text-xs text-center">Durum</TableHead>
+                <TableRow className="bg-gray-50/50">
+                  <TableHead className="text-[11px] font-medium">Kod</TableHead>
+                  <TableHead className="text-[11px] font-medium">Cari</TableHead>
+                  <TableHead className="text-[11px] font-medium hidden sm:table-cell">Güzergah</TableHead>
+                  <TableHead className="text-[11px] font-medium text-center">Durum</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.recentShipments.length === 0 ? (
-                  <TableRow><TableCell colSpan={4} className="text-center py-6 text-muted-foreground">Sevkiyat yok</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={4} className="text-center py-8 text-gray-400 text-sm">Sevkiyat yok</TableCell></TableRow>
                 ) : data.recentShipments.map((s: any) => (
-                  <TableRow key={s.id} className="hover:bg-muted/50">
-                    <TableCell className="font-mono text-sm">{s.code}</TableCell>
-                    <TableCell className="text-sm">{s.cariName || '—'}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{s.origin} → {s.destination}</TableCell>
+                  <TableRow key={s.id} className="hover:bg-gray-50/50">
+                    <TableCell className="font-mono text-xs">{s.code}</TableCell>
+                    <TableCell className="text-xs">{s.cariName || '—'}</TableCell>
+                    <TableCell className="text-[11px] text-gray-500 hidden sm:table-cell">{s.origin} → {s.destination}</TableCell>
                     <TableCell className="text-center">
-                      <Badge variant="secondary" className={shipmentStatusColor[s.status] || 'bg-gray-100 text-gray-700'}>
+                      <Badge variant="secondary" className={cn('text-[10px] px-1.5 py-0.5', shipmentStatusColor[s.status] || 'bg-gray-100 text-gray-700')}>
                         {shipmentStatusLabel[s.status] || s.status}
                       </Badge>
                     </TableCell>
@@ -372,43 +415,44 @@ export default function DashboardPage() {
                 ))}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         {/* Son Stok Hareketleri */}
-        <Card>
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base">Son Stok Hareketleri</CardTitle>
-              <Button variant="outline" size="sm" asChild><Link href="/dashboard/inventory">Tümü</Link></Button>
-            </div>
-          </CardHeader>
-          <CardContent className="p-0">
+        <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-50">
+            <h3 className="text-sm font-semibold text-gray-900">Son Stok Hareketleri</h3>
+            <Link href="/dashboard/inventory" className="text-[11px] text-green-600 hover:underline flex items-center gap-1">
+              Tümü <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/50">
-                  <TableHead className="text-xs">Ürün</TableHead>
-                  <TableHead className="text-xs">Depo</TableHead>
-                  <TableHead className="text-xs text-center">Tür</TableHead>
-                  <TableHead className="text-xs text-right">Miktar</TableHead>
+                <TableRow className="bg-gray-50/50">
+                  <TableHead className="text-[11px] font-medium">Ürün</TableHead>
+                  <TableHead className="text-[11px] font-medium hidden sm:table-cell">Depo</TableHead>
+                  <TableHead className="text-[11px] font-medium text-center">Tür</TableHead>
+                  <TableHead className="text-[11px] font-medium text-right">Miktar</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.recentMovements.length === 0 ? (
-                  <TableRow><TableCell colSpan={4} className="text-center py-6 text-muted-foreground">Hareket yok</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={4} className="text-center py-8 text-gray-400 text-sm">Hareket yok</TableCell></TableRow>
                 ) : data.recentMovements.map((m: any) => (
-                  <TableRow key={m.id} className="hover:bg-muted/50">
+                  <TableRow key={m.id} className="hover:bg-gray-50/50">
                     <TableCell>
-                      <div><p className="text-sm font-medium">{m.productName || '—'}</p><p className="text-xs text-muted-foreground font-mono">{m.productCode}</p></div>
+                      <p className="text-xs font-medium text-gray-900">{m.productName || '—'}</p>
+                      <p className="text-[10px] text-gray-400 font-mono">{m.productCode}</p>
                     </TableCell>
-                    <TableCell className="text-sm">{m.warehouseName || '—'}</TableCell>
+                    <TableCell className="text-xs text-gray-600 hidden sm:table-cell">{m.warehouseName || '—'}</TableCell>
                     <TableCell className="text-center">
-                      <Badge variant="secondary" className={movementTypeColor[m.type] || ''}>
+                      <Badge variant="secondary" className={cn('text-[10px] px-1.5 py-0.5', movementTypeColor[m.type] || '')}>
                         {movementTypeLabel[m.type] || m.type}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      <span className={'font-semibold tabular-nums ' + (m.type === 'OUT' ? 'text-red-600' : m.type === 'IN' ? 'text-green-600' : 'text-amber-600')}>
+                      <span className={cn('font-semibold text-xs tabular-nums', m.type === 'OUT' ? 'text-red-600' : m.type === 'IN' ? 'text-green-600' : 'text-amber-600')}>
                         {m.type === 'OUT' ? '-' : m.type === 'IN' ? '+' : ''}{parseFloat(m.quantity).toLocaleString('tr-TR')}
                       </span>
                     </TableCell>
@@ -416,87 +460,45 @@ export default function DashboardPage() {
                 ))}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
       {/* En Çok Hareket Gören Ürünler */}
       {data.stock.topMovedProducts.length > 0 && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">En Çok Hareket Gören Ürünler</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
+        <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-50">
+            <h3 className="text-sm font-semibold text-gray-900">En Çok Hareket Gören Ürünler</h3>
+          </div>
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/50">
-                  <TableHead className="text-xs">#</TableHead>
-                  <TableHead className="text-xs">Ürün Kodu</TableHead>
-                  <TableHead className="text-xs">Ürün Adı</TableHead>
-                  <TableHead className="text-xs text-right">Toplam Hareket</TableHead>
-                  <TableHead className="text-xs text-right">Giriş</TableHead>
-                  <TableHead className="text-xs text-right">Çıkış</TableHead>
+                <TableRow className="bg-gray-50/50">
+                  <TableHead className="text-[11px] font-medium w-8">#</TableHead>
+                  <TableHead className="text-[11px] font-medium">Ürün</TableHead>
+                  <TableHead className="text-[11px] font-medium text-right">Hareket</TableHead>
+                  <TableHead className="text-[11px] font-medium text-right hidden sm:table-cell">Giriş</TableHead>
+                  <TableHead className="text-[11px] font-medium text-right hidden sm:table-cell">Çıkış</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.stock.topMovedProducts.map((p, i) => (
-                  <TableRow key={p.code || i} className="hover:bg-muted/50">
-                    <TableCell><span className="font-semibold text-muted-foreground">{i + 1}</span></TableCell>
-                    <TableCell className="font-mono text-sm">{p.code || '—'}</TableCell>
-                    <TableCell className="font-medium">{p.name || '—'}</TableCell>
-                    <TableCell className="text-right font-semibold">{parseInt(p.movementCount)}</TableCell>
-                    <TableCell className="text-right text-green-600">{parseFloat(p.totalIn).toLocaleString('tr-TR')}</TableCell>
-                    <TableCell className="text-right text-red-600">{parseFloat(p.totalOut).toLocaleString('tr-TR')}</TableCell>
+                  <TableRow key={p.code || i} className="hover:bg-gray-50/50">
+                    <TableCell><span className="text-xs font-semibold text-gray-400">{i + 1}</span></TableCell>
+                    <TableCell>
+                      <p className="text-xs font-medium text-gray-900">{p.name || '—'}</p>
+                      <p className="text-[10px] text-gray-400 font-mono">{p.code}</p>
+                    </TableCell>
+                    <TableCell className="text-right font-semibold text-xs">{parseInt(p.movementCount)}</TableCell>
+                    <TableCell className="text-right text-xs text-green-600 hidden sm:table-cell">+{parseFloat(p.totalIn).toLocaleString('tr-TR')}</TableCell>
+                    <TableCell className="text-right text-xs text-red-600 hidden sm:table-cell">-{parseFloat(p.totalOut).toLocaleString('tr-TR')}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Quick Actions */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Hızlı İşlemler</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
-            <Button variant="outline" className="justify-start h-auto p-3" asChild>
-              <Link href="/dashboard/current-accounts/cards/new">
-                <div className="flex items-center gap-3">
-                  <div className="h-9 w-9 rounded-lg bg-blue-100 flex items-center justify-center shrink-0"><Plus className="h-4 w-4 text-blue-600" /></div>
-                  <div className="text-left"><p className="font-medium text-sm">Yeni Cari</p><p className="text-xs text-muted-foreground">Hesap oluştur</p></div>
-                </div>
-              </Link>
-            </Button>
-            <Button variant="outline" className="justify-start h-auto p-3" asChild>
-              <Link href="/dashboard/shipment/new">
-                <div className="flex items-center gap-3">
-                  <div className="h-9 w-9 rounded-lg bg-purple-100 flex items-center justify-center shrink-0"><Truck className="h-4 w-4 text-purple-600" /></div>
-                  <div className="text-left"><p className="font-medium text-sm">Sevkiyat Planla</p><p className="text-xs text-muted-foreground">Teslimat oluştur</p></div>
-                </div>
-              </Link>
-            </Button>
-            <Button variant="outline" className="justify-start h-auto p-3" asChild>
-              <Link href="/dashboard/inventory">
-                <div className="flex items-center gap-3">
-                  <div className="h-9 w-9 rounded-lg bg-green-100 flex items-center justify-center shrink-0"><Package className="h-4 w-4 text-green-600" /></div>
-                  <div className="text-left"><p className="font-medium text-sm">Stok Yönetimi</p><p className="text-xs text-muted-foreground">Stok durumu</p></div>
-                </div>
-              </Link>
-            </Button>
-            <Button variant="outline" className="justify-start h-auto p-3" asChild>
-              <Link href="/dashboard/reports">
-                <div className="flex items-center gap-3">
-                  <div className="h-9 w-9 rounded-lg bg-orange-100 flex items-center justify-center shrink-0"><BarChart3 className="h-4 w-4 text-orange-600" /></div>
-                  <div className="text-left"><p className="font-medium text-sm">Raporlar</p><p className="text-xs text-muted-foreground">Detaylı raporlama</p></div>
-                </div>
-              </Link>
-            </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      )}
     </div>
   );
 }
