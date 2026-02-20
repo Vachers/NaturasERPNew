@@ -7,273 +7,231 @@ import { useAuth } from "@/components/auth/auth-provider"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Loader2, Eye, EyeOff, AlertCircle, Building2 } from "lucide-react"
-import { z } from "zod"
-import { useForm } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
-
-// Login form validation schema
-const loginSchema = z.object({
-  email: z.string().email("Geçerli bir email adresi giriniz"),
-  password: z.string().min(1, "Şifre gereklidir"),
-  rememberMe: z.boolean()
-})
-
-type LoginFormData = z.infer<typeof loginSchema>
+import { Loader2, Eye, EyeOff, AlertCircle, Building2, Lock, Mail } from "lucide-react"
 
 function LoginPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { login, isLoading: authLoading, isAuthenticated } = useAuth()
-  const [error, setError] = React.useState<string>("")
+  const [email, setEmail] = React.useState("")
+  const [password, setPassword] = React.useState("")
+  const [rememberMe, setRememberMe] = React.useState(false)
+  const [error, setError] = React.useState("")
   const [showPassword, setShowPassword] = React.useState(false)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
 
-  const form = useForm<LoginFormData>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-      rememberMe: false
-    }
-  })
-
-  // Redirect if already logged in
   React.useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      const callbackUrl = searchParams?.get('callbackUrl') || '/dashboard'
+      const callbackUrl = searchParams?.get("callbackUrl") || "/dashboard"
       router.push(callbackUrl)
     }
   }, [isAuthenticated, authLoading, router, searchParams])
 
-  const handleLogin = async (data: LoginFormData) => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
     setError("")
+
+    if (!email.trim()) { setError("Email adresi gereklidir"); return }
+    if (!password) { setError("Şifre gereklidir"); return }
+
     setIsSubmitting(true)
-
     try {
-      const result = await login(data.email, data.password, data.rememberMe)
-
-      if (!result.success) {
-        setError(result.error || "Giriş başarısız")
-      }
-      // If successful, the auth provider will handle redirect
-    } catch (err) {
+      const result = await login(email.trim(), password, rememberMe)
+      if (!result.success) setError(result.error || "Giriş başarısız")
+    } catch {
       setError("Bağlantı hatası. Lütfen tekrar deneyin.")
-      console.error("Login error:", err)
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  // Show loading while checking auth state
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-50 to-emerald-100">
-        <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin mx-auto text-green-600" />
-          <p className="mt-2 text-sm text-gray-600">Yükleniyor...</p>
-        </div>
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-green-50 to-emerald-50">
+        <Loader2 className="h-8 w-8 animate-spin text-green-600" />
       </div>
     )
   }
 
-  // Don't render if already authenticated (will redirect)
-  if (isAuthenticated) {
-    return null
-  }
+  if (isAuthenticated) return null
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-50 to-emerald-100 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
-        {/* Header */}
-        <div className="text-center">
-          <div className="mx-auto h-16 w-16 bg-gradient-to-br from-green-600 to-green-700 rounded-xl flex items-center justify-center mb-4 shadow-lg">
-            <Building2 className="h-8 w-8 text-white" />
-          </div>
-          <h1 className="text-3xl font-extrabold text-gray-900">
-            Natura Feed
-          </h1>
-          <p className="mt-2 text-sm text-gray-600">
-            Yem Üretim ve Yönetim Sistemi
-          </p>
+    <div className="min-h-screen flex bg-gradient-to-br from-slate-50 via-green-50 to-emerald-50">
+      {/* Left - Branding */}
+      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-green-700 via-green-800 to-emerald-900 relative overflow-hidden">
+        <div className="absolute inset-0 opacity-10">
+          <div className="absolute top-20 left-20 w-72 h-72 bg-white rounded-full blur-3xl" />
+          <div className="absolute bottom-20 right-20 w-96 h-96 bg-emerald-300 rounded-full blur-3xl" />
         </div>
-
-        {/* Login Form */}
-        <Card className="mt-8 shadow-xl border-0">
-          <CardHeader className="space-y-1">
-            <CardTitle className="text-2xl text-center">Giriş Yap</CardTitle>
-            <CardDescription className="text-center">
-              Email ve şifrenizi girerek sisteme giriş yapın
-            </CardDescription>
-          </CardHeader>
-          
-          <CardContent>
-            <form onSubmit={form.handleSubmit(handleLogin)} className="space-y-5">
-              {/* Error Alert */}
-              {error && (
-                <Alert variant="destructive" className="animate-in fade-in-50">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-
-              {/* Email Field */}
-              <div className="space-y-2">
-                <Label htmlFor="email">
-                  Email Adresi <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="ornek@naturafeed.com"
-                  disabled={isSubmitting}
-                  className="h-11"
-                  {...form.register("email")}
-                />
-                {form.formState.errors.email && (
-                  <p className="text-sm text-destructive flex items-center gap-1">
-                    <AlertCircle className="h-3 w-3" />
-                    {form.formState.errors.email.message}
-                  </p>
-                )}
+        <div className="relative z-10 flex flex-col justify-center px-16 text-white">
+          <div className="flex items-center gap-4 mb-8">
+            <div className="h-14 w-14 bg-white/20 backdrop-blur-sm rounded-2xl flex items-center justify-center border border-white/30">
+              <Building2 className="h-7 w-7 text-white" />
+            </div>
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight">NATURA FEED</h1>
+              <p className="text-green-200 text-sm">Yem Üretim ve Yönetim Sistemi</p>
+            </div>
+          </div>
+          <div className="space-y-6 mt-8">
+            <div className="flex items-start gap-4">
+              <div className="h-10 w-10 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <span className="text-lg">📊</span>
               </div>
-
-              {/* Password Field */}
-              <div className="space-y-2">
-                <Label htmlFor="password">
-                  Şifre <span className="text-destructive">*</span>
-                </Label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Şifrenizi girin"
-                    disabled={isSubmitting}
-                    className="h-11 pr-10"
-                    {...form.register("password")}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent"
-                    onClick={() => setShowPassword(!showPassword)}
-                    disabled={isSubmitting}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4 text-gray-400" />
-                    ) : (
-                      <Eye className="h-4 w-4 text-gray-400" />
-                    )}
-                  </Button>
-                </div>
-                {form.formState.errors.password && (
-                  <p className="text-sm text-destructive flex items-center gap-1">
-                    <AlertCircle className="h-3 w-3" />
-                    {form.formState.errors.password.message}
-                  </p>
-                )}
+              <div>
+                <h3 className="font-semibold text-lg">Gerçek Zamanlı Takip</h3>
+                <p className="text-green-200 text-sm mt-1">Üretim, stok ve sevkiyat süreçlerinizi anlık izleyin</p>
               </div>
+            </div>
+            <div className="flex items-start gap-4">
+              <div className="h-10 w-10 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <span className="text-lg">🔒</span>
+              </div>
+              <div>
+                <h3 className="font-semibold text-lg">Güvenli Erişim</h3>
+                <p className="text-green-200 text-sm mt-1">Rol tabanlı yetkilendirme ve şifreli oturum yönetimi</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-4">
+              <div className="h-10 w-10 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <span className="text-lg">⚡</span>
+              </div>
+              <div>
+                <h3 className="font-semibold text-lg">15+ Entegre Modül</h3>
+                <p className="text-green-200 text-sm mt-1">Cari, stok, üretim, laboratuvar, personel ve daha fazlası</p>
+              </div>
+            </div>
+          </div>
+          <div className="mt-16 pt-8 border-t border-white/20">
+            <p className="text-green-300 text-xs">© 2026 Natura Feed. Tüm hakları saklıdır.</p>
+          </div>
+        </div>
+      </div>
 
-              {/* Remember Me */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="rememberMe"
-                    disabled={isSubmitting}
-                    checked={form.watch("rememberMe")}
-                    onCheckedChange={(checked) => form.setValue("rememberMe", checked as boolean)}
-                  />
-                  <Label htmlFor="rememberMe" className="text-sm font-normal cursor-pointer">
-                    Beni hatırla
-                  </Label>
+      {/* Right - Login Form */}
+      <div className="flex-1 flex items-center justify-center p-6">
+        <div className="w-full max-w-md">
+          {/* Mobile logo */}
+          <div className="lg:hidden text-center mb-8">
+            <div className="inline-flex items-center gap-3">
+              <div className="h-11 w-11 bg-gradient-to-br from-green-600 to-green-700 rounded-xl flex items-center justify-center shadow-lg">
+                <Building2 className="h-6 w-6 text-white" />
+              </div>
+              <div className="text-left">
+                <h1 className="text-xl font-bold text-gray-900">NATURA FEED</h1>
+                <p className="text-xs text-gray-500">Yem Üretim Sistemi</p>
+              </div>
+            </div>
+          </div>
+
+          <Card className="shadow-xl border-0 bg-white/80 backdrop-blur-sm">
+            <CardHeader className="text-center pb-2 pt-8">
+              <h2 className="text-2xl font-bold text-gray-900">Giriş Yap</h2>
+              <p className="text-sm text-gray-500 mt-1">Hesabınıza giriş yaparak devam edin</p>
+            </CardHeader>
+
+            <CardContent className="px-8 pb-4">
+              <form onSubmit={handleSubmit} className="space-y-5">
+                {error && (
+                  <Alert variant="destructive" className="py-3">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription className="text-sm">{error}</AlertDescription>
+                  </Alert>
+                )}
+
+                <div className="space-y-2">
+                  <Label htmlFor="email" className="text-sm font-medium">Email Adresi</Label>
+                  <div className="relative">
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                    <Input
+                      id="email"
+                      type="email"
+                      placeholder="ornek@naturafeed.com"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                      disabled={isSubmitting}
+                      className="h-11 pl-10"
+                      autoComplete="email"
+                      autoFocus
+                    />
+                  </div>
                 </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="password" className="text-sm font-medium">Şifre</Label>
+                  <div className="relative">
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                    <Input
+                      id="password"
+                      type={showPassword ? "text" : "password"}
+                      placeholder="Şifrenizi girin"
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                      disabled={isSubmitting}
+                      className="h-11 pl-10 pr-10"
+                      autoComplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      tabIndex={-1}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="rememberMe"
+                      checked={rememberMe}
+                      onCheckedChange={v => setRememberMe(v as boolean)}
+                      disabled={isSubmitting}
+                    />
+                    <Label htmlFor="rememberMe" className="text-sm font-normal cursor-pointer text-gray-600">
+                      Beni hatırla
+                    </Label>
+                  </div>
+                </div>
+
                 <Button
-                  type="button"
-                  variant="link"
-                  className="px-0 text-sm text-green-600 hover:text-green-700"
-                  onClick={() => router.push('/auth/forgot-password')}
+                  type="submit"
+                  className="w-full h-11 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 shadow-lg shadow-green-600/25"
+                  disabled={isSubmitting}
                 >
-                  Şifremi unuttum
+                  {isSubmitting ? (
+                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Giriş yapılıyor...</>
+                  ) : "Giriş Yap"}
                 </Button>
-              </div>
+              </form>
+            </CardContent>
 
-              {/* Submit Button */}
-              <Button
-                type="submit"
-                className="w-full h-11 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800"
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Giriş yapılıyor...
-                  </>
-                ) : (
-                  "Giriş Yap"
-                )}
-              </Button>
-            </form>
-          </CardContent>
-
-          <CardFooter className="flex flex-col space-y-4 border-t pt-6">
-            <div className="w-full">
-              <p className="text-xs text-center text-gray-500 mb-3">Demo Kullanıcıları</p>
-              <div className="grid grid-cols-1 gap-2 text-xs">
-                <div className="flex justify-between items-center p-2 bg-green-50 rounded-md border border-green-100">
-                  <span className="font-medium text-gray-700">Admin</span>
-                  <code className="text-gray-600">admin@naturafeed.com / 123456</code>
+            <CardFooter className="px-8 pb-8 pt-2">
+              <div className="w-full p-3 bg-gray-50 rounded-lg border border-gray-100">
+                <p className="text-xs text-gray-500 text-center mb-2">Demo Hesap</p>
+                <div className="flex items-center justify-between text-xs">
+                  <code className="text-gray-700 bg-white px-2 py-1 rounded border">admin@naturafeed.com</code>
+                  <code className="text-gray-700 bg-white px-2 py-1 rounded border">123456</code>
                 </div>
               </div>
-            </div>
-          </CardFooter>
-        </Card>
-
-        {/* Footer Features */}
-        <div className="mt-8">
-          <div className="grid grid-cols-3 gap-4">
-            <div className="text-center">
-              <div className="mx-auto h-10 w-10 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 text-lg">🔒</span>
-              </div>
-              <p className="mt-2 text-xs text-gray-600">Güvenli Giriş</p>
-            </div>
-            <div className="text-center">
-              <div className="mx-auto h-10 w-10 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 text-lg">⚡</span>
-              </div>
-              <p className="mt-2 text-xs text-gray-600">Hızlı Erişim</p>
-            </div>
-            <div className="text-center">
-              <div className="mx-auto h-10 w-10 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 text-lg">🌿</span>
-              </div>
-              <p className="mt-2 text-xs text-gray-600">Yem Üretimi</p>
-            </div>
-          </div>
+            </CardFooter>
+          </Card>
         </div>
-
-        {/* Copyright */}
-        <p className="text-center text-xs text-gray-400">
-          © 2025 Natura Feed. Tüm hakları saklıdır.
-        </p>
       </div>
     </div>
   )
 }
 
-
 export default function LoginPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-50 to-emerald-100">
-        <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin mx-auto text-green-600" />
-          <p className="mt-2 text-sm text-gray-600">Yükleniyor...</p>
-        </div>
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-green-50 to-emerald-50">
+        <Loader2 className="h-8 w-8 animate-spin text-green-600" />
       </div>
     }>
       <LoginPageContent />

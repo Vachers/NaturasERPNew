@@ -1,6 +1,6 @@
 # 🏢 Natura Feed ERP - Yem Üretim ve Yönetim Sistemi
 
-> **V.1.1.0** | Son Güncelleme: 20 Şubat 2026
+> **V.1.2.0** | Son Güncelleme: 20 Şubat 2026
 
 Natura Feed için geliştirilen kapsamlı ERP sistemi. Tüm ana modüller gerçek PostgreSQL veritabanı ile çalışmaktadır.
 
@@ -10,7 +10,7 @@ Natura Feed için geliştirilen kapsamlı ERP sistemi. Tüm ana modüller gerçe
 
 | Durum | Detay |
 |-------|-------|
-| Versiyon | **V.1.1.0** |
+| Versiyon | **V.1.2.0** |
 | Veritabanı | PostgreSQL (Neon) - Gerçek veri |
 | Ana Modüller | 15+ modül aktif |
 | API Endpoint | 40+ RESTful endpoint |
@@ -163,6 +163,23 @@ ParetoERP/
 ---
 
 ## 📋 Versiyon Geçmişi
+
+### V.1.2.0 (20 Şubat 2026)
+- Auth sistemi baştan yazıldı: JWT tabanlı güvenli kimlik doğrulama
+- Rate limiting (IP bazlı, 15dk pencere, max 10 deneme)
+- Hesap kilitleme (5 başarısız deneme sonrası 15dk kilit)
+- Başarısız giriş logları DB'ye kaydediliyor
+- `src/lib/auth.ts` merkezi auth utility oluşturuldu
+- Login sayfası profesyonel split-screen tasarımla yeniden yazıldı
+- Login API güvenlik katmanları eklendi (rate limit, account lock, failed attempt tracking)
+- Kullanıcı yönetim modülü tamamen yenilendi:
+  - Kullanıcı listesi: CRUD, şifre sıfırlama, aktif/pasif toggle, dropdown menü
+  - Roller sayfası: Yetki kartları, dağılım tablosu, DB'den gerçek istatistikler
+  - Aktivite logları: Başarılı/başarısız giriş ayrımı, IP takibi, güvenlik istatistikleri
+- `/api/users/[id]` endpoint oluşturuldu (GET, PUT, DELETE)
+- DB'ye güvenlik kolonları eklendi: `failedLoginAttempts`, `lockedUntil`, `lastPasswordChange`
+- `admin@naturafeed.com` kullanıcısı DB'ye eklendi (önceden sadece `admin@pareto.com` vardı)
+- Tüm kullanıcı şifreleri bcrypt cost=12 ile yeniden hash'lendi
 
 ### V.1.1.0 (20 Şubat 2026)
 - Tüm ana modül sayfaları mock datadan arındırıldı

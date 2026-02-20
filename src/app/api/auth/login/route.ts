@@ -1,89 +1,114 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbClient } from '@/lib/db-direct'
+import { generateToken, checkRateLimit } from '@/lib/auth'
 import bcrypt from 'bcryptjs'
-import jwt from 'jsonwebtoken'
-
-const JWT_SECRET = process.env.JWT_SECRET || 'your-super-secret-jwt-key'
-const JWT_EXPIRES_IN = '7d' // Token expires in 7 days
 
 export async function POST(request: NextRequest) {
   let client
-  
+
   try {
-    console.log('🔐 LOGIN ATTEMPT - Starting...')
-    
+    // Rate limiting
+    const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown'
+    const rateCheck = checkRateLimit(ip)
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Çok fazla giriş denemesi. ' + Math.ceil(rateCheck.resetIn / 60000) + ' dakika sonra tekrar deneyin.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(rateCheck.resetIn / 1000)) } }
+      )
+    }
+
     const body = await request.json()
     const { email, password, rememberMe } = body
 
-    console.log('📧 Email:', email)
-
-    // Validate input
     if (!email || !password) {
-      console.log('❌ Validation failed: Missing email or password')
-      return NextResponse.json(
-        { success: false, error: 'Email ve şifre gereklidir' },
-        { status: 400 }
-      )
+      return NextResponse.json({ success: false, error: 'Email ve şifre gereklidir' }, { status: 400 })
     }
 
-    console.log('🔍 Connecting to database...')
+    // Email format validation
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return NextResponse.json({ success: false, error: 'Geçerli bir email adresi giriniz' }, { status: 400 })
+    }
+
     client = await getDbClient()
-    console.log('✅ Connected to database')
-    
-    console.log('🔍 Searching for user...')
-    // Find user by email using direct PostgreSQL
+
+    // Find user
     const result = await client.query(
-      'SELECT id, email, name, password, role, "isActive", avatar, department FROM users WHERE LOWER(email) = LOWER($1)',
-      [email]
+      'SELECT id, email, name, password, role, "isActive", avatar, department, "failedLoginAttempts", "lockedUntil" FROM users WHERE LOWER(email) = LOWER($1)',
+      [email.trim()]
     )
-    
     const user = result.rows[0]
 
-    console.log('✅ User query completed. Found:', !!user)
-
-    // Check if user exists
     if (!user) {
-      console.log('❌ User not found')
+      await client.end()
+      return NextResponse.json({ success: false, error: 'Email veya şifre hatalı' }, { status: 401 })
+    }
+
+    // Check account lock
+    if (user.lockedUntil && new Date(user.lockedUntil) > new Date()) {
+      const remaining = Math.ceil((new Date(user.lockedUntil).getTime() - Date.now()) / 60000)
+      await client.end()
       return NextResponse.json(
-        { success: false, error: 'Email veya şifre hatalı' },
-        { status: 401 }
+        { success: false, error: 'Hesabınız kilitlendi. ' + remaining + ' dakika sonra tekrar deneyin.' },
+        { status: 423 }
       )
     }
 
-    // Check if user is active
+    // Check active status
     if (!user.isActive) {
-      console.log('❌ User is not active')
-      return NextResponse.json(
-        { success: false, error: 'Hesabınız devre dışı bırakılmış. Yönetici ile iletişime geçin.' },
-        { status: 403 }
-      )
+      await client.end()
+      return NextResponse.json({ success: false, error: 'Hesabınız devre dışı bırakılmış. Yönetici ile iletişime geçin.' }, { status: 403 })
     }
 
     // Verify password
-    const isPasswordValid = await bcrypt.compare(password, user.password)
-    if (!isPasswordValid) {
-      console.log('❌ Invalid password')
-      return NextResponse.json(
-        { success: false, error: 'Email veya şifre hatalı' },
-        { status: 401 }
+    const isValid = await bcrypt.compare(password, user.password)
+    if (!isValid) {
+      // Increment failed attempts
+      const attempts = (user.failedLoginAttempts || 0) + 1
+      const lockUntil = attempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null
+
+      await client.query(
+        'UPDATE users SET "failedLoginAttempts" = $1, "lockedUntil" = $2, "updatedAt" = NOW() WHERE id = $3',
+        [attempts, lockUntil, user.id]
       )
+
+      // Log failed attempt
+      try {
+        await client.query(
+          'INSERT INTO sessions (id, "userId", token, "createdAt", "expiresAt") VALUES (gen_random_uuid()::text, $1, $2, NOW(), NOW())',
+          [user.id, 'FAILED_LOGIN:' + ip]
+        )
+      } catch {}
+
+      await client.end()
+
+      if (attempts >= 5) {
+        return NextResponse.json({ success: false, error: 'Çok fazla hatalı deneme. Hesabınız 15 dakika kilitlendi.' }, { status: 423 })
+      }
+      return NextResponse.json({ success: false, error: 'Email veya şifre hatalı' }, { status: 401 })
     }
 
-    console.log('✅ Password verified')
-
-    // Generate JWT token
-    const tokenExpiry = rememberMe ? '30d' : JWT_EXPIRES_IN
-    const token = jwt.sign(
-      {
-        userId: user.id,
-        email: user.email,
-        role: user.role
-      },
-      JWT_SECRET,
-      { expiresIn: tokenExpiry }
+    // Success - reset failed attempts
+    const token = generateToken(
+      { userId: user.id, email: user.email, role: user.role },
+      rememberMe ? '30d' : '7d'
     )
 
-    // Prepare user data (without password)
+    await client.query(
+      'UPDATE users SET "failedLoginAttempts" = 0, "lockedUntil" = NULL, "lastLogin" = NOW(), "updatedAt" = NOW() WHERE id = $1',
+      [user.id]
+    )
+
+    // Log successful session
+    try {
+      const expiresAt = new Date(Date.now() + (rememberMe ? 30 : 7) * 24 * 60 * 60 * 1000)
+      await client.query(
+        'INSERT INTO sessions (id, "userId", token, "createdAt", "expiresAt") VALUES (gen_random_uuid()::text, $1, $2, NOW(), $3)',
+        [user.id, token.substring(0, 50) + '...', expiresAt]
+      )
+    } catch {}
+
+    await client.end()
+
     const userData = {
       id: user.id,
       email: user.email,
@@ -93,15 +118,8 @@ export async function POST(request: NextRequest) {
       department: user.department
     }
 
-    // Create response with cookie
-    const response = NextResponse.json({
-      success: true,
-      user: userData,
-      token
-    })
-
-    // Set HTTP-only cookie for security
-    const maxAge = rememberMe ? 30 * 24 * 60 * 60 : 7 * 24 * 60 * 60 // 30 days or 7 days
+    const response = NextResponse.json({ success: true, user: userData, token })
+    const maxAge = rememberMe ? 30 * 24 * 60 * 60 : 7 * 24 * 60 * 60
     response.cookies.set('pareto-token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
@@ -110,45 +128,10 @@ export async function POST(request: NextRequest) {
       path: '/'
     })
 
-    // Update last login time
-    await client.query(
-      'UPDATE users SET "lastLogin" = NOW() WHERE id = $1',
-      [user.id]
-    )
-
-    console.log('✅ Login successful')
-    
-    await client.end()
-
     return response
   } catch (error) {
-    console.error('❌ LOGIN ERROR - Full details:')
-    console.error('Error type:', error?.constructor?.name)
-    console.error('Error message:', error instanceof Error ? error.message : String(error))
-    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace')
-    
-    // Close client if it was opened
-    if (client) {
-      try {
-        await client.end()
-      } catch (e) {
-        console.error('Error closing client:', e)
-      }
-    }
-    
-    // Check if it's a Prisma error
-    if (error && typeof error === 'object' && 'code' in error) {
-      console.error('Prisma error code:', (error as any).code)
-      console.error('Prisma error meta:', (error as any).meta)
-    }
-    
-    return NextResponse.json(
-      { 
-        success: false, 
-        error: 'Giriş işlemi sırasında bir hata oluştu',
-        details: process.env.NODE_ENV === 'development' ? (error instanceof Error ? error.message : String(error)) : undefined
-      },
-      { status: 500 }
-    )
+    console.error('Login error:', error)
+    if (client) { try { await client.end() } catch {} }
+    return NextResponse.json({ success: false, error: 'Giriş işlemi sırasında bir hata oluştu' }, { status: 500 })
   }
 }

@@ -1,183 +1,100 @@
 import { NextRequest } from 'next/server'
 import jwt from 'jsonwebtoken'
-import { prisma } from './prisma'
+import { getDbClient } from '@/lib/db-direct'
 
-// JWT Secret - must match the one in login route and middleware
-const JWT_SECRET = process.env.JWT_SECRET || 'your-super-secret-jwt-key'
+const JWT_SECRET = process.env.JWT_SECRET || 'natura-feed-erp-jwt-secret-2026-secure'
 
-// User type from token
-export interface TokenUser {
+export interface TokenPayload {
   userId: string
   email: string
-  role: 'ADMIN' | 'MANAGER' | 'USER' | 'VIEWER'
+  role: string
+  iat?: number
+  exp?: number
 }
 
-// Full user type from database
 export interface AuthUser {
   id: string
   email: string
   name: string
-  role: 'ADMIN' | 'MANAGER' | 'USER' | 'VIEWER'
+  role: string
+  department: string | null
+  avatar: string | null
   isActive: boolean
+  lastLogin: string | null
 }
 
-/**
- * Get the current authenticated user from request headers
- * Headers are set by middleware after token verification
- */
-export function getCurrentUserFromHeaders(request: NextRequest): TokenUser | null {
-  const userId = request.headers.get('x-user-id')
-  const email = request.headers.get('x-user-email')
-  const role = request.headers.get('x-user-role') as TokenUser['role']
-
-  if (!userId || !email || !role) {
-    return null
-  }
-
-  return { userId, email, role }
+// Generate JWT token
+export function generateToken(payload: Omit<TokenPayload, 'iat' | 'exp'>, expiresIn: string = '7d'): string {
+  return jwt.sign(payload, JWT_SECRET, { expiresIn })
 }
 
-/**
- * Get the current authenticated user from token (cookie or header)
- * Use this when middleware headers are not available
- */
-export function getCurrentUserFromToken(request: NextRequest): TokenUser | null {
+// Verify JWT token
+export function verifyToken(token: string): TokenPayload | null {
   try {
-    const token = request.cookies.get('pareto-token')?.value ||
-                  request.headers.get('Authorization')?.replace('Bearer ', '')
-
-    if (!token) {
-      return null
-    }
-
-    const decoded = jwt.verify(token, JWT_SECRET) as TokenUser & { exp: number }
-
-    // Check if token is expired
-    if (decoded.exp && decoded.exp * 1000 < Date.now()) {
-      return null
-    }
-
-    return {
-      userId: decoded.userId,
-      email: decoded.email,
-      role: decoded.role
-    }
-  } catch (error) {
-    console.error('Token verification failed:', error)
+    return jwt.verify(token, JWT_SECRET) as TokenPayload
+  } catch {
     return null
   }
 }
 
-/**
- * Get full user data from database
- */
-export async function getFullUser(userId: string): Promise<AuthUser | null> {
+// Extract token from request (cookie or header)
+export function getTokenFromRequest(req: NextRequest): string | null {
+  return req.cookies.get('pareto-token')?.value ||
+    req.headers.get('Authorization')?.replace('Bearer ', '') ||
+    null
+}
+
+// Get authenticated user from request
+export async function getAuthUser(req: NextRequest): Promise<AuthUser | null> {
+  const token = getTokenFromRequest(req)
+  if (!token) return null
+
+  const decoded = verifyToken(token)
+  if (!decoded) return null
+
+  const client = await getDbClient()
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: userId, isActive: true },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        isActive: true
-      }
-    })
-
-    if (!user) {
-      return null
-    }
-
-    return user as AuthUser
-  } catch (error) {
-    console.error('Failed to get user from database:', error)
+    const result = await client.query(
+      'SELECT id, email, name, role, department, avatar, "isActive", "lastLogin" FROM users WHERE id = $1 AND "isActive" = true',
+      [decoded.userId]
+    )
+    await client.end()
+    return result.rows[0] || null
+  } catch {
+    try { await client.end() } catch {}
     return null
   }
 }
 
-/**
- * Check if user has required role(s)
- */
-export function hasRole(user: TokenUser | null, roles: string | string[]): boolean {
-  if (!user) return false
-  
-  const roleArray = Array.isArray(roles) ? roles : [roles]
-  return roleArray.includes(user.role)
-}
+// Simple rate limiter (in-memory, per-process)
+const loginAttempts = new Map<string, { count: number; firstAttempt: number }>()
+const RATE_LIMIT_WINDOW = 15 * 60 * 1000 // 15 minutes
+const MAX_ATTEMPTS = 10
 
-/**
- * Check if user is admin
- */
-export function isAdmin(user: TokenUser | null): boolean {
-  return hasRole(user, 'ADMIN')
-}
+export function checkRateLimit(ip: string): { allowed: boolean; remaining: number; resetIn: number } {
+  const now = Date.now()
+  const record = loginAttempts.get(ip)
 
-/**
- * Check if user is manager or admin
- */
-export function isManagerOrAdmin(user: TokenUser | null): boolean {
-  return hasRole(user, ['ADMIN', 'MANAGER'])
-}
-
-/**
- * Require authentication - throws error if not authenticated
- */
-export function requireAuth(request: NextRequest): TokenUser {
-  const user = getCurrentUserFromHeaders(request) || getCurrentUserFromToken(request)
-  
-  if (!user) {
-    throw new AuthError('Kimlik doğrulama gerekli', 401)
+  if (!record || (now - record.firstAttempt) > RATE_LIMIT_WINDOW) {
+    loginAttempts.set(ip, { count: 1, firstAttempt: now })
+    return { allowed: true, remaining: MAX_ATTEMPTS - 1, resetIn: RATE_LIMIT_WINDOW }
   }
-  
-  return user
-}
 
-/**
- * Require specific role(s) - throws error if not authorized
- */
-export function requireRole(request: NextRequest, roles: string | string[]): TokenUser {
-  const user = requireAuth(request)
-  
-  if (!hasRole(user, roles)) {
-    throw new AuthError('Bu işlem için yetkiniz bulunmamaktadır', 403)
+  record.count++
+  const remaining = Math.max(0, MAX_ATTEMPTS - record.count)
+  const resetIn = RATE_LIMIT_WINDOW - (now - record.firstAttempt)
+
+  if (record.count > MAX_ATTEMPTS) {
+    return { allowed: false, remaining: 0, resetIn }
   }
-  
-  return user
+
+  return { allowed: true, remaining, resetIn }
 }
 
-/**
- * Custom error class for authentication errors
- */
-export class AuthError extends Error {
-  statusCode: number
-  code: string
-
-  constructor(message: string, statusCode: number = 401) {
-    super(message)
-    this.name = 'AuthError'
-    this.statusCode = statusCode
-    this.code = statusCode === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN'
+// Clean up old rate limit entries periodically
+setInterval(() => {
+  const now = Date.now()
+  for (const [key, val] of loginAttempts.entries()) {
+    if (now - val.firstAttempt > RATE_LIMIT_WINDOW) loginAttempts.delete(key)
   }
-}
-
-/**
- * Helper to create unauthorized response
- */
-export function unauthorizedResponse(message: string = 'Kimlik doğrulama gerekli') {
-  return {
-    success: false,
-    error: message,
-    code: 'UNAUTHORIZED'
-  }
-}
-
-/**
- * Helper to create forbidden response
- */
-export function forbiddenResponse(message: string = 'Bu işlem için yetkiniz bulunmamaktadır') {
-  return {
-    success: false,
-    error: message,
-    code: 'FORBIDDEN'
-  }
-}
+}, 60 * 1000)

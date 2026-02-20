@@ -9,6 +9,8 @@ interface User {
   email: string
   name: string
   role: 'ADMIN' | 'MANAGER' | 'USER' | 'VIEWER'
+  department?: string | null
+  avatar?: string | null
   isActive: boolean
   lastLogin?: string
 }
