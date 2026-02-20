@@ -1,540 +1,135 @@
-"use client"
+'use client';
 
-import React, { useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { 
-  FlaskConical,
-  TestTube,
-  Microscope,
-  CheckCircle,
-  Clock,
-  AlertTriangle,
-  XCircle,
-  TrendingUp,
-  Calendar,
-  User,
-  FileText,
-  Download,
-  Plus,
-  Search,
-  Filter
-} from "lucide-react"
-import Link from "next/link"
+import React, { useState, useEffect, useMemo } from 'react';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { FlaskConical, Search, RefreshCw, CheckCircle, Clock, AlertCircle, XCircle } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
 
-interface AnalysisResult {
-  id: string
-  sampleId: string
-  testName: string
-  testType: "fiziksel" | "kimyasal" | "mikrobiyolojik" | "spektroskopi"
-  status: "completed" | "inprogress" | "pending" | "failed"
-  result: string
-  unit: string
-  specification: string
-  passStatus: "pass" | "fail" | "warning"
-  analyst: string
-  completedAt?: string
-  startedAt: string
-  priority: "low" | "normal" | "high" | "urgent"
-}
-
-interface Sample {
-  id: string
-  name: string
-  type: "hammadde" | "urun" | "proses" | "kalite_kontrol"
-  batchNumber: string
-  receivedAt: string
-  status: "received" | "testing" | "inprogress" | "completed" | "approved" | "rejected" | "pending"
-  customer?: string
-  location: string
-  analysisCount: number
-  completedAnalysis: number
-  priority: "low" | "normal" | "high" | "urgent"
-}
-
-const mockSamples: Sample[] = [
-  {
-    id: "SMP-001",
-    name: "Polimer Hammadde Batch A",
-    type: "hammadde",
-    batchNumber: "BTH-2024-001",
-    receivedAt: "2024-01-21T09:00:00Z",
-    status: "testing",
-    location: "Lab Bölge A",
-    analysisCount: 5,
-    completedAnalysis: 3,
-    priority: "high"
-  },
-  {
-    id: "SMP-002", 
-    name: "Bitmiş Ürün QC",
-    type: "urun",
-    batchNumber: "PRD-2024-025",
-    receivedAt: "2024-01-21T10:30:00Z",
-    status: "completed",
-    customer: "ABC Kimya Sanayi",
-    location: "Lab Bölge B",
-    analysisCount: 8,
-    completedAnalysis: 8,
-    priority: "urgent"
-  },
-  {
-    id: "SMP-003",
-    name: "Proses Kontrol Numunesi",
-    type: "proses",
-    batchNumber: "PRC-2024-012", 
-    receivedAt: "2024-01-20T14:15:00Z",
-    status: "approved",
-    location: "Lab Bölge A",
-    analysisCount: 3,
-    completedAnalysis: 3,
-    priority: "normal"
-  },
-  {
-    id: "SMP-004",
-    name: "Kalite Kontrol Testi",
-    type: "kalite_kontrol",
-    batchNumber: "QC-2024-089",
-    receivedAt: "2024-01-21T08:45:00Z",
-    status: "received",
-    location: "Lab Bölge C",
-    analysisCount: 6,
-    completedAnalysis: 0,
-    priority: "high"
-  }
-]
-
-const mockAnalysisResults: AnalysisResult[] = [
-  {
-    id: "ANL-001",
-    sampleId: "SMP-001",
-    testName: "Yoğunluk Testi",
-    testType: "fiziksel",
-    status: "completed",
-    result: "0.95",
-    unit: "g/cm³",
-    specification: "0.92-0.98",
-    passStatus: "pass",
-    analyst: "Dr. Mehmet Yılmaz",
-    completedAt: "2024-01-21T11:30:00Z",
-    startedAt: "2024-01-21T10:00:00Z",
-    priority: "normal"
-  },
-  {
-    id: "ANL-002",
-    sampleId: "SMP-001", 
-    testName: "pH Değeri",
-    testType: "kimyasal",
-    status: "completed",
-    result: "7.8",
-    unit: "pH",
-    specification: "7.0-8.0",
-    passStatus: "warning",
-    analyst: "Dr. Fatma Kaya",
-    completedAt: "2024-01-21T12:15:00Z",
-    startedAt: "2024-01-21T10:30:00Z",
-    priority: "high"
-  },
-  {
-    id: "ANL-003",
-    sampleId: "SMP-002",
-    testName: "FTIR Spektroskopi",
-    testType: "spektroskopi",
-    status: "inprogress",
-    result: "Bekleniyor",
-    unit: "",
-    specification: "Referans ile uyum",
-    passStatus: "pass",
-    analyst: "Dr. Ali Demir",
-    startedAt: "2024-01-21T09:00:00Z",
-    priority: "urgent"
-  },
-  {
-    id: "ANL-004",
-    sampleId: "SMP-004",
-    testName: "Mikrobiyolojik Kontaminasyon",
-    testType: "mikrobiyolojik",
-    status: "pending",
-    result: "Test başlatılmadı",
-    unit: "CFU/ml",
-    specification: "<100",
-    passStatus: "pass",
-    analyst: "Dr. Ayşe Özkan",
-    startedAt: "2024-01-21T08:45:00Z",
-    priority: "high"
-  }
-]
-
-const getStatusIcon = (status: string) => {
-  switch (status) {
-    case "completed": return <CheckCircle className="h-4 w-4 text-green-600" />
-    case "approved": return <CheckCircle className="h-4 w-4 text-blue-600" />
-    case "inprogress": return <Clock className="h-4 w-4 text-orange-600" />
-    case "testing": return <Clock className="h-4 w-4 text-orange-600" />
-    case "pending": return <Clock className="h-4 w-4 text-gray-600" />
-    case "received": return <TestTube className="h-4 w-4 text-blue-600" />
-    case "failed": return <XCircle className="h-4 w-4 text-red-600" />
-    case "rejected": return <XCircle className="h-4 w-4 text-red-600" />
-    default: return <Clock className="h-4 w-4" />
-  }
-}
-
-const getStatusBadge = (status: string) => {
-  const variants = {
-    completed: "default",
-    approved: "default",
-    inprogress: "secondary", 
-    testing: "secondary",
-    pending: "outline",
-    received: "outline",
-    failed: "destructive",
-    rejected: "destructive"
-  } as const
-  
-  const labels = {
-    completed: "Tamamlandı",
-    approved: "Onaylandı",
-    inprogress: "Devam Ediyor",
-    testing: "Test Ediliyor",
-    pending: "Beklemede",
-    received: "Alındı",
-    failed: "Başarısız",
-    rejected: "Reddedildi"
-  }
-  
-  return (
-    <Badge variant={variants[status as keyof typeof variants] || "outline"}>
-      {labels[status as keyof typeof labels] || status}
-    </Badge>
-  )
-}
-
-const getPassStatusBadge = (status: string) => {
-  switch (status) {
-    case "pass": return <Badge variant="default">Geçti</Badge>
-    case "fail": return <Badge variant="destructive">Kaldı</Badge>
-    case "warning": return <Badge variant="secondary">Uyarı</Badge>
-    default: return <Badge variant="outline">Beklemede</Badge>
-  }
-}
-
-const getTestTypeIcon = (type: string) => {
-  switch (type) {
-    case "fiziksel": return <TestTube className="h-4 w-4 text-blue-600" />
-    case "kimyasal": return <FlaskConical className="h-4 w-4 text-purple-600" />
-    case "mikrobiyolojik": return <Microscope className="h-4 w-4 text-green-600" />
-    case "spektroskopi": return <TrendingUp className="h-4 w-4 text-orange-600" />
-    default: return <TestTube className="h-4 w-4 text-gray-600" />
-  }
-}
+const statusLabel: Record<string,string> = { PENDING:'Bekliyor', PASSED:'Gecti', FAILED:'Kaldi' };
+const statusColor: Record<string,string> = { PENDING:'bg-amber-100 text-amber-700', PASSED:'bg-green-100 text-green-700', FAILED:'bg-red-100 text-red-700' };
+function formatDate(d: string) { return new Date(d).toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric'}); }
 
 export default function LaboratoryPage() {
-  const [searchQuery, setSearchQuery] = useState("")
-  const [selectedType, setSelectedType] = useState<string>("all")
-  const [selectedStatus, setSelectedStatus] = useState<string>("all")
+  const [results, setResults] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const { toast } = useToast();
 
-  const filteredSamples = mockSamples.filter(sample => {
-    const matchesSearch = sample.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         sample.batchNumber.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesType = selectedType === "all" || sample.type === selectedType
-    const matchesStatus = selectedStatus === "all" || sample.status === selectedStatus
-    
-    return matchesSearch && matchesType && matchesStatus
-  })
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch('/api/laboratory');
+      const json = await res.json();
+      if (json.success) setResults(json.data || []);
+    } catch { toast({ title: 'Hata', description: 'Veri yuklenemedi', variant: 'destructive' }); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { loadData(); }, []);
 
-  const labStats = {
-    totalSamples: mockSamples.length,
-    activeSamples: mockSamples.filter(s => s.status === "testing" || s.status === "inprogress").length,
-    completedSamples: mockSamples.filter(s => s.status === "completed" || s.status === "approved").length,
-    pendingSamples: mockSamples.filter(s => s.status === "received" || s.status === "pending").length,
-    totalTests: mockAnalysisResults.length,
-    completedTests: mockAnalysisResults.filter(t => t.status === "completed").length,
-    passedTests: mockAnalysisResults.filter(t => t.passStatus === "pass").length,
-    failedTests: mockAnalysisResults.filter(t => t.passStatus === "fail").length
-  }
+  const filtered = useMemo(() => {
+    let list = [...results];
+    if (search) {
+      const s = search.toLowerCase();
+      list = list.filter(r => (r.sampleCode||'').toLowerCase().includes(s) || (r.product?.name||'').toLowerCase().includes(s) || (r.production?.code||'').toLowerCase().includes(s));
+    }
+    if (statusFilter !== 'ALL') list = list.filter(r => r.status === statusFilter);
+    return list;
+  }, [results, search, statusFilter]);
 
-  const passingRate = labStats.completedTests > 0 ? Math.round((labStats.passedTests / labStats.completedTests) * 100) : 0
+  const stats = useMemo(() => ({
+    total: results.length,
+    pending: results.filter(r => r.status === 'PENDING').length,
+    passed: results.filter(r => r.status === 'PASSED').length,
+    failed: results.filter(r => r.status === 'FAILED').length,
+  }), [results]);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-6 p-4 md:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Laboratuvar</h1>
-          <p className="text-gray-600 mt-1">
-            Kalite kontrol ve analiz işlemlerini yönetin
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">Laboratuvar</h1>
+          <p className="text-sm text-muted-foreground">Analiz sonuclarini goruntuleyin ve yonetin</p>
         </div>
-        <div className="flex items-center gap-3">
-          <Button variant="outline">
-            <Download className="h-4 w-4 mr-2" />
-            Rapor Al
-          </Button>
-          <Link href="/dashboard/laboratory/samples/new">
-            <Button>
-              <Plus className="h-4 w-4 mr-2" />
-              Yeni Numune
-            </Button>
-          </Link>
-        </div>
+        <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
+          <RefreshCw className={'h-4 w-4 mr-1' + (loading ? ' animate-spin' : '')} /> Yenile
+        </Button>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Toplam Numune</p>
-                <p className="text-2xl font-bold text-gray-900">{labStats.totalSamples}</p>
-                <p className="text-xs text-gray-500 mt-1">
-                  {labStats.activeSamples} aktif test
-                </p>
-              </div>
-              <TestTube className="h-8 w-8 text-blue-600" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Tamamlanan</p>
-                <p className="text-2xl font-bold text-green-600">{labStats.completedSamples}</p>
-                <p className="text-xs text-gray-500 mt-1">
-                  Onaylanmış numuneler
-                </p>
-              </div>
-              <CheckCircle className="h-8 w-8 text-green-600" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Bekleyen</p>
-                <p className="text-2xl font-bold text-orange-600">{labStats.pendingSamples}</p>
-                <p className="text-xs text-gray-500 mt-1">
-                  Test bekleyen
-                </p>
-              </div>
-              <Clock className="h-8 w-8 text-orange-600" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Başarı Oranı</p>
-                <p className="text-2xl font-bold text-purple-600">{passingRate}%</p>
-                <p className="text-xs text-gray-500 mt-1">
-                  {labStats.passedTests}/{labStats.completedTests} test geçti
-                </p>
-              </div>
-              <TrendingUp className="h-8 w-8 text-purple-600" />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Card className="border-l-4 border-l-blue-500"><CardContent className="p-4">
+          <p className="text-xs text-muted-foreground">Toplam Analiz</p><p className="text-2xl font-semibold">{stats.total}</p>
+        </CardContent></Card>
+        <Card className="border-l-4 border-l-amber-500"><CardContent className="p-4">
+          <p className="text-xs text-muted-foreground">Bekleyen</p><p className="text-2xl font-semibold text-amber-600">{stats.pending}</p>
+        </CardContent></Card>
+        <Card className="border-l-4 border-l-green-500"><CardContent className="p-4">
+          <p className="text-xs text-muted-foreground">Gecen</p><p className="text-2xl font-semibold text-green-600">{stats.passed}</p>
+        </CardContent></Card>
+        <Card className="border-l-4 border-l-red-500"><CardContent className="p-4">
+          <p className="text-xs text-muted-foreground">Kalan</p><p className="text-2xl font-semibold text-red-600">{stats.failed}</p>
+        </CardContent></Card>
       </div>
 
-      {/* Quick Access */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Link href="/dashboard/laboratory/analyses">
-          <Card className="hover:shadow-md transition-shadow cursor-pointer">
-            <CardContent className="pt-6">
-              <div className="text-center">
-                <FlaskConical className="h-12 w-12 text-purple-600 mx-auto mb-4" />
-                <h3 className="font-medium text-lg mb-2">Analizler</h3>
-                <p className="text-sm text-gray-600 mb-3">
-                  Test sonuçları ve analiz raporları
-                </p>
-                <Badge variant="outline">
-                  {mockAnalysisResults.length} Analiz
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/dashboard/laboratory/samples">
-          <Card className="hover:shadow-md transition-shadow cursor-pointer">
-            <CardContent className="pt-6">
-              <div className="text-center">
-                <TestTube className="h-12 w-12 text-blue-600 mx-auto mb-4" />
-                <h3 className="font-medium text-lg mb-2">Numuneler</h3>
-                <p className="text-sm text-gray-600 mb-3">
-                  Numune kayıtları ve takip sistemi
-                </p>
-                <Badge variant="outline">
-                  {mockSamples.length} Numune
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/dashboard/laboratory/results">
-          <Card className="hover:shadow-md transition-shadow cursor-pointer">
-            <CardContent className="pt-6">
-              <div className="text-center">
-                <Microscope className="h-12 w-12 text-green-600 mx-auto mb-4" />
-                <h3 className="font-medium text-lg mb-2">Test Sonuçları</h3>
-                <p className="text-sm text-gray-600 mb-3">
-                  Detaylı sonuç raporları ve trend analizi
-                </p>
-                <Badge variant="outline">
-                  {labStats.completedTests} Sonuç
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Samples */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <TestTube className="h-5 w-5" />
-                Son Numuneler ({filteredSamples.length})
-              </CardTitle>
-              <div className="flex items-center gap-2">
-                <Input
-                  placeholder="Numune ara..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-48"
-                />
-              </div>
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-col md:flex-row md:items-center gap-3">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input placeholder="Numune kodu, urun veya uretim kodu ara..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
             </div>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {filteredSamples.slice(0, 5).map((sample) => (
-                <div key={sample.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50 transition-colors">
-                  <div className="flex items-center gap-3">
-                    {getStatusIcon(sample.status)}
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <h3 className="font-medium text-sm text-gray-900">{sample.name}</h3>
-                        {getStatusBadge(sample.status)}
-                      </div>
-                      <div className="text-xs text-gray-600 space-y-1">
-                        <div className="flex items-center gap-4">
-                          <span>Batch: {sample.batchNumber}</span>
-                          <span>{sample.location}</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Calendar className="h-3 w-3" />
-                          {new Date(sample.receivedAt).toLocaleDateString('tr-TR')}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-sm font-medium">
-                      {sample.completedAnalysis}/{sample.analysisCount}
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      Test tamamlandı
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Recent Test Results */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FlaskConical className="h-5 w-5" />
-              Son Test Sonuçları
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {mockAnalysisResults.slice(0, 5).map((result) => (
-                <div key={result.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50 transition-colors">
-                  <div className="flex items-center gap-3">
-                    {getTestTypeIcon(result.testType)}
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <h3 className="font-medium text-sm text-gray-900">{result.testName}</h3>
-                        {getStatusBadge(result.status)}
-                      </div>
-                      <div className="text-xs text-gray-600 space-y-1">
-                        <div className="flex items-center gap-4">
-                          <span>Numune: {result.sampleId}</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <User className="h-3 w-3" />
-                          {result.analyst}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-sm font-medium mb-1">
-                      {result.result} {result.unit}
-                    </div>
-                    {getPassStatusBadge(result.passStatus)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Critical Alerts */}
-      {(labStats.failedTests > 0) && (
-        <Card className="border-red-200 bg-red-50">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-red-800">
-              <AlertTriangle className="h-5 w-5" />
-              Kritik Uyarılar
-            </CardTitle>
-            <CardDescription className="text-red-700">
-              Başarısız testler veya spesifikasyon dışı sonuçlar
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {mockAnalysisResults
-                .filter(result => result.passStatus === "fail" || result.passStatus === "warning")
-                .slice(0, 3)
-                .map((result) => (
-                  <div key={result.id} className="flex items-center justify-between p-3 bg-white rounded border">
-                    <div className="flex items-center gap-3">
-                      <AlertTriangle className="h-4 w-4 text-red-600" />
-                      <div>
-                        <p className="font-medium">{result.testName}</p>
-                        <p className="text-sm text-gray-600">
-                          Sonuç: {result.result} {result.unit} (Spesifikasyon: {result.specification})
-                        </p>
-                      </div>
-                    </div>
-                    <Button size="sm" variant="outline">
-                      İncele
-                    </Button>
-                  </div>
+            <Select value={statusFilter} onValueChange={v => setStatusFilter(v)}>
+              <SelectTrigger className="w-[160px]"><SelectValue placeholder="Durum" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Tum Durumlar</SelectItem>
+                <SelectItem value="PENDING">Bekliyor</SelectItem>
+                <SelectItem value="PASSED">Gecti</SelectItem>
+                <SelectItem value="FAILED">Kaldi</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="ml-auto text-sm text-muted-foreground">{filtered.length} sonuc</div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/50">
+                  <TableHead className="text-xs font-semibold uppercase">Numune Kodu</TableHead>
+                  <TableHead className="text-xs font-semibold uppercase">Urun</TableHead>
+                  <TableHead className="text-xs font-semibold uppercase">Uretim Kodu</TableHead>
+                  <TableHead className="text-xs font-semibold uppercase text-center">Durum</TableHead>
+                  <TableHead className="text-xs font-semibold uppercase">Test Tarihi</TableHead>
+                  <TableHead className="text-xs font-semibold uppercase">Notlar</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loading ? Array.from({length:5}).map((_,i) => (
+                  <TableRow key={i}>{Array.from({length:6}).map((_,j)=><TableCell key={j}><div className="h-4 bg-muted animate-pulse rounded w-full"/></TableCell>)}</TableRow>
+                )) : filtered.length === 0 ? (
+                  <TableRow><TableCell colSpan={6} className="text-center py-12"><FlaskConical className="h-12 w-12 mx-auto mb-3 text-muted-foreground/40"/><p className="text-muted-foreground">Analiz sonucu bulunamadi</p></TableCell></TableRow>
+                ) : filtered.map(r => (
+                  <TableRow key={r.id} className="hover:bg-muted/50 transition-colors">
+                    <TableCell className="font-mono text-sm font-medium">{r.sampleCode || '—'}</TableCell>
+                    <TableCell className="font-medium">{r.product?.name || '—'}</TableCell>
+                    <TableCell className="font-mono text-sm">{r.production?.code || '—'}</TableCell>
+                    <TableCell className="text-center">
+                      <Badge variant="secondary" className={statusColor[r.status] || 'bg-gray-100 text-gray-700'}>{statusLabel[r.status] || r.status}</Badge>
+                    </TableCell>
+                    <TableCell className="text-sm">{r.testDate ? formatDate(r.testDate) : r.createdAt ? formatDate(r.createdAt) : '—'}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground max-w-[200px] truncate">{r.notes || '—'}</TableCell>
+                  </TableRow>
                 ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
     </div>
-  )
+  );
 }

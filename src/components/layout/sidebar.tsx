@@ -334,23 +334,13 @@ const sidebarItems: MenuItem[] = [
     icon: FileBarChart,
     children: [
       {
-        title: "Finansal Raporlar",
-        href: "/dashboard/reports/financial",
+        title: "Genel Raporlar",
+        href: "/dashboard/reports",
         icon: Circle
       },
       {
-        title: "Operasyonel Raporlar",
-        href: "/dashboard/reports/operational",
-        icon: Circle
-      },
-      {
-        title: "İnsan Kaynakları",
-        href: "/dashboard/reports/hr",
-        icon: Circle
-      },
-      {
-        title: "Gelişmiş Analitik",
-        href: "/dashboard/reports/analytics",
+        title: "Analitik",
+        href: "/dashboard/analytics",
         icon: Circle
       },
     ],
