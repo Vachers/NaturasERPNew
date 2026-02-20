@@ -291,7 +291,7 @@ export default function AutomationPage() {
                       <TableCell>{production._count?.batches || 0} batch</TableCell>
                       <TableCell className="font-medium">
                         {production.batches && production.batches.length > 0
-                          ? (production.batches.reduce((sum: number, b: any) => sum + (b.totalAmount || 0), 0) / 1000).toFixed(2) + " ton"
+                          ? production.batches.reduce((sum: number, b: any) => sum + (b.totalAmount || 0), 0).toLocaleString("tr-TR") + " kg"
                           : "-"}
                       </TableCell>
                       <TableCell>{production.date ? new Date(production.date).toLocaleDateString("tr-TR") : "-"}</TableCell>

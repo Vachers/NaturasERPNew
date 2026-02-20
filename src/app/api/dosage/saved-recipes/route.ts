@@ -89,9 +89,9 @@ export async function POST(request: NextRequest) {
     // Reçete kaydet
     const insertQuery = `
       INSERT INTO dosage_recipes (
-        code, name, description, "batchSize", "targetProtein", "targetFat", 
+        id, code, name, description, "batchSize", "targetProtein", "targetFat", 
         "targetMoisture", "targetAsh", status, "isActive", "createdAt", "updatedAt"
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
+      ) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, 'DRAFT', $9, NOW(), NOW())
       RETURNING *
     `
     
@@ -104,7 +104,6 @@ export async function POST(request: NextRequest) {
       results?.weightedAverages?.fat || null,
       results?.weightedAverages?.moisture || null,
       results?.weightedAverages?.ash || null,
-      'ACTIVE',
       true
     ])
 
