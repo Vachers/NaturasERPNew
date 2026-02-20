@@ -796,10 +796,11 @@ export function useActivityHistory(accountId: string) {
         throw new Error(`Failed to fetch activities: ${response.status}`);
       }
       
-      const data = await response.json();
+      const responseData = await response.json();
+      const items = Array.isArray(responseData) ? responseData : (responseData.data || []);
       
       // Transform API data to match our interface
-      const transformedActivities: ActivityRecord[] = data.map((item: any) => ({
+      const transformedActivities: ActivityRecord[] = items.map((item: any) => ({
         id: item.id,
         accountId: item.accountId,
         type: item.type as ActivityType,

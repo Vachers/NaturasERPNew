@@ -808,10 +808,11 @@ export function useRelationships(accountId?: string) {
           throw new Error(`Failed to fetch relationships: ${response.status}`);
         }
         
-        const data = await response.json();
+        const responseData = await response.json();
+        const items = Array.isArray(responseData) ? responseData : (responseData.data || []);
         
         // Transform API data to match our interface
-        const transformedRelationships: AccountRelationship[] = data.map((item: any) => ({
+        const transformedRelationships: AccountRelationship[] = items.map((item: any) => ({
           id: item.id,
           fromAccountId: item.fromAccountId,
           toAccountId: item.toAccountId,

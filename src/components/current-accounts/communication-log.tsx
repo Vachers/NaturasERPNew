@@ -1126,10 +1126,11 @@ export function useCommunicationLogs(accountId: string) {
           throw new Error(`Failed to fetch communications: ${response.status}`);
         }
         
-        const data = await response.json();
+        const responseData = await response.json();
+        const items = Array.isArray(responseData) ? responseData : (responseData.data || []);
         
         // Transform API data to match our interface
-        const transformedLogs: CommunicationLog[] = data.map((item: any) => ({
+        const transformedLogs: CommunicationLog[] = items.map((item: any) => ({
           id: item.id,
           accountId: item.accountId,
           type: item.type as CommunicationType,
