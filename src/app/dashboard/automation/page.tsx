@@ -23,15 +23,11 @@ import {
 import {
   Plus,
   Search,
-  Filter,
   Download,
   Eye,
   CheckCircle,
   Clock,
-  XCircle,
-  Package,
   TrendingUp,
-  Calendar,
   Factory,
 } from "lucide-react"
 import Link from "next/link"
@@ -41,18 +37,17 @@ import { toast } from "sonner"
 interface ProductionRecord {
   id: string
   code: string
-  productName: string
   batchNumber: string
-  totalWeight: number
   date: string
-  status: "PENDING" | "APPROVED" | "REJECTED"
-  bunkerData: {
-    bunker1: number
-    bunker2: number
-    bunker3: number
-    bunker4: number
-  }
-  createdBy: string
+  status: string
+  notes: string | null
+  bunker1Product: any
+  bunker2Product: any
+  bunker3Product: any
+  bunker4Product: any
+  batches: any[]
+  _count: { batches: number }
+  createdBy: string | null
   createdAt: string
 }
 
@@ -72,45 +67,13 @@ export default function AutomationPage() {
   const loadProductions = async () => {
     setIsLoading(true)
     try {
-      // TODO: API'den veri çek
-      // Şimdilik mock data
-      const mockData: ProductionRecord[] = [
-        {
-          id: "1",
-          code: "URE-20260204-001",
-          productName: "Standart Yem Karışımı",
-          batchNumber: "BATCH-001",
-          totalWeight: 1000,
-          date: "2026-02-04",
-          status: "APPROVED",
-          bunkerData: {
-            bunker1: 400,
-            bunker2: 300,
-            bunker3: 200,
-            bunker4: 100,
-          },
-          createdBy: "Admin User",
-          createdAt: "2026-02-04T10:30:00",
-        },
-        {
-          id: "2",
-          code: "URE-20260204-002",
-          productName: "Premium Yem",
-          batchNumber: "BATCH-002",
-          totalWeight: 1500,
-          date: "2026-02-04",
-          status: "PENDING",
-          bunkerData: {
-            bunker1: 600,
-            bunker2: 450,
-            bunker3: 300,
-            bunker4: 150,
-          },
-          createdBy: "Admin User",
-          createdAt: "2026-02-04T14:15:00",
-        },
-      ]
-      setProductions(mockData)
+      const res = await fetch("/api/automation/production?limit=50")
+      const data = await res.json()
+      if (data.success) {
+        setProductions(data.data || [])
+      } else {
+        toast.error(data.error || "Üretimler yüklenemedi")
+      }
     } catch (error) {
       console.error("Error loading productions:", error)
       toast.error("Üretimler yüklenirken hata oluştu")
@@ -121,12 +84,14 @@ export default function AutomationPage() {
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case "APPROVED":
-        return <Badge className="bg-green-100 text-green-700 border-green-200">Onaylandı</Badge>
-      case "PENDING":
-        return <Badge className="bg-yellow-100 text-yellow-700 border-yellow-200">Bekliyor</Badge>
-      case "REJECTED":
-        return <Badge className="bg-red-100 text-red-700 border-red-200">Reddedildi</Badge>
+      case "COMPLETED":
+        return <Badge className="bg-green-100 text-green-700 border-green-200">Tamamlandı</Badge>
+      case "PLANNING":
+        return <Badge className="bg-yellow-100 text-yellow-700 border-yellow-200">Planlama</Badge>
+      case "IN_PROGRESS":
+        return <Badge className="bg-blue-100 text-blue-700 border-blue-200">Devam Ediyor</Badge>
+      case "CANCELLED":
+        return <Badge className="bg-red-100 text-red-700 border-red-200">İptal</Badge>
       default:
         return <Badge variant="outline">{status}</Badge>
     }
@@ -134,9 +99,9 @@ export default function AutomationPage() {
 
   const filteredProductions = productions.filter((prod) => {
     const matchesSearch =
-      prod.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      prod.productName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      prod.batchNumber.toLowerCase().includes(searchQuery.toLowerCase())
+      (prod.code || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (prod.batchNumber || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (prod.notes || "").toLowerCase().includes(searchQuery.toLowerCase())
 
     const matchesStatus = statusFilter === "ALL" || prod.status === statusFilter
 
@@ -146,9 +111,9 @@ export default function AutomationPage() {
   // İstatistikler
   const stats = {
     total: productions.length,
-    approved: productions.filter((p) => p.status === "APPROVED").length,
-    pending: productions.filter((p) => p.status === "PENDING").length,
-    totalWeight: productions.reduce((sum, p) => sum + p.totalWeight, 0),
+    completed: productions.filter((p) => p.status === "COMPLETED").length,
+    planning: productions.filter((p) => p.status === "PLANNING").length,
+    totalBatches: productions.reduce((sum, p) => sum + (p._count?.batches || 0), 0),
   }
 
   return (
@@ -190,7 +155,7 @@ export default function AutomationPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-600">Onaylanan</p>
-                <p className="text-2xl font-bold text-green-600">{stats.approved}</p>
+                <p className="text-2xl font-bold text-green-600">{stats.completed}</p>
               </div>
               <div className="h-12 w-12 rounded-lg bg-green-100 flex items-center justify-center">
                 <CheckCircle className="h-6 w-6 text-green-600" />
@@ -203,8 +168,8 @@ export default function AutomationPage() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Bekleyen</p>
-                <p className="text-2xl font-bold text-yellow-600">{stats.pending}</p>
+                <p className="text-sm text-gray-600">Planlama</p>
+                <p className="text-2xl font-bold text-yellow-600">{stats.planning}</p>
               </div>
               <div className="h-12 w-12 rounded-lg bg-yellow-100 flex items-center justify-center">
                 <Clock className="h-6 w-6 text-yellow-600" />
@@ -217,9 +182,8 @@ export default function AutomationPage() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Toplam Üretim</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.totalWeight.toLocaleString()}</p>
-                <p className="text-xs text-gray-500">kg</p>
+                <p className="text-sm text-gray-600">Toplam Batch</p>
+                <p className="text-2xl font-bold text-gray-900">{stats.totalBatches}</p>
               </div>
               <div className="h-12 w-12 rounded-lg bg-purple-100 flex items-center justify-center">
                 <TrendingUp className="h-6 w-6 text-purple-600" />
@@ -248,9 +212,10 @@ export default function AutomationPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">Tüm Durumlar</SelectItem>
-                <SelectItem value="PENDING">Bekleyen</SelectItem>
-                <SelectItem value="APPROVED">Onaylanan</SelectItem>
-                <SelectItem value="REJECTED">Reddedilen</SelectItem>
+                <SelectItem value="PLANNING">Planlama</SelectItem>
+                <SelectItem value="IN_PROGRESS">Devam Ediyor</SelectItem>
+                <SelectItem value="COMPLETED">Tamamlandı</SelectItem>
+                <SelectItem value="CANCELLED">İptal</SelectItem>
               </SelectContent>
             </Select>
             <Button variant="outline" className="gap-2">
@@ -282,12 +247,11 @@ export default function AutomationPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Üretim Kodu</TableHead>
-                    <TableHead>Ürün Adı</TableHead>
                     <TableHead>Batch No</TableHead>
-                    <TableHead>Toplam Ağırlık</TableHead>
+                    <TableHead>Batch Sayısı</TableHead>
                     <TableHead>Tarih</TableHead>
                     <TableHead>Durum</TableHead>
-                    <TableHead>Oluşturan</TableHead>
+                    <TableHead>Notlar</TableHead>
                     <TableHead className="text-right">İşlemler</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -297,19 +261,16 @@ export default function AutomationPage() {
                       <TableCell className="font-mono text-sm">
                         {production.code}
                       </TableCell>
-                      <TableCell className="font-medium">
-                        {production.productName}
-                      </TableCell>
                       <TableCell>{production.batchNumber}</TableCell>
                       <TableCell>
-                        {production.totalWeight.toLocaleString()} kg
+                        {production._count?.batches || 0} batch
                       </TableCell>
                       <TableCell>
-                        {new Date(production.date).toLocaleDateString("tr-TR")}
+                        {production.date ? new Date(production.date).toLocaleDateString("tr-TR") : "-"}
                       </TableCell>
                       <TableCell>{getStatusBadge(production.status)}</TableCell>
-                      <TableCell className="text-sm text-gray-600">
-                        {production.createdBy}
+                      <TableCell className="text-sm text-gray-600 max-w-[200px] truncate">
+                        {production.notes || "-"}
                       </TableCell>
                       <TableCell className="text-right">
                         <Button
