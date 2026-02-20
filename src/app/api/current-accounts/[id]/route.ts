@@ -104,8 +104,14 @@ export async function PUT(
       "CUSTOMER": "MUSTERI",
       "SUPPLIER": "TEDARIKCI",
       "EMPLOYEE": "PERSONEL",
-      "BOTH": "MUSTERI",
-      "OTHER": "DIGER"
+      "BOTH": "MUSTERI_TEDARIKCI",
+      "OTHER": "DIGER",
+      "MUSTERI": "MUSTERI",
+      "TEDARIKCI": "TEDARIKCI",
+      "PERSONEL": "PERSONEL",
+      "MUSTERI_TEDARIKCI": "MUSTERI_TEDARIKCI",
+      "BANKA": "BANKA",
+      "DIGER": "DIGER"
     }
 
     // Build update query dynamically

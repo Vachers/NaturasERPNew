@@ -130,36 +130,43 @@ export async function POST(req: NextRequest) {
     // Create account
     const insertQuery = `
       INSERT INTO cariler (
-        id, code, name, type, "taxNumber", "taxOffice", "billingFullAddress", phone, email, 
-        website, "contactPerson", "creditLimit", "currentBalance", "isActive", notes, 
+        code, name, type, "taxNumber", "taxOffice", "identityNumber",
+        "billingCity", "billingFullAddress",
+        phone, mobile, email, website,
+        "contactPerson", "contactTitle", "contactPhone",
+        "creditLimit", "paymentTermDays", "currentBalance", "isActive", notes,
         "createdAt", "updatedAt"
       ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW(), NOW()
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, NOW(), NOW()
       ) RETURNING *
     `
-    
-    const accountId = body.id || `cari_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
     
     // Map frontend type values to DB enum values
     const typeMap: Record<string, string> = {
       'CUSTOMER': 'MUSTERI', 'SUPPLIER': 'TEDARIKCI', 'PERSONNEL': 'PERSONEL', 'OTHER': 'DIGER',
       'MUSTERI': 'MUSTERI', 'TEDARIKCI': 'TEDARIKCI', 'PERSONEL': 'PERSONEL', 'DIGER': 'DIGER',
+      'BANKA': 'BANKA', 'BANK': 'BANKA', 'BOTH': 'MUSTERI_TEDARIKCI', 'MUSTERI_TEDARIKCI': 'MUSTERI_TEDARIKCI',
     }
     const dbType = typeMap[(body.type || 'MUSTERI').toUpperCase()] || 'MUSTERI'
     
     const accountResult = await client.query(insertQuery, [
-      accountId,
       code,
       body.name,
       dbType,
       body.taxNumber || null,
       body.taxOffice || null,
+      body.identityNumber || null,
+      body.billingCity || null,
       body.billingFullAddress || body.address || null,
       body.phone || null,
+      body.mobile || null,
       body.email || null,
       body.website || null,
       body.contactPerson || null,
+      body.contactTitle || null,
+      body.contactPhone || null,
       body.creditLimit || 0,
+      body.paymentTermDays || 30,
       body.currentBalance || 0,
       body.isActive ?? true,
       body.notes || null
