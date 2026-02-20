@@ -140,11 +140,53 @@ export default function NewProductionPage() {
       toast.error("En az bir batch girişi yapmalısınız")
       return
     }
-    const summary = calculateProductionSummary(batches)
-    const productionData = { setup, batches, summary, status: "DRAFT" }
-    console.log("Saving production:", productionData)
-    toast.success("Üretim kaydedildi")
-    router.push("/dashboard/automation")
+
+    try {
+      // 1. Create production record
+      const prodRes = await fetch("/api/automation/production", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          batchNumber: setup.productionCode,
+          date: new Date(setup.productionDate).toISOString(),
+          notes: `Bunker sayısı: ${setup.bunkerCount}`,
+        }),
+      })
+      const prodData = await prodRes.json()
+      if (!prodData.success) {
+        toast.error(prodData.error || "Üretim kaydı oluşturulamadı")
+        return
+      }
+
+      const productionId = prodData.data.id
+
+      // 2. Save each batch
+      let savedCount = 0
+      for (let i = 0; i < batches.length; i++) {
+        const batch = batches[i]
+        const batchRes = await fetch("/api/automation/batches", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            productionId,
+            rowNumber: i + 1,
+            date: batch.timestamp.toISOString(),
+            bunker1Amount: batch.bunker1Kg || 0,
+            bunker2Amount: batch.bunker2Kg || 0,
+            bunker3Amount: batch.bunker3Kg || 0,
+            bunker4Amount: batch.bunker4Kg || 0,
+          }),
+        })
+        const batchData = await batchRes.json()
+        if (batchData.success) savedCount++
+      }
+
+      toast.success(`Üretim kaydedildi (${savedCount} batch)`)
+      router.push("/dashboard/automation")
+    } catch (error) {
+      console.error("Save error:", error)
+      toast.error("Kayıt sırasında hata oluştu")
+    }
   }
 
   const summary = batches.length > 0 ? calculateProductionSummary(batches) : null
