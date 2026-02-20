@@ -291,7 +291,7 @@ async function processShipmentIntegration(
   // 3. Stock movements
   const stockType = type === 'GELEN' ? 'IN' : 'OUT'
   for (const item of items) {
-    const stockResult = await client.query('SELECT id, quantity FROM stock WHERE "productId" = $1 LIMIT 1', [item.productId])
+    const stockResult = await client.query('SELECT id, quantity FROM stocks WHERE "productId" = $1 LIMIT 1', [item.productId])
     let stockId: string
 
     if (stockResult.rows.length > 0) {
@@ -299,12 +299,12 @@ async function processShipmentIntegration(
       const newQty = stockType === 'IN'
         ? parseFloat(stockResult.rows[0].quantity) + item.quantity
         : Math.max(0, parseFloat(stockResult.rows[0].quantity) - item.quantity)
-      await client.query('UPDATE stock SET quantity = $1, "updatedAt" = NOW() WHERE id = $2', [newQty, stockId])
+      await client.query('UPDATE stocks SET quantity = $1, "updatedAt" = NOW() WHERE id = $2', [newQty, stockId])
     } else {
       const whResult = await client.query('SELECT id FROM warehouses LIMIT 1')
       if (whResult.rows.length === 0) continue
       const newStock = await client.query(
-        'INSERT INTO stock ("productId", "warehouseId", quantity, unit, "createdAt", "updatedAt") VALUES ($1,$2,$3,$4,NOW(),NOW()) RETURNING id',
+        'INSERT INTO stocks ("productId", "warehouseId", quantity, unit, "createdAt", "updatedAt") VALUES ($1,$2,$3,$4,NOW(),NOW()) RETURNING id',
         [item.productId, whResult.rows[0].id, stockType === 'IN' ? item.quantity : 0, item.unit]
       )
       stockId = newStock.rows[0].id

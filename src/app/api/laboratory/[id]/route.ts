@@ -18,7 +18,7 @@ export async function GET(
         json_build_object('code', prod.code, 'quantity', prod.quantity, 'status', prod.status) as production
       FROM lab_results lr
       LEFT JOIN products p ON lr."productId" = p.id
-      LEFT JOIN production prod ON lr."productionId" = prod.id
+      LEFT JOIN productions prod ON lr."productionId" = prod.id
       WHERE lr.id = $1
     `;
 
@@ -134,7 +134,7 @@ export async function PUT(
         json_build_object('code', prod.code) as production
       FROM lab_results lr
       LEFT JOIN products p ON lr."productId" = p.id
-      LEFT JOIN production prod ON lr."productionId" = prod.id
+      LEFT JOIN productions prod ON lr."productionId" = prod.id
       WHERE lr.id = $1
     `;
     const fullDataResult = await client.query(fullDataQuery, [id]);

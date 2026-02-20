@@ -7,7 +7,7 @@ export async function GET() {
     const result = await client.query(
       `SELECT w.*,
         (SELECT COUNT(*) FROM warehouse_sections ws WHERE ws."warehouseId" = w.id) as "sectionCount",
-        (SELECT COALESCE(SUM(s.quantity), 0) FROM stock s WHERE s."warehouseId" = w.id) as "totalStock"
+        (SELECT COALESCE(SUM(s.quantity), 0) FROM stocks s WHERE s."warehouseId" = w.id) as "totalStock"
        FROM warehouses w ORDER BY w.name ASC`
     )
     await client.end()
@@ -85,7 +85,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     const stockCheck = await client.query(
-      'SELECT COUNT(*) as count FROM stock WHERE "warehouseId" = $1 AND quantity > 0', [id]
+      'SELECT COUNT(*) as count FROM stocks WHERE "warehouseId" = $1 AND quantity > 0', [id]
     )
     if (parseInt(stockCheck.rows[0].count) > 0) {
       await client.end()

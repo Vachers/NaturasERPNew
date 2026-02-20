@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
           'name', prod.name,
           'unit', prod.unit
         ) as product
-      FROM production p
+      FROM productions p
       LEFT JOIN products prod ON p."productId" = prod.id
       ${whereClause}
       ORDER BY p."createdAt" DESC
@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
     const productions = result.rows;
 
     // Get total count
-    const countQuery = `SELECT COUNT(*) as count FROM production p LEFT JOIN products prod ON p."productId" = prod.id ${whereClause}`;
+    const countQuery = `SELECT COUNT(*) as count FROM productions p LEFT JOIN products prod ON p."productId" = prod.id ${whereClause}`;
     const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3));
     const totalCount = parseInt(countResult.rows[0].count);
 
@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
         COUNT(CASE WHEN status = 'IN_PROGRESS' THEN 1 END) as "inProgress",
         COUNT(CASE WHEN status = 'COMPLETED' THEN 1 END) as completed,
         COUNT(CASE WHEN status = 'CANCELLED' THEN 1 END) as cancelled
-      FROM production p
+      FROM productions p
       LEFT JOIN products prod ON p."productId" = prod.id
       ${whereClause}
     `;
@@ -148,7 +148,7 @@ export async function POST(req: NextRequest) {
     // Kod benzersizliği kontrolü
     if (code) {
       const existingResult = await client.query(
-        'SELECT id FROM production WHERE code = $1',
+        'SELECT id FROM productions WHERE code = $1',
         [code]
       );
       if (existingResult.rows.length > 0) {
@@ -180,7 +180,7 @@ export async function POST(req: NextRequest) {
     try {
       // Üretim kaydını oluştur
       const productionResult = await client.query(
-        `INSERT INTO production (
+        `INSERT INTO productions (
           code, "productId", quantity, "plannedDate", "startDate", "endDate",
           cost, notes, status, "createdAt", "updatedAt"
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PLANNED', NOW(), NOW())
@@ -218,7 +218,7 @@ export async function POST(req: NextRequest) {
         `SELECT 
           p.*,
           json_build_object('code', prod.code, 'name', prod.name, 'unit', prod.unit) as product
-        FROM production p
+        FROM productions p
         LEFT JOIN products prod ON p."productId" = prod.id
         WHERE p.id = $1`,
         [production.id]

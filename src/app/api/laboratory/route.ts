@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
         json_build_object('code', prod.code) as production
       FROM lab_results lr
       LEFT JOIN products p ON lr."productId" = p.id
-      LEFT JOIN production prod ON lr."productionId" = prod.id
+      LEFT JOIN productions prod ON lr."productionId" = prod.id
       ${whereClause}
       ORDER BY lr."createdAt" DESC
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
@@ -133,7 +133,7 @@ export async function POST(req: NextRequest) {
         json_build_object('code', prod.code) as production
       FROM lab_results lr
       LEFT JOIN products p ON lr."productId" = p.id
-      LEFT JOIN production prod ON lr."productionId" = prod.id
+      LEFT JOIN productions prod ON lr."productionId" = prod.id
       WHERE lr.id = $1`,
       [labResult.id]
     );

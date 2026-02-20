@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
       `SELECT p.*,
         json_build_object('id', pc.id, 'name', pc.name) as category_info,
         json_build_object('id', pt.id, 'name', pt.name) as type_info,
-        COALESCE((SELECT SUM(s.quantity) FROM stock s WHERE s."productId" = p.id), 0) as "totalStock"
+        COALESCE((SELECT SUM(s.quantity) FROM stocks s WHERE s."productId" = p.id), 0) as "totalStock"
        FROM products p
        LEFT JOIN product_categories pc ON p."categoryId" = pc.id
        LEFT JOIN product_types pt ON p."typeId" = pt.id
