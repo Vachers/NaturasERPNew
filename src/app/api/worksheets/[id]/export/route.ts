@@ -19,7 +19,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const worksheet = ws.rows[0]
 
     const sheets = await client.query('SELECT * FROM worksheet_sheets WHERE "worksheetId" = $1 ORDER BY index ASC', [id])
-    const exportSheets = []
+    const exportSheets: any[] = []
     for (const sheet of sheets.rows) {
       const cells = await client.query('SELECT * FROM worksheet_cells WHERE "sheetId" = $1 ORDER BY row ASC, "column" ASC', [sheet.id])
       exportSheets.push({ name: sheet.name, index: sheet.index, rowCount: sheet.rowCount, columnCount: sheet.columnCount, isActive: sheet.isActive, cells: cells.rows.map((c: any) => ({ address: c.address, row: c.row, column: c.column, rawValue: c.rawValue, displayValue: c.displayValue, dataType: c.dataType, hasFormula: c.hasFormula, formula: c.formula })) })
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const worksheet = ws.rows[0]
 
     const sheets = await client.query('SELECT * FROM worksheet_sheets WHERE "worksheetId" = $1 ORDER BY index ASC', [id])
-    const exportSheets = []
+    const exportSheets: any[] = []
     for (const sheet of sheets.rows) {
       const cells = await client.query('SELECT * FROM worksheet_cells WHERE "sheetId" = $1 ORDER BY row ASC, "column" ASC', [sheet.id])
       exportSheets.push({ name: sheet.name, index: sheet.index, rowCount: sheet.rowCount, columnCount: sheet.columnCount, isActive: sheet.isActive, cells: cells.rows.map((c: any) => ({ address: c.address, row: c.row, column: c.column, rawValue: c.rawValue, displayValue: c.displayValue, dataType: c.dataType, hasFormula: c.hasFormula, formula: c.formula })) })
