@@ -360,6 +360,43 @@ export default function DosagePage() {
     }
   }, [showListDialog])
 
+  // Reçeteyi bunker'lara yükle
+  const loadRecipeIntoBunkers = (recipe: any) => {
+    // targetProduct alanında JSON olarak saklanan bunker verilerini oku
+    let savedBunkers: any[] = []
+    try {
+      if (recipe.targetProduct) {
+        savedBunkers = JSON.parse(recipe.targetProduct)
+      }
+    } catch (e) {
+      // JSON parse hatası — eski format olabilir
+    }
+
+    if (savedBunkers.length > 0) {
+      // Kaydedilmiş bunker verilerini yükle
+      setBunkers(prev => prev.map((bunker, idx) => {
+        const saved = savedBunkers.find((sb: any) => sb.number === bunker.number)
+        if (!saved) return { ...bunker, isActive: false }
+        return {
+          ...bunker,
+          isActive: true,
+          product: saved.product || null,
+          productName: saved.productName || "",
+          weight: saved.weight || 0,
+          percentage: saved.percentage || 0,
+          analysis: saved.analysis || bunker.analysis,
+        }
+      }))
+    } else {
+      // Eski kayıtlar — sadece temel bilgileri yükle
+      if (recipe.batchSize) setTotalTargetWeight(recipe.batchSize)
+    }
+
+    if (recipe.batchSize) setTotalTargetWeight(recipe.batchSize)
+    setShowListDialog(false)
+    toast.success(`"${recipe.name}" reçetesi yüklendi`)
+  }
+
   return (
     <div className="space-y-6 p-6">
       {/* Header */}
@@ -968,10 +1005,7 @@ export default function DosagePage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => {
-                              // TODO: Reçeteyi yükle
-                              toast.info("Reçete yükleme özelliği yakında eklenecek")
-                            }}
+                            onClick={() => loadRecipeIntoBunkers(recipe)}
                           >
                             Yükle
                           </Button>

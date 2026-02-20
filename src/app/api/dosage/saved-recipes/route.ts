@@ -90,10 +90,13 @@ export async function POST(request: NextRequest) {
     const insertQuery = `
       INSERT INTO dosage_recipes (
         id, code, name, description, "batchSize", "targetProtein", "targetFat", 
-        "targetMoisture", "targetAsh", status, "isActive", "createdAt", "updatedAt"
-      ) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, 'DRAFT', $9, NOW(), NOW())
+        "targetMoisture", "targetAsh", "targetProduct", status, "isActive", "createdAt", "updatedAt"
+      ) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, 'DRAFT', $10, NOW(), NOW())
       RETURNING *
     `
+    
+    // Bunker verilerini JSON olarak targetProduct alanında sakla
+    const bunkerData = JSON.stringify(bunkers || [])
     
     const recipeResult = await client.query(insertQuery, [
       code,
@@ -104,6 +107,7 @@ export async function POST(request: NextRequest) {
       results?.weightedAverages?.fat || null,
       results?.weightedAverages?.moisture || null,
       results?.weightedAverages?.ash || null,
+      bunkerData,
       true
     ])
 
