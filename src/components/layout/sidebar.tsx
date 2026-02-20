@@ -206,6 +206,38 @@ const sidebarItems: MenuItem[] = [
     ],
   },
   {
+    title: "Tanımlar",
+    href: "/dashboard/definitions",
+    icon: Settings,
+    children: [
+      {
+        title: "Ürün Kategorileri",
+        href: "/dashboard/definitions/categories",
+        icon: Circle
+      },
+      {
+        title: "Ürün Tipleri",
+        href: "/dashboard/definitions/product-types",
+        icon: Circle
+      },
+      {
+        title: "Depolar",
+        href: "/dashboard/definitions/warehouses",
+        icon: Warehouse
+      },
+      {
+        title: "Depo Bölümleri",
+        href: "/dashboard/definitions/warehouse-sections",
+        icon: Circle
+      },
+      {
+        title: "Ürünler",
+        href: "/dashboard/definitions/products",
+        icon: Package
+      },
+    ],
+  },
+  {
     separator: true,
     title: "Otomasyon",
     href: "#",
