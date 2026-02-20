@@ -20,6 +20,7 @@ import { CommunicationLog } from '@/components/current-accounts/communication-lo
 import DocumentsManager from '@/components/current-accounts/documents-manager';
 import ContactsManager from '@/components/current-accounts/contacts-manager';
 import ActivityHistory from '@/components/current-accounts/activity-history';
+import AccountShipmentsTab from '@/components/current-accounts/account-shipments-tab';
 import { useToast } from '@/hooks/use-toast';
 
 export default function CariHesapDetayPage({ params }: { params: Promise<{ id: string }> }) {
@@ -38,6 +39,7 @@ export default function CariHesapDetayPage({ params }: { params: Promise<{ id: s
   const [communicationsCount, setCommunicationsCount] = useState(0);
   const [relationshipsCount, setRelationshipsCount] = useState(0);
   const [activitiesCount, setActivitiesCount] = useState(0);
+  const [shipmentsCount, setShipmentsCount] = useState(0);
   const { toast } = useToast();
 
   // Initialize data on component mount
@@ -175,22 +177,26 @@ export default function CariHesapDetayPage({ params }: { params: Promise<{ id: s
       <AccountFinancialSummary account={account} />
 
       <Tabs defaultValue="overview" className="w-full">
-        <TabsList className="grid w-full grid-cols-7">
+        <TabsList className="grid w-full grid-cols-8">
           <TabsTrigger value="overview">Genel Bakış</TabsTrigger>
           <TabsTrigger value="movements">
             Hareketler ({movements.length})
           </TabsTrigger>
+          <TabsTrigger value="shipments">Sevkiyatlar ({shipmentsCount})</TabsTrigger>
           <TabsTrigger value="relationships">İlişkiler ({relationshipsCount})</TabsTrigger>
           <TabsTrigger value="communication">İletişim ({communicationsCount})</TabsTrigger>
           <TabsTrigger value="documents">Belgeler ({documentsCount})</TabsTrigger>
           <TabsTrigger value="contacts">İlgili Kişiler ({contactsCount})</TabsTrigger>
-          <TabsTrigger value="history">Aktivite Geçmişi ({activitiesCount})</TabsTrigger>
+          <TabsTrigger value="history">Aktivite ({activitiesCount})</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
           <AccountDetailsTab account={account} />
         </TabsContent>
         <TabsContent value="movements">
           <AccountMovementsTab accountId={account.id} />
+        </TabsContent>
+        <TabsContent value="shipments">
+          <AccountShipmentsTab accountId={account.id} onCountChange={setShipmentsCount} />
         </TabsContent>
         <TabsContent value="relationships">
           <RelationshipGraph
