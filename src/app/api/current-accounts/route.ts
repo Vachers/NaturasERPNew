@@ -130,20 +130,28 @@ export async function POST(req: NextRequest) {
     // Create account
     const insertQuery = `
       INSERT INTO cariler (
-        id, code, name, type, "taxNumber", "taxOffice", address, phone, email, 
-        website, "contactPerson", "creditLimit", "currentDebt", "isActive", notes, 
+        id, code, name, type, "taxNumber", "taxOffice", "billingFullAddress", phone, email, 
+        website, "contactPerson", "creditLimit", "currentBalance", "isActive", notes, 
         "createdAt", "updatedAt"
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW(), NOW()
       ) RETURNING *
     `
     
-    const accountId = `cari_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+    const accountId = body.id || `cari_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+    
+    // Map frontend type values to DB enum values
+    const typeMap: Record<string, string> = {
+      'CUSTOMER': 'MUSTERI', 'SUPPLIER': 'TEDARIKCI', 'PERSONNEL': 'PERSONEL', 'OTHER': 'DIGER',
+      'MUSTERI': 'MUSTERI', 'TEDARIKCI': 'TEDARIKCI', 'PERSONEL': 'PERSONEL', 'DIGER': 'DIGER',
+    }
+    const dbType = typeMap[(body.type || 'MUSTERI').toUpperCase()] || 'MUSTERI'
+    
     const accountResult = await client.query(insertQuery, [
       accountId,
       code,
       body.name,
-      body.type || 'CUSTOMER',
+      dbType,
       body.taxNumber || null,
       body.taxOffice || null,
       body.billingFullAddress || body.address || null,
