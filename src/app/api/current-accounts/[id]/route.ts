@@ -200,21 +200,30 @@ export async function PUT(
     const cari = result.rows[0]
     await client.end()
 
-    console.log(`✅ Account updated successfully: ${cari.name} (${cari.code})`)
+    console.log('Account updated successfully: ' + cari.name)
 
-    // Transform the response using the transformer
-    const transformedAccount = transformDbAccountToFrontend(cari)
+    // Transform the response - wrap in try-catch for safety
+    let transformedAccount
+    try {
+      transformedAccount = transformDbAccountToFrontend(cari)
+    } catch (transformError: any) {
+      console.error('Transform error:', transformError)
+      // Return raw data if transform fails
+      return NextResponse.json({
+        success: true,
+        data: cari,
+        message: "Account updated (raw)"
+      })
+    }
 
-    const response = {
+    return NextResponse.json({
       success: true,
       data: transformedAccount,
       message: "Account updated successfully"
-    }
-
-    return NextResponse.json(response)
+    })
   } catch (error: any) {
-    console.error("❌ Error updating cari:", error)
-    await client.end()
+    console.error("Error updating cari:", error?.message, error?.stack)
+    try { await client.end() } catch (_) {}
     
     if (error.code === '23505') { // Unique violation
       return NextResponse.json({
