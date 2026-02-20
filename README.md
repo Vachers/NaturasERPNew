@@ -1,6 +1,6 @@
 # 🏢 Natura Feed ERP - Yem Üretim ve Yönetim Sistemi
 
-> **V.1.2.1** | Son Güncelleme: 20 Şubat 2026
+> **V.1.2.2** | Son Güncelleme: 20 Şubat 2026
 
 Natura Feed için geliştirilen kapsamlı ERP sistemi. Tüm ana modüller gerçek PostgreSQL veritabanı ile çalışmaktadır.
 
@@ -10,7 +10,7 @@ Natura Feed için geliştirilen kapsamlı ERP sistemi. Tüm ana modüller gerçe
 
 | Durum | Detay |
 |-------|-------|
-| Versiyon | **V.1.2.1** |
+| Versiyon | **V.1.2.2** |
 | Veritabanı | PostgreSQL (Neon) - Gerçek veri |
 | Ana Modüller | 15+ modül aktif |
 | API Endpoint | 40+ RESTful endpoint |
@@ -163,6 +163,14 @@ ParetoERP/
 ---
 
 ## 📋 Versiyon Geçmişi
+
+### V.1.2.2 (20 Şubat 2026)
+- Kullanıcı listesi sayfası tamamen yeniden yazıldı:
+  - Yeni Kullanıcı ekleme butonu ve modal formu (ad, email, şifre, rol, departman, telefon)
+  - Düzenleme (kalem icon), Şifre Sıfırlama (anahtar icon), Aktif/Pasif toggle (kilit icon), Silme (çöp icon)
+  - Dropdown menü yerine satır içi tooltip'li icon butonları
+  - DB yapısına uygun rol filtreleri (ADMIN, MANAGER, USER, VIEWER)
+  - Arama: ad, email, departman üzerinden
 
 ### V.1.2.1 (20 Şubat 2026)
 - Topbar: Logout artık `useAuth()` ile çalışıyor (cookie + localStorage temizleniyor)

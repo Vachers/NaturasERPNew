@@ -354,7 +354,7 @@ export function Sidebar({ className }: { className?: string }) {
               <div className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" />
               <span className="text-[10px] text-gray-400">Sistem Aktif</span>
             </div>
-            <span className="text-[10px] text-gray-300">V.1.2.1</span>
+            <span className="text-[10px] text-gray-300">V.1.2.2</span>
           </div>
         </div>
       )}
