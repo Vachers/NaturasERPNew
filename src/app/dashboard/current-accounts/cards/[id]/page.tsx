@@ -2,26 +2,31 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
   ArrowLeft, Edit, Plus, MoreVertical, Building2, User, Truck,
-  Phone, Mail, MapPin, FileText, Globe, CreditCard, TrendingUp,
-  TrendingDown, Calendar, Hash, Shield, Printer, Download,
-  CheckCircle, XCircle, Banknote, Receipt, Package,
+  FileText, Printer, Download, CheckCircle, XCircle,
+  Receipt, Package, Users, MessageSquare, FolderOpen, Contact, History,
 } from 'lucide-react';
-import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
+import { CurrentAccount } from '@/types/current-accounts';
+import AccountFinancialSummary from '@/components/current-accounts/profile/account-financial-summary';
+import AccountDetailsTab from '@/components/current-accounts/profile/account-details-tab';
+import AccountMovementsTab from '@/components/current-accounts/profile/account-movements-tab';
+import { RelationshipGraph } from '@/components/current-accounts/relationship-graph';
+import { CommunicationLog } from '@/components/current-accounts/communication-log';
+import DocumentsManager from '@/components/current-accounts/documents-manager';
+import ContactsManager from '@/components/current-accounts/contacts-manager';
+import ActivityHistory from '@/components/current-accounts/activity-history';
+import AccountShipmentsTab from '@/components/current-accounts/account-shipments-tab';
 import EditAccountModal from '@/components/current-accounts/profile/edit-account-modal';
+import NewMovementModal from '@/components/current-accounts/profile/new-movement-modal';
 
 const typeLabel: Record<string, string> = {
   MUSTERI: 'Müşteri', TEDARIKCI: 'Tedarikçi', PERSONEL: 'Personel',
@@ -30,29 +35,16 @@ const typeLabel: Record<string, string> = {
   OTHER: 'Diğer', BOTH: 'Müşteri/Tedarikçi', BANK: 'Banka',
 };
 const typeColor: Record<string, string> = {
-  MUSTERI: 'bg-blue-100 text-blue-700', TEDARIKCI: 'bg-purple-100 text-purple-700',
-  PERSONEL: 'bg-emerald-100 text-emerald-700', DIGER: 'bg-gray-100 text-gray-700',
-  MUSTERI_TEDARIKCI: 'bg-indigo-100 text-indigo-700', BANKA: 'bg-amber-100 text-amber-700',
-  CUSTOMER: 'bg-blue-100 text-blue-700', SUPPLIER: 'bg-purple-100 text-purple-700',
+  MUSTERI: 'bg-blue-50 text-blue-700 border-blue-200', TEDARIKCI: 'bg-purple-50 text-purple-700 border-purple-200',
+  PERSONEL: 'bg-emerald-50 text-emerald-700 border-emerald-200', DIGER: 'bg-gray-50 text-gray-700 border-gray-200',
+  MUSTERI_TEDARIKCI: 'bg-indigo-50 text-indigo-700 border-indigo-200', BANKA: 'bg-amber-50 text-amber-700 border-amber-200',
+  CUSTOMER: 'bg-blue-50 text-blue-700 border-blue-200', SUPPLIER: 'bg-purple-50 text-purple-700 border-purple-200',
 };
 const typeIcon: Record<string, React.ReactNode> = {
-  MUSTERI: <User className="h-5 w-5" />, TEDARIKCI: <Truck className="h-5 w-5" />,
-  PERSONEL: <User className="h-5 w-5" />, CUSTOMER: <User className="h-5 w-5" />,
-  SUPPLIER: <Truck className="h-5 w-5" />,
+  MUSTERI: <User className="h-4 w-4" />, TEDARIKCI: <Truck className="h-4 w-4" />,
+  PERSONEL: <User className="h-4 w-4" />, CUSTOMER: <User className="h-4 w-4" />,
+  SUPPLIER: <Truck className="h-4 w-4" />,
 };
-
-function formatTL(amount: number): string {
-  return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', minimumFractionDigits: 2 }).format(amount);
-}
-function formatDate(d: string | Date | null | undefined): string {
-  if (!d) return '—';
-  return new Date(d).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-interface Movement {
-  id: string; type: string; amount: number; date: string;
-  description: string; reference?: string; documentType?: string;
-}
 
 export default function CariDetayPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = React.use(params);
@@ -60,16 +52,18 @@ export default function CariDetayPage({ params }: { params: Promise<{ id: string
   const router = useRouter();
   const { toast } = useToast();
 
-  const [account, setAccount] = useState<any>(null);
-  const [movements, setMovements] = useState<Movement[]>([]);
-  const [shipments, setShipments] = useState<any[]>([]);
+  const [account, setAccount] = useState<CurrentAccount | null>(null);
   const [loading, setLoading] = useState(true);
   const [isEditOpen, setIsEditOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [isMovementOpen, setIsMovementOpen] = useState(false);
 
-  useEffect(() => {
-    loadAccount();
-  }, [accountId]);
+  // Tab counts
+  const [contactsCount, setContactsCount] = useState(0);
+  const [documentsCount, setDocumentsCount] = useState(0);
+  const [communicationsCount, setCommunicationsCount] = useState(0);
+  const [relationshipsCount, setRelationshipsCount] = useState(0);
+  const [activitiesCount, setActivitiesCount] = useState(0);
+  const [shipmentsCount, setShipmentsCount] = useState(0);
 
   const loadAccount = async () => {
     try {
@@ -78,7 +72,6 @@ export default function CariDetayPage({ params }: { params: Promise<{ id: string
       const data = await res.json();
       if (data.success && data.data) {
         setAccount(data.data);
-        setMovements(data.data.recentMovements || []);
       } else {
         toast({ title: 'Hata', description: data.error || 'Hesap bulunamadı', variant: 'destructive' });
       }
@@ -89,26 +82,7 @@ export default function CariDetayPage({ params }: { params: Promise<{ id: string
     }
   };
 
-  const loadMovements = async () => {
-    try {
-      const res = await fetch('/api/current-accounts/' + accountId + '/movements');
-      const data = await res.json();
-      if (data.success) setMovements(data.data || []);
-    } catch { /* ignore */ }
-  };
-
-  const loadShipments = async () => {
-    try {
-      const res = await fetch('/api/shipments?cariId=' + accountId);
-      const data = await res.json();
-      if (data.success) setShipments(data.data || []);
-    } catch { /* ignore */ }
-  };
-
-  useEffect(() => {
-    if (activeTab === 'movements') loadMovements();
-    if (activeTab === 'shipments') loadShipments();
-  }, [activeTab]);
+  useEffect(() => { loadAccount(); }, [accountId]);
 
   if (loading) {
     return (
@@ -128,353 +102,137 @@ export default function CariDetayPage({ params }: { params: Promise<{ id: string
     );
   }
 
-  const balance = account.currentBalance || 0;
-  const creditLimit = account.creditLimit || 0;
-  const creditUsage = creditLimit > 0 ? Math.min((Math.abs(balance) / creditLimit) * 100, 100) : 0;
-
   return (
-    <div className="flex flex-col gap-6 p-4 md:p-6">
-      {/* Top Bar */}
+    <div className="flex flex-col gap-5 p-4 md:p-6">
+      {/* Compact Header */}
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => router.push('/dashboard/current-accounts/cards')}>
-          <ArrowLeft className="h-5 w-5" />
+        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => router.push('/dashboard/current-accounts/cards')}>
+          <ArrowLeft className="h-4 w-4" />
         </Button>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className={'p-2 rounded-lg ' + (typeColor[account.type] || 'bg-gray-100')}>
-              {typeIcon[account.type] || <Building2 className="h-5 w-5" />}
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className={'p-1.5 rounded-md ' + (typeColor[account.type] || 'bg-gray-50')}>
+            {typeIcon[account.type] || <Building2 className="h-4 w-4" />}
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-lg font-semibold truncate">{account.name}</h1>
+              <span className="text-sm text-muted-foreground font-mono">{account.code}</span>
+              <Badge variant="outline" className={'text-[11px] py-0 ' + (typeColor[account.type] || '')}>
+                {typeLabel[account.type] || account.type}
+              </Badge>
+              <Badge variant={account.isActive ? 'default' : 'secondary'} className="text-[11px] py-0">
+                {account.isActive ? 'Aktif' : 'Pasif'}
+              </Badge>
             </div>
-            <div>
-              <h1 className="text-xl font-semibold truncate">{account.name}</h1>
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <span className="font-mono">{account.code}</span>
-                <span>·</span>
-                <Badge variant="secondary" className={'text-xs ' + (typeColor[account.type] || '')}>
-                  {typeLabel[account.type] || account.type}
-                </Badge>
-                <span>·</span>
-                <Badge variant={account.isActive ? 'default' : 'secondary'} className="text-xs">
-                  {account.isActive ? <><CheckCircle className="h-3 w-3 mr-1" />Aktif</> : <><XCircle className="h-3 w-3 mr-1" />Pasif</>}
-                </Badge>
-              </div>
-            </div>
+            {account.taxNumber && (
+              <p className="text-xs text-muted-foreground">VN: {account.taxNumber} {account.taxOffice ? '· ' + account.taxOffice : ''}</p>
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setIsEditOpen(true)}>
-            <Edit className="h-4 w-4 mr-1" /> Düzenle
+        <div className="flex items-center gap-1.5 shrink-0">
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setIsEditOpen(true)}>
+            <Edit className="h-3.5 w-3.5 mr-1" /> Düzenle
+          </Button>
+          <Button size="sm" className="h-8 text-xs" onClick={() => setIsMovementOpen(true)}>
+            <Plus className="h-3.5 w-3.5 mr-1" /> Hareket
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon"><MoreVertical className="h-4 w-4" /></Button>
+              <Button variant="ghost" size="icon" className="h-8 w-8"><MoreVertical className="h-4 w-4" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem><Printer className="h-4 w-4 mr-2" />Yazdır</DropdownMenuItem>
               <DropdownMenuItem><Download className="h-4 w-4 mr-2" />Dışa Aktar</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-red-600">Hesabı Sil</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
 
-      {/* Financial Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className={'border-l-4 ' + (balance >= 0 ? 'border-l-green-500' : 'border-l-red-500')}>
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground mb-1">Güncel Bakiye</p>
-            <p className={'text-xl font-semibold tabular-nums ' + (balance >= 0 ? 'text-green-600' : 'text-red-600')}>
-              {formatTL(balance)}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-blue-500">
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground mb-1">Kredi Limiti</p>
-            <p className="text-xl font-semibold tabular-nums">{formatTL(creditLimit)}</p>
-            {creditLimit > 0 && (
-              <div className="mt-2">
-                <div className="flex justify-between text-xs text-muted-foreground mb-1">
-                  <span>Kullanım</span>
-                  <span>%{creditUsage.toFixed(0)}</span>
-                </div>
-                <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                  <div className={'h-full rounded-full transition-all ' + (creditUsage > 80 ? 'bg-red-500' : creditUsage > 50 ? 'bg-amber-500' : 'bg-blue-500')}
-                    style={{ width: creditUsage + '%' }} />
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-emerald-500">
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground mb-1">Toplam Alacak</p>
-            <p className="text-xl font-semibold tabular-nums text-emerald-600">
-              {formatTL(account.totalCreditAmount || 0)}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-orange-500">
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground mb-1">Toplam Borç</p>
-            <p className="text-xl font-semibold tabular-nums text-orange-600">
-              {formatTL(account.totalDebitAmount || 0)}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      {/* Financial Summary - compact row */}
+      <AccountFinancialSummary account={account} />
 
-      {/* Main Content */}
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="w-full justify-start border-b rounded-none bg-transparent p-0 h-auto">
-          {[
-            { value: 'overview', label: 'Genel Bilgiler', icon: <FileText className="h-4 w-4" /> },
-            { value: 'movements', label: 'Hareketler', icon: <Receipt className="h-4 w-4" />, count: account.movementCount },
-            { value: 'shipments', label: 'Sevkiyatlar', icon: <Package className="h-4 w-4" />, count: account.shipmentCount },
-          ].map(tab => (
-            <TabsTrigger key={tab.value} value={tab.value}
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2.5 gap-2">
-              {tab.icon}
-              {tab.label}
-              {tab.count !== undefined && tab.count > 0 && (
-                <Badge variant="secondary" className="text-xs ml-1 h-5 px-1.5">{tab.count}</Badge>
-              )}
-            </TabsTrigger>
-          ))}
+      {/* Tabs */}
+      <Tabs defaultValue="overview" className="w-full">
+        <TabsList className="w-full justify-start overflow-x-auto flex-nowrap h-auto p-1 bg-muted/50">
+          <TabsTrigger value="overview" className="text-xs gap-1.5 px-3 py-1.5">
+            <FileText className="h-3.5 w-3.5" /> Genel
+          </TabsTrigger>
+          <TabsTrigger value="movements" className="text-xs gap-1.5 px-3 py-1.5">
+            <Receipt className="h-3.5 w-3.5" /> Hareketler
+          </TabsTrigger>
+          <TabsTrigger value="shipments" className="text-xs gap-1.5 px-3 py-1.5">
+            <Package className="h-3.5 w-3.5" /> Sevkiyatlar
+            {shipmentsCount > 0 && <Badge variant="secondary" className="text-[10px] h-4 px-1 ml-0.5">{shipmentsCount}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="contacts" className="text-xs gap-1.5 px-3 py-1.5">
+            <Contact className="h-3.5 w-3.5" /> Kişiler
+            {contactsCount > 0 && <Badge variant="secondary" className="text-[10px] h-4 px-1 ml-0.5">{contactsCount}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="documents" className="text-xs gap-1.5 px-3 py-1.5">
+            <FolderOpen className="h-3.5 w-3.5" /> Belgeler
+            {documentsCount > 0 && <Badge variant="secondary" className="text-[10px] h-4 px-1 ml-0.5">{documentsCount}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="communication" className="text-xs gap-1.5 px-3 py-1.5">
+            <MessageSquare className="h-3.5 w-3.5" /> İletişim
+            {communicationsCount > 0 && <Badge variant="secondary" className="text-[10px] h-4 px-1 ml-0.5">{communicationsCount}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="relationships" className="text-xs gap-1.5 px-3 py-1.5">
+            <Users className="h-3.5 w-3.5" /> İlişkiler
+            {relationshipsCount > 0 && <Badge variant="secondary" className="text-[10px] h-4 px-1 ml-0.5">{relationshipsCount}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="history" className="text-xs gap-1.5 px-3 py-1.5">
+            <History className="h-3.5 w-3.5" /> Aktivite
+            {activitiesCount > 0 && <Badge variant="secondary" className="text-[10px] h-4 px-1 ml-0.5">{activitiesCount}</Badge>}
+          </TabsTrigger>
         </TabsList>
 
-        {/* Overview Tab */}
-        <TabsContent value="overview" className="mt-6">
-          <div className="grid md:grid-cols-2 gap-6">
-            {/* Contact Info */}
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Phone className="h-4 w-4 text-muted-foreground" /> İletişim Bilgileri
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  <InfoRow icon={<Phone className="h-4 w-4" />} label="Telefon" value={account.phone} />
-                  <InfoRow icon={<Phone className="h-4 w-4" />} label="Mobil" value={account.mobile} />
-                  <InfoRow icon={<Mail className="h-4 w-4" />} label="E-posta" value={account.email} />
-                  <InfoRow icon={<Globe className="h-4 w-4" />} label="Web" value={account.website} />
-                  <InfoRow icon={<User className="h-4 w-4" />} label="İlgili Kişi" value={account.contactPerson} />
-                  {account.contactPhone && <InfoRow icon={<Phone className="h-4 w-4" />} label="İlgili Tel" value={account.contactPhone} />}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Address Info */}
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-muted-foreground" /> Adres Bilgileri
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">Fatura Adresi</p>
-                    <p className="text-sm">{account.billingFullAddress || account.billingStreet || '—'}</p>
-                    {(account.billingCity || account.billingDistrict) && (
-                      <p className="text-sm text-muted-foreground">
-                        {[account.billingDistrict, account.billingCity, account.billingCountry].filter(Boolean).join(', ')}
-                      </p>
-                    )}
-                  </div>
-                  {(account.shippingFullAddress || account.shippingStreet) && (
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">Sevkiyat Adresi</p>
-                      <p className="text-sm">{account.shippingFullAddress || account.shippingStreet}</p>
-                      {(account.shippingCity || account.shippingDistrict) && (
-                        <p className="text-sm text-muted-foreground">
-                          {[account.shippingDistrict, account.shippingCity, account.shippingCountry].filter(Boolean).join(', ')}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Tax Info */}
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <CreditCard className="h-4 w-4 text-muted-foreground" /> Vergi Bilgileri
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  <InfoRow icon={<Hash className="h-4 w-4" />} label="Vergi No" value={account.taxNumber} />
-                  <InfoRow icon={<Building2 className="h-4 w-4" />} label="Vergi Dairesi" value={account.taxOffice} />
-                  <InfoRow icon={<Hash className="h-4 w-4" />} label="TC Kimlik" value={account.identityNumber} />
-                  <InfoRow icon={<Hash className="h-4 w-4" />} label="MERSİS No" value={account.mersisNumber} />
-                  <InfoRow icon={<Hash className="h-4 w-4" />} label="Ticaret Sicil" value={account.tradeRegisterNumber} />
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Financial Info */}
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Banknote className="h-4 w-4 text-muted-foreground" /> Mali Bilgiler
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  <InfoRow icon={<Shield className="h-4 w-4" />} label="Risk Limiti" value={account.riskLimit ? formatTL(account.riskLimit) : null} />
-                  <InfoRow icon={<Calendar className="h-4 w-4" />} label="Vade (Gün)" value={account.paymentTermDays?.toString()} />
-                  <InfoRow icon={<TrendingDown className="h-4 w-4" />} label="İskonto Oranı" value={account.discountRate ? '%' + account.discountRate : null} />
-                  <InfoRow icon={<Calendar className="h-4 w-4" />} label="Oluşturulma" value={formatDate(account.createdAt)} />
-                  <InfoRow icon={<Calendar className="h-4 w-4" />} label="Son Güncelleme" value={formatDate(account.updatedAt)} />
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Notes */}
-            {account.notes && (
-              <Card className="md:col-span-2">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base">Notlar</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">{account.notes}</p>
-                </CardContent>
-              </Card>
-            )}
-          </div>
+        <TabsContent value="overview" className="mt-4">
+          <AccountDetailsTab account={account} />
         </TabsContent>
-
-        {/* Movements Tab */}
-        <TabsContent value="movements" className="mt-6">
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base">Cari Hareketler</CardTitle>
-                <Button size="sm"><Plus className="h-4 w-4 mr-1" /> Yeni Hareket</Button>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/50">
-                    <TableHead className="text-xs uppercase">Tarih</TableHead>
-                    <TableHead className="text-xs uppercase">Tür</TableHead>
-                    <TableHead className="text-xs uppercase">Açıklama</TableHead>
-                    <TableHead className="text-xs uppercase">Referans</TableHead>
-                    <TableHead className="text-xs uppercase text-right">Tutar</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {movements.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                        Henüz hareket kaydı yok
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    movements.map(m => (
-                      <TableRow key={m.id}>
-                        <TableCell className="text-sm">{formatDate(m.date)}</TableCell>
-                        <TableCell>
-                          <Badge variant={m.type === 'ALACAK' ? 'default' : 'secondary'}
-                            className={'text-xs ' + (m.type === 'ALACAK' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700')}>
-                            {m.type === 'ALACAK' ? 'Alacak' : 'Borç'}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-sm">{m.description || '—'}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">{m.reference || '—'}</TableCell>
-                        <TableCell className={'text-sm text-right font-semibold tabular-nums ' + (m.type === 'ALACAK' ? 'text-green-600' : 'text-red-600')}>
-                          {m.type === 'ALACAK' ? '+' : '-'}{formatTL(m.amount)}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+        <TabsContent value="movements" className="mt-4">
+          <AccountMovementsTab accountId={account.id} />
         </TabsContent>
-
-        {/* Shipments Tab */}
-        <TabsContent value="shipments" className="mt-6">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Sevkiyatlar</CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/50">
-                    <TableHead className="text-xs uppercase">Kod</TableHead>
-                    <TableHead className="text-xs uppercase">Tür</TableHead>
-                    <TableHead className="text-xs uppercase">Çıkış</TableHead>
-                    <TableHead className="text-xs uppercase">Varış</TableHead>
-                    <TableHead className="text-xs uppercase">Tarih</TableHead>
-                    <TableHead className="text-xs uppercase">Durum</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shipments.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                        Henüz sevkiyat kaydı yok
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    shipments.map((s: any) => (
-                      <TableRow key={s.id} className="cursor-pointer hover:bg-muted/50"
-                        onClick={() => router.push('/dashboard/shipment')}>
-                        <TableCell className="font-mono text-sm">{s.code}</TableCell>
-                        <TableCell>
-                          <Badge variant="secondary" className="text-xs">
-                            {s.type === 'GIDEN' ? 'Giden' : 'Gelen'}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-sm">{s.origin}</TableCell>
-                        <TableCell className="text-sm">{s.destination}</TableCell>
-                        <TableCell className="text-sm">{formatDate(s.departureDate)}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="text-xs">{s.status}</Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+        <TabsContent value="shipments" className="mt-4">
+          <AccountShipmentsTab accountId={account.id} onCountChange={setShipmentsCount} />
+        </TabsContent>
+        <TabsContent value="contacts" className="mt-4">
+          <ContactsManager account={account} onCountChange={setContactsCount} />
+        </TabsContent>
+        <TabsContent value="documents" className="mt-4">
+          <DocumentsManager account={account} onCountChange={setDocumentsCount} />
+        </TabsContent>
+        <TabsContent value="communication" className="mt-4">
+          <CommunicationLog account={account} onCountChange={setCommunicationsCount} />
+        </TabsContent>
+        <TabsContent value="relationships" className="mt-4">
+          <RelationshipGraph accounts={[]} focusAccountId={account.id} onCountChange={setRelationshipsCount} />
+        </TabsContent>
+        <TabsContent value="history" className="mt-4">
+          <ActivityHistory account={account} onCountChange={setActivitiesCount} />
         </TabsContent>
       </Tabs>
 
-      {/* Edit Modal */}
-      {isEditOpen && (
-        <EditAccountModal
-          account={account}
-          isOpen={isEditOpen}
-          onClose={() => setIsEditOpen(false)}
-          onSave={(updated) => {
-            setAccount(updated);
-            setIsEditOpen(false);
-            loadAccount();
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function InfoRow({ icon, label, value }: { icon: React.ReactNode; label: string; value?: string | null }) {
-  return (
-    <div className="flex items-start gap-3">
-      <div className="text-muted-foreground mt-0.5 shrink-0">{icon}</div>
-      <div className="min-w-0">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="text-sm truncate">{value || '—'}</p>
-      </div>
+      {/* Modals */}
+      <EditAccountModal
+        account={account}
+        isOpen={isEditOpen}
+        onClose={() => setIsEditOpen(false)}
+        onSave={(updated) => {
+          setAccount(updated);
+          setIsEditOpen(false);
+          loadAccount();
+        }}
+      />
+      <NewMovementModal
+        accountId={account.id}
+        accountName={account.name}
+        isOpen={isMovementOpen}
+        onClose={() => setIsMovementOpen(false)}
+        onSave={() => {
+          setIsMovementOpen(false);
+          loadAccount();
+        }}
+      />
     </div>
   );
 }
