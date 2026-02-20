@@ -1,1029 +1,733 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { toast } from 'sonner';
-import { 
-  Package, 
-  Warehouse, 
-  TrendingDown, 
-  TrendingUp, 
-  Plus, 
-  Search, 
-  Eye, 
-  Edit, 
-  AlertTriangle,
-  CheckCircle,
-  Package2,
-  BarChart3,
-  Clock,
-  Users,
-  Truck,
-  ArrowUpDown,
-  Lock,
-  Calendar,
-  MapPin,
-  Filter
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  Package, TrendingDown, TrendingUp, Plus, Search, AlertTriangle,
+  ArrowUpDown, ArrowUp, ArrowDown, RefreshCw, MoreHorizontal,
+  Warehouse as WarehouseIcon, Box, Lock, Eye,
 } from 'lucide-react';
-import { format } from 'date-fns';
-import { tr } from 'date-fns/locale';
+import { useRouter } from 'next/navigation';
+import { useToast } from '@/hooks/use-toast';
 
-// Types
-interface StockItem {
+type TabType = 'stock' | 'movements' | 'reservations';
+type SortField = 'productName' | 'warehouseName' | 'quantity' | 'updatedAt';
+type SortDir = 'asc' | 'desc';
+
+interface StockRow {
   id: string;
-  productCode: string;
-  productName: string;
-  description?: string;
-  category?: string;
+  productId: string;
+  warehouseId: string;
+  quantity: number;
+  minLevel: number | null;
+  maxLevel: number | null;
   unit: string;
-  currentStock: number;
-  reservedStock: number;
-  availableStock: number;
-  reorderLevel: number;
-  maxStockLevel?: number;
-  location?: string;
-  lastMovementDate?: string;
-  totalValue: number;
-  unitPrice: number;
+  location: string | null;
   createdAt: string;
   updatedAt: string;
+  product: { code: string; name: string; category: string | null; unit: string; price: number | null };
+  warehouse: { code: string; name: string };
 }
 
-interface StockMovement {
+interface MovementRow {
   id: string;
+  stockId: string;
+  type: 'IN' | 'OUT' | 'ADJUSTMENT';
+  quantity: number;
+  reference: string | null;
+  description: string;
+  createdAt: string;
   productCode: string;
   productName: string;
-  type: 'IN' | 'OUT' | 'ADJUSTMENT' | 'RESERVED' | 'RELEASED';
-  quantity: number;
-  unit: string;
-  reason?: string;
-  notes?: string;
-  shipmentCode?: string;
-  performedBy?: string;
-  timestamp: string;
-  balanceAfter: number;
+  productUnit: string;
+  warehouseCode: string;
+  warehouseName: string;
+  currentQuantity: number;
 }
 
-interface StockReservation {
+interface ReservationRow {
   id: string;
-  productCode: string;
-  productName: string;
+  shipmentId: string;
+  productId: string;
+  warehouseId: string;
   quantity: number;
   unit: string;
-  reservationType: 'SHIPMENT' | 'MANUAL' | 'ORDER';
-  status: 'ACTIVE' | 'FULFILLED' | 'CANCELLED' | 'EXPIRED';
-  shipment?: {
-    code: string;
-    customerName: string;
-    type: string;
-  };
+  reservationType: string;
+  status: string;
   reservedAt: string;
-  expiresAt?: string;
-  fulfilledAt?: string;
+  expiredAt: string | null;
+  releasedAt: string | null;
+  productCode: string;
+  productName: string;
+  warehouseCode: string;
+  warehouseName: string;
+  shipmentCode: string;
+  cariName: string;
 }
 
-interface InventoryStatistics {
-  totalItems: number;
-  totalValue: number;
-  lowStockItems: number;
-  outOfStockItems: number;
-  reservedItems: number;
-  recentMovements: number;
-  topMovedItems: Array<{
-    productCode: string;
-    productName: string;
-    totalMovement: number;
-  }>;
+const movementTypeLabel: Record<string, string> = {
+  IN: 'Giriş', OUT: 'Çıkış', ADJUSTMENT: 'Düzeltme',
+};
+const movementTypeColor: Record<string, string> = {
+  IN: 'bg-green-100 text-green-700', OUT: 'bg-red-100 text-red-700', ADJUSTMENT: 'bg-amber-100 text-amber-700',
+};
+const reservationStatusLabel: Record<string, string> = {
+  RESERVED: 'Aktif', FULFILLED: 'Karşılandı', CANCELLED: 'İptal', EXPIRED: 'Süresi Doldu',
+};
+const reservationStatusColor: Record<string, string> = {
+  RESERVED: 'bg-blue-100 text-blue-700', FULFILLED: 'bg-green-100 text-green-700',
+  CANCELLED: 'bg-red-100 text-red-700', EXPIRED: 'bg-gray-100 text-gray-700',
+};
+
+function formatNum(n: number): string {
+  return new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(n);
 }
-
-const movementTypeColors = {
-  IN: 'bg-green-100 text-green-800',
-  OUT: 'bg-red-100 text-red-800',
-  ADJUSTMENT: 'bg-yellow-100 text-yellow-800',
-  RESERVED: 'bg-blue-100 text-blue-800',
-  RELEASED: 'bg-purple-100 text-purple-800'
-};
-
-const movementTypeLabels = {
-  IN: 'Giriş',
-  OUT: 'Çıkış',
-  ADJUSTMENT: 'Düzeltme',
-  RESERVED: 'Rezerve',
-  RELEASED: 'Serbest Bırakma'
-};
-
-const reservationStatusColors = {
-  ACTIVE: 'bg-blue-100 text-blue-800',
-  FULFILLED: 'bg-green-100 text-green-800',
-  CANCELLED: 'bg-red-100 text-red-800',
-  EXPIRED: 'bg-gray-100 text-gray-800'
-};
-
-const reservationStatusLabels = {
-  ACTIVE: 'Aktif',
-  FULFILLED: 'Karşılandı',
-  CANCELLED: 'İptal Edildi',
-  EXPIRED: 'Süresi Doldu'
-};
+function formatTL(n: number): string {
+  return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', minimumFractionDigits: 2 }).format(n);
+}
+function formatDate(d: string): string {
+  return new Date(d).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
 
 export default function InventoryPage() {
-  const [activeTab, setActiveTab] = useState<'stock' | 'movements' | 'reservations'>('stock');
-  const [stockItems, setStockItems] = useState<StockItem[]>([]);
-  const [movements, setMovements] = useState<StockMovement[]>([]);
-  const [reservations, setReservations] = useState<StockReservation[]>([]);
-  const [statistics, setStatistics] = useState<InventoryStatistics>({
-    totalItems: 0,
-    totalValue: 0,
-    lowStockItems: 0,
-    outOfStockItems: 0,
-    reservedItems: 0,
-    recentMovements: 0,
-    topMovedItems: []
-  });
+  const [tab, setTab] = useState<TabType>('stock');
+  const [stocks, setStocks] = useState<StockRow[]>([]);
+  const [movements, setMovements] = useState<MovementRow[]>([]);
+  const [reservations, setReservations] = useState<ReservationRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filterCategory, setFilterCategory] = useState<string>('all');
-  const [isCreateStockModalOpen, setIsCreateStockModalOpen] = useState(false);
-  const [isMovementModalOpen, setIsMovementModalOpen] = useState(false);
-  const [newStockItem, setNewStockItem] = useState({
-    productCode: '',
-    productName: '',
-    description: '',
-    category: '',
-    unit: 'KG',
-    currentStock: 0,
-    reorderLevel: 0,
-    maxStockLevel: 0,
-    location: '',
-    unitPrice: 0
-  });
-  const [newMovement, setNewMovement] = useState({
-    productCode: '',
-    type: 'IN' as 'IN' | 'OUT' | 'ADJUSTMENT',
-    quantity: 0,
-    reason: '',
-    notes: '',
-    performedBy: ''
-  });
+  const [search, setSearch] = useState('');
+  const [warehouseFilter, setWarehouseFilter] = useState('ALL');
+  const [movementTypeFilter, setMovementTypeFilter] = useState('ALL');
+  const [reservationStatusFilter, setReservationStatusFilter] = useState('ALL');
+  const [sortField, setSortField] = useState<SortField>('productName');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
+  const [stats, setStats] = useState({ totalRecords: 0, totalQuantity: 0, averageQuantity: 0, lowStockCount: 0 });
+  const [warehouses, setWarehouses] = useState<{ id: string; code: string; name: string }[]>([]);
+  const [products, setProducts] = useState<{ id: string; code: string; name: string; unit: string }[]>([]);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showMovementModal, setShowMovementModal] = useState(false);
+  const [addForm, setAddForm] = useState({ productId: '', warehouseId: '', quantity: '', minLevel: '', maxLevel: '', location: '' });
+  const [movementForm, setMovementForm] = useState({ productId: '', warehouseId: '', type: 'IN', quantity: '', description: '' });
+  const [saving, setSaving] = useState(false);
+  const router = useRouter();
+  const { toast } = useToast();
 
-  // Mock data - Replace with actual API calls
-  const fetchInventoryData = async () => {
+  const loadWarehouses = useCallback(async () => {
+    try {
+      const res = await fetch('/api/definitions/warehouses');
+      const data = await res.json();
+      if (data.success) setWarehouses(data.data || []);
+    } catch { /* ignore */ }
+  }, []);
+
+  const loadProducts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/products?pageSize=500');
+      const data = await res.json();
+      if (data.success) setProducts(data.data || []);
+    } catch { /* ignore */ }
+  }, []);
+
+  const loadStocks = useCallback(async () => {
     try {
       setLoading(true);
-      
-      // Mock statistics
-      setStatistics({
-        totalItems: 1249,
-        totalValue: 2456789.50,
-        lowStockItems: 23,
-        outOfStockItems: 5,
-        reservedItems: 156,
-        recentMovements: 89,
-        topMovedItems: [
-          { productCode: 'PRD001', productName: 'Çimento 50KG', totalMovement: 250 },
-          { productCode: 'PRD002', productName: 'Demir 12mm', totalMovement: 180 },
-          { productCode: 'PRD003', productName: 'İnşaat Kumu', totalMovement: 120 }
-        ]
-      });
-
-      // Mock stock items
-      setStockItems([
-        {
-          id: '1',
-          productCode: 'PRD001',
-          productName: 'Çimento 50KG Portland',
-          description: 'Yüksek kalite çimento',
-          category: 'İnşaat Malzemesi',
-          unit: 'ADET',
-          currentStock: 450,
-          reservedStock: 50,
-          availableStock: 400,
-          reorderLevel: 100,
-          maxStockLevel: 1000,
-          location: 'Depo A-1',
-          lastMovementDate: new Date().toISOString(),
-          totalValue: 45000,
-          unitPrice: 100,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: '2',
-          productCode: 'PRD002',
-          productName: 'Demir 12mm',
-          description: 'Nervürlü inşaat demiri',
-          category: 'Metal',
-          unit: 'TON',
-          currentStock: 25.5,
-          reservedStock: 5.2,
-          availableStock: 20.3,
-          reorderLevel: 10,
-          maxStockLevel: 50,
-          location: 'Depo B-2',
-          lastMovementDate: new Date().toISOString(),
-          totalValue: 765000,
-          unitPrice: 30000,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        }
-      ]);
-
-      // Mock movements
-      setMovements([
-        {
-          id: '1',
-          productCode: 'PRD001',
-          productName: 'Çimento 50KG Portland',
-          type: 'IN',
-          quantity: 100,
-          unit: 'ADET',
-          reason: 'Satın alma',
-          notes: 'Tedarikçi: ABC Şirket',
-          performedBy: 'Ahmet Yılmaz',
-          timestamp: new Date().toISOString(),
-          balanceAfter: 450
-        },
-        {
-          id: '2',
-          productCode: 'PRD002',
-          productName: 'Demir 12mm',
-          type: 'RESERVED',
-          quantity: 5.2,
-          unit: 'TON',
-          reason: 'Sevkiyat rezervasyonu',
-          shipmentCode: 'SHP-2024-001',
-          performedBy: 'Sistem',
-          timestamp: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-          balanceAfter: 20.3
-        }
-      ]);
-
-      // Mock reservations
-      setReservations([
-        {
-          id: '1',
-          productCode: 'PRD002',
-          productName: 'Demir 12mm',
-          quantity: 5.2,
-          unit: 'TON',
-          reservationType: 'SHIPMENT',
-          status: 'ACTIVE',
-          shipment: {
-            code: 'SHP-2024-001',
-            customerName: 'Yapı A.Ş.',
-            type: 'OUTGOING'
-          },
-          reservedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
-        }
-      ]);
-      
-    } catch (error) {
-      console.error('Error fetching inventory data:', error);
-      toast.error('Envanter verileri yüklenirken hata oluştu');
+      const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      if (search) params.set('search', search);
+      if (warehouseFilter !== 'ALL') params.set('warehouseId', warehouseFilter);
+      const res = await fetch('/api/inventory?' + params.toString());
+      const data = await res.json();
+      if (data.success) {
+        setStocks(data.data || []);
+        setStats(data.stats || { totalRecords: 0, totalQuantity: 0, averageQuantity: 0, lowStockCount: 0 });
+      }
+    } catch {
+      toast({ title: 'Hata', description: 'Stok verileri yüklenemedi', variant: 'destructive' });
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, search, warehouseFilter, toast]);
+
+  const loadMovements = useCallback(async () => {
+    try {
+      setLoading(true);
+      const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      if (search) params.set('search', search);
+      if (movementTypeFilter !== 'ALL') params.set('type', movementTypeFilter);
+      const res = await fetch('/api/inventory/movements?' + params.toString());
+      const data = await res.json();
+      if (data.success) setMovements(data.data || []);
+    } catch {
+      toast({ title: 'Hata', description: 'Hareketler yüklenemedi', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  }, [page, search, movementTypeFilter, toast]);
+
+  const loadReservations = useCallback(async () => {
+    try {
+      setLoading(true);
+      const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      if (search) params.set('search', search);
+      if (reservationStatusFilter !== 'ALL') params.set('status', reservationStatusFilter);
+      const res = await fetch('/api/inventory/reservations?' + params.toString());
+      const data = await res.json();
+      if (data.success) setReservations(data.data || []);
+    } catch {
+      toast({ title: 'Hata', description: 'Rezervasyonlar yüklenemedi', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  }, [page, search, reservationStatusFilter, toast]);
+
+  useEffect(() => { loadWarehouses(); loadProducts(); }, [loadWarehouses, loadProducts]);
 
   useEffect(() => {
-    fetchInventoryData();
-  }, []);
+    setPage(1);
+  }, [tab, search, warehouseFilter, movementTypeFilter, reservationStatusFilter]);
 
-  const handleCreateStockItem = async () => {
+  useEffect(() => {
+    if (tab === 'stock') loadStocks();
+    else if (tab === 'movements') loadMovements();
+    else loadReservations();
+  }, [tab, loadStocks, loadMovements, loadReservations]);
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    else { setSortField(field); setSortDir('asc'); }
+  };
+  const SortIcon = ({ field }: { field: SortField }) => {
+    if (sortField !== field) return <ArrowUpDown className="ml-1 h-3 w-3 opacity-50" />;
+    return sortDir === 'asc' ? <ArrowUp className="ml-1 h-3 w-3" /> : <ArrowDown className="ml-1 h-3 w-3" />;
+  };
+
+  const sortedStocks = useMemo(() => {
+    const list = [...stocks];
+    list.sort((a, b) => {
+      let av: any, bv: any;
+      if (sortField === 'productName') { av = a.product?.name || ''; bv = b.product?.name || ''; }
+      else if (sortField === 'warehouseName') { av = a.warehouse?.name || ''; bv = b.warehouse?.name || ''; }
+      else if (sortField === 'quantity') { av = a.quantity; bv = b.quantity; }
+      else { av = a.updatedAt; bv = b.updatedAt; }
+      if (av < bv) return sortDir === 'asc' ? -1 : 1;
+      if (av > bv) return sortDir === 'asc' ? 1 : -1;
+      return 0;
+    });
+    return list;
+  }, [stocks, sortField, sortDir]);
+
+  const handleAddStock = async () => {
+    if (!addForm.productId || !addForm.warehouseId || !addForm.quantity) {
+      toast({ title: 'Hata', description: 'Ürün, depo ve miktar zorunludur', variant: 'destructive' });
+      return;
+    }
+    setSaving(true);
     try {
-      if (!newStockItem.productCode || !newStockItem.productName || !newStockItem.unit) {
-        toast.error('Ürün kodu, adı ve birim zorunludur');
-        return;
-      }
-
-      // Mock API call - replace with actual API
-      toast.success('Stok kalemi başarıyla oluşturuldu');
-      setIsCreateStockModalOpen(false);
-      setNewStockItem({
-        productCode: '',
-        productName: '',
-        description: '',
-        category: '',
-        unit: 'KG',
-        currentStock: 0,
-        reorderLevel: 0,
-        maxStockLevel: 0,
-        location: '',
-        unitPrice: 0
+      const res = await fetch('/api/inventory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: addForm.productId,
+          warehouseId: addForm.warehouseId,
+          quantity: parseFloat(addForm.quantity),
+          minLevel: addForm.minLevel ? parseFloat(addForm.minLevel) : null,
+          maxLevel: addForm.maxLevel ? parseFloat(addForm.maxLevel) : null,
+          location: addForm.location || null,
+        }),
       });
-      fetchInventoryData();
-    } catch (error: any) {
-      console.error('Error creating stock item:', error);
-      toast.error(error.message || 'Stok kalemi oluşturulurken hata oluştu');
+      const data = await res.json();
+      if (data.success) {
+        toast({ title: 'Başarılı', description: 'Stok kaydedildi' });
+        setShowAddModal(false);
+        setAddForm({ productId: '', warehouseId: '', quantity: '', minLevel: '', maxLevel: '', location: '' });
+        loadStocks();
+      } else {
+        toast({ title: 'Hata', description: data.error || 'Kayıt başarısız', variant: 'destructive' });
+      }
+    } catch {
+      toast({ title: 'Hata', description: 'Bağlantı hatası', variant: 'destructive' });
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleCreateMovement = async () => {
+  const handleAddMovement = async () => {
+    if (!movementForm.productId || !movementForm.warehouseId || !movementForm.quantity) {
+      toast({ title: 'Hata', description: 'Ürün, depo ve miktar zorunludur', variant: 'destructive' });
+      return;
+    }
+    setSaving(true);
     try {
-      if (!newMovement.productCode || !newMovement.quantity || !newMovement.type) {
-        toast.error('Ürün kodu, miktar ve hareket tipi zorunludur');
-        return;
-      }
-
-      // Mock API call - replace with actual API
-      toast.success('Stok hareketi başarıyla kaydedildi');
-      setIsMovementModalOpen(false);
-      setNewMovement({
-        productCode: '',
-        type: 'IN',
-        quantity: 0,
-        reason: '',
-        notes: '',
-        performedBy: ''
+      const res = await fetch('/api/inventory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: movementForm.productId,
+          warehouseId: movementForm.warehouseId,
+          quantity: movementForm.type === 'OUT'
+            ? -parseFloat(movementForm.quantity)
+            : parseFloat(movementForm.quantity),
+          adjustmentReason: movementForm.description || 'Manuel hareket',
+        }),
       });
-      fetchInventoryData();
-    } catch (error: any) {
-      console.error('Error creating movement:', error);
-      toast.error(error.message || 'Stok hareketi kaydedilirken hata oluştu');
+      const data = await res.json();
+      if (data.success) {
+        toast({ title: 'Başarılı', description: 'Stok hareketi kaydedildi' });
+        setShowMovementModal(false);
+        setMovementForm({ productId: '', warehouseId: '', type: 'IN', quantity: '', description: '' });
+        if (tab === 'stock') loadStocks();
+        else loadMovements();
+      } else {
+        toast({ title: 'Hata', description: data.error || 'Kayıt başarısız', variant: 'destructive' });
+      }
+    } catch {
+      toast({ title: 'Hata', description: 'Bağlantı hatası', variant: 'destructive' });
+    } finally {
+      setSaving(false);
     }
   };
 
-  const filteredStockItems = stockItems.filter(item => {
-    const matchesSearch = item.productCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         item.productName.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory = filterCategory === 'all' || item.category === filterCategory;
-    return matchesSearch && matchesCategory;
-  });
-
-  const filteredMovements = movements.filter(movement => 
-    movement.productCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    movement.productName.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const filteredReservations = reservations.filter(reservation => 
-    reservation.productCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    reservation.productName.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const totalValue = useMemo(() => {
+    return stocks.reduce((sum, s) => sum + (s.quantity * (s.product?.price || 0)), 0);
+  }, [stocks]);
 
   return (
-    <div className="flex-1 space-y-6 p-6">
+    <div className="flex flex-col gap-6 p-4 md:p-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">Stok & Envanter Yönetimi</h2>
-          <p className="text-muted-foreground">
-            Stok seviyelerini takip edin ve sevkiyat entegrasyonu ile otomatik güncellemeleri yönetin
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">Stok & Envanter</h1>
+          <p className="text-sm text-muted-foreground">Stok seviyelerini, hareketleri ve rezervasyonları yönetin</p>
         </div>
         <div className="flex items-center gap-2">
-          <Dialog open={isCreateStockModalOpen} onOpenChange={setIsCreateStockModalOpen}>
-            <DialogTrigger asChild>
-              <Button className="gap-2">
-                <Plus className="h-4 w-4" />
-                Yeni Ürün
-              </Button>
-            </DialogTrigger>
-          </Dialog>
-          <Dialog open={isMovementModalOpen} onOpenChange={setIsMovementModalOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline" className="gap-2">
-                <ArrowUpDown className="h-4 w-4" />
-                Stok Hareketi
-              </Button>
-            </DialogTrigger>
-          </Dialog>
+          <Button variant="outline" size="sm" onClick={() => { if (tab === 'stock') loadStocks(); else if (tab === 'movements') loadMovements(); else loadReservations(); }} disabled={loading}>
+            <RefreshCw className={'h-4 w-4 mr-1' + (loading ? ' animate-spin' : '')} />
+            Yenile
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setShowMovementModal(true)}>
+            <ArrowUpDown className="h-4 w-4 mr-1" />
+            Stok Hareketi
+          </Button>
+          <Button size="sm" onClick={() => setShowAddModal(true)}>
+            <Plus className="h-4 w-4 mr-1" />
+            Stok Ekle
+          </Button>
         </div>
       </div>
 
-      {/* Statistics Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Toplam Ürün</CardTitle>
-            <Package className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{statistics.totalItems.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">
-              Değer: ₺{statistics.totalValue.toLocaleString()}
-            </p>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Düşük Stok</CardTitle>
-            <TrendingDown className="h-4 w-4 text-red-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-600">{statistics.lowStockItems}</div>
-            <p className="text-xs text-muted-foreground">
-              Kritik seviye altında
-            </p>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Rezerve Edilen</CardTitle>
-            <Lock className="h-4 w-4 text-blue-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-blue-600">{statistics.reservedItems}</div>
-            <p className="text-xs text-muted-foreground">
-              Sevkiyat için ayrıldı
-            </p>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Son Hareketler</CardTitle>
-            <TrendingUp className="h-4 w-4 text-green-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-600">{statistics.recentMovements}</div>
-            <p className="text-xs text-muted-foreground">
-              Son 7 gün
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Top Moved Items */}
-      {statistics.topMovedItems.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5" />
-              En Çok Hareket Eden Ürünler
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {statistics.topMovedItems.map((item, index) => (
-                <div key={item.productCode} className="flex items-center gap-3 p-3 border rounded-lg">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white ${
-                    index === 0 ? 'bg-yellow-500' : index === 1 ? 'bg-gray-400' : 'bg-orange-500'
-                  }`}>
-                    {index + 1}
-                  </div>
-                  <div className="flex-1">
-                    <div className="font-medium">{item.productName}</div>
-                    <div className="text-sm text-muted-foreground">{item.productCode}</div>
-                  </div>
-                  <div className="font-bold text-blue-600">{item.totalMovement}</div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Tab Navigation */}
-      <div className="flex space-x-1 bg-muted p-1 rounded-lg w-fit">
-        <Button
-          variant={activeTab === 'stock' ? 'default' : 'ghost'}
-          size="sm"
-          onClick={() => setActiveTab('stock')}
-        >
-          <Package className="h-4 w-4 mr-2" />
-          Stok Durumu
-        </Button>
-        <Button
-          variant={activeTab === 'movements' ? 'default' : 'ghost'}
-          size="sm"
-          onClick={() => setActiveTab('movements')}
-        >
-          <ArrowUpDown className="h-4 w-4 mr-2" />
-          Hareketler
-        </Button>
-        <Button
-          variant={activeTab === 'reservations' ? 'default' : 'ghost'}
-          size="sm"
-          onClick={() => setActiveTab('reservations')}
-        >
-          <Lock className="h-4 w-4 mr-2" />
-          Rezervasyonlar
-        </Button>
-      </div>
-
-      {/* Content based on active tab */}
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            {activeTab === 'stock' && 'Stok Durumu'}
-            {activeTab === 'movements' && 'Stok Hareketleri'}
-            {activeTab === 'reservations' && 'Stok Rezervasyonları'}
-          </CardTitle>
-          <CardDescription>
-            {activeTab === 'stock' && 'Ürün stoklarını görüntüleyin ve yönetin'}
-            {activeTab === 'movements' && 'Stok giriş, çıkış ve düzeltme hareketleri'}
-            {activeTab === 'reservations' && 'Sevkiyat için rezerve edilen stoklar'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {/* Search and Filter */}
-          <div className="flex gap-4 mb-6">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder={
-                    activeTab === 'stock' ? 'Ürün kodu veya adı ara...' :
-                    activeTab === 'movements' ? 'Ürün veya hareket ara...' :
-                    'Rezervasyon ara...'
-                  }
-                  className="pl-10"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
+        <Card className="border-l-4 border-l-blue-500">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground">Toplam Kalem</p>
+                <p className="text-2xl font-semibold">{stats.totalRecords}</p>
               </div>
+              <Package className="h-8 w-8 text-blue-500 opacity-80" />
             </div>
-            {activeTab === 'stock' && (
-              <Select value={filterCategory} onValueChange={setFilterCategory}>
-                <SelectTrigger className="w-[200px]">
-                  <SelectValue placeholder="Kategori" />
-                </SelectTrigger>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-green-500">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground">Toplam Miktar</p>
+                <p className="text-2xl font-semibold">{formatNum(stats.totalQuantity)}</p>
+              </div>
+              <Box className="h-8 w-8 text-green-500 opacity-80" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-purple-500">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground">Toplam Değer</p>
+                <p className="text-lg font-semibold text-purple-600">{formatTL(totalValue)}</p>
+              </div>
+              <TrendingUp className="h-8 w-8 text-purple-500 opacity-80" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-red-500">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground">Düşük Stok</p>
+                <p className="text-2xl font-semibold text-red-600">{stats.lowStockCount}</p>
+              </div>
+              <AlertTriangle className="h-8 w-8 text-red-500 opacity-80" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-indigo-500">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground">Depo Sayısı</p>
+                <p className="text-2xl font-semibold">{warehouses.length}</p>
+              </div>
+              <WarehouseIcon className="h-8 w-8 text-indigo-500 opacity-80" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex space-x-1 bg-muted p-1 rounded-lg w-fit">
+        {([
+          { key: 'stock' as TabType, label: 'Stok Durumu', icon: Package },
+          { key: 'movements' as TabType, label: 'Hareketler', icon: ArrowUpDown },
+          { key: 'reservations' as TabType, label: 'Rezervasyonlar', icon: Lock },
+        ]).map(t => (
+          <Button key={t.key} variant={tab === t.key ? 'default' : 'ghost'} size="sm" onClick={() => setTab(t.key)}>
+            <t.icon className="h-4 w-4 mr-1.5" />
+            {t.label}
+          </Button>
+        ))}
+      </div>
+
+      {/* Content */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-col md:flex-row md:items-center gap-3">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input placeholder="Ürün kodu veya adı ara..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
+            </div>
+            {tab === 'stock' && (
+              <Select value={warehouseFilter} onValueChange={v => setWarehouseFilter(v)}>
+                <SelectTrigger className="w-[180px]"><SelectValue placeholder="Depo" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Tüm Kategoriler</SelectItem>
-                  <SelectItem value="İnşaat Malzemesi">İnşaat Malzemesi</SelectItem>
-                  <SelectItem value="Metal">Metal</SelectItem>
-                  <SelectItem value="Kimyasal">Kimyasal</SelectItem>
+                  <SelectItem value="ALL">Tüm Depolar</SelectItem>
+                  {warehouses.map(w => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             )}
+            {tab === 'movements' && (
+              <Select value={movementTypeFilter} onValueChange={v => setMovementTypeFilter(v)}>
+                <SelectTrigger className="w-[160px]"><SelectValue placeholder="Tür" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Tüm Türler</SelectItem>
+                  <SelectItem value="IN">Giriş</SelectItem>
+                  <SelectItem value="OUT">Çıkış</SelectItem>
+                  <SelectItem value="ADJUSTMENT">Düzeltme</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+            {tab === 'reservations' && (
+              <Select value={reservationStatusFilter} onValueChange={v => setReservationStatusFilter(v)}>
+                <SelectTrigger className="w-[160px]"><SelectValue placeholder="Durum" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Tüm Durumlar</SelectItem>
+                  <SelectItem value="RESERVED">Aktif</SelectItem>
+                  <SelectItem value="FULFILLED">Karşılandı</SelectItem>
+                  <SelectItem value="CANCELLED">İptal</SelectItem>
+                  <SelectItem value="EXPIRED">Süresi Doldu</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+            <div className="ml-auto text-sm text-muted-foreground">
+              {tab === 'stock' ? stocks.length : tab === 'movements' ? movements.length : reservations.length} sonuç
+            </div>
           </div>
-
-          {/* Table */}
-          <div className="rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {activeTab === 'stock' && (
-                    <>
-                      <TableHead>Ürün</TableHead>
-                      <TableHead>Kategori</TableHead>
-                      <TableHead>Mevcut Stok</TableHead>
-                      <TableHead>Rezerve</TableHead>
-                      <TableHead>Kullanılabilir</TableHead>
-                      <TableHead>Min. Seviye</TableHead>
-                      <TableHead>Değer</TableHead>
-                      <TableHead>Durum</TableHead>
-                      <TableHead>İşlemler</TableHead>
-                    </>
-                  )}
-                  {activeTab === 'movements' && (
-                    <>
-                      <TableHead>Ürün</TableHead>
-                      <TableHead>Hareket</TableHead>
-                      <TableHead>Miktar</TableHead>
-                      <TableHead>Sebep</TableHead>
-                      <TableHead>Sevkiyat</TableHead>
-                      <TableHead>Yapan</TableHead>
-                      <TableHead>Tarih</TableHead>
-                      <TableHead>Kalan</TableHead>
-                    </>
-                  )}
-                  {activeTab === 'reservations' && (
-                    <>
-                      <TableHead>Ürün</TableHead>
-                      <TableHead>Miktar</TableHead>
-                      <TableHead>Rezervasyon</TableHead>
-                      <TableHead>Sevkiyat</TableHead>
-                      <TableHead>Durum</TableHead>
-                      <TableHead>Rezerve Tarihi</TableHead>
-                      <TableHead>Bitiş</TableHead>
-                      <TableHead>İşlemler</TableHead>
-                    </>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
-                  <TableRow>
-                    <TableCell colSpan={9} className="text-center py-8">
-                      <div className="flex items-center justify-center">
-                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
-                        <span className="ml-2">Yükleniyor...</span>
-                      </div>
-                    </TableCell>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            {tab === 'stock' && (
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/50">
+                    <TableHead className="w-[100px]"><span className="font-semibold text-xs uppercase tracking-wider">Ürün Kodu</span></TableHead>
+                    <TableHead>
+                      <button onClick={() => handleSort('productName')} className="flex items-center font-semibold text-xs uppercase tracking-wider hover:text-foreground">
+                        Ürün Adı <SortIcon field="productName" />
+                      </button>
+                    </TableHead>
+                    <TableHead>
+                      <button onClick={() => handleSort('warehouseName')} className="flex items-center font-semibold text-xs uppercase tracking-wider hover:text-foreground">
+                        Depo <SortIcon field="warehouseName" />
+                      </button>
+                    </TableHead>
+                    <TableHead className="text-right">
+                      <button onClick={() => handleSort('quantity')} className="flex items-center justify-end w-full font-semibold text-xs uppercase tracking-wider hover:text-foreground">
+                        Miktar <SortIcon field="quantity" />
+                      </button>
+                    </TableHead>
+                    <TableHead className="text-right"><span className="font-semibold text-xs uppercase tracking-wider">Min</span></TableHead>
+                    <TableHead className="text-right"><span className="font-semibold text-xs uppercase tracking-wider">Maks</span></TableHead>
+                    <TableHead className="text-center"><span className="font-semibold text-xs uppercase tracking-wider">Konum</span></TableHead>
+                    <TableHead className="text-center"><span className="font-semibold text-xs uppercase tracking-wider">Durum</span></TableHead>
+                    <TableHead className="text-right"><span className="font-semibold text-xs uppercase tracking-wider">Değer</span></TableHead>
+                    <TableHead className="w-[50px]" />
                   </TableRow>
-                ) : (
-                  <>
-                    {/* Stock Items */}
-                    {activeTab === 'stock' && filteredStockItems.map((item) => (
-                      <TableRow key={item.id}>
+                </TableHeader>
+                <TableBody>
+                  {loading ? (
+                    Array.from({ length: 6 }).map((_, i) => (
+                      <TableRow key={i}>{Array.from({ length: 10 }).map((_, j) => <TableCell key={j}><div className="h-4 bg-muted animate-pulse rounded w-full" /></TableCell>)}</TableRow>
+                    ))
+                  ) : sortedStocks.length === 0 ? (
+                    <TableRow><TableCell colSpan={10} className="text-center py-12"><Package className="h-12 w-12 mx-auto mb-3 text-muted-foreground/40" /><p className="text-muted-foreground">Stok kaydı bulunamadı</p></TableCell></TableRow>
+                  ) : sortedStocks.map(s => {
+                    const isLow = s.minLevel != null && s.quantity <= s.minLevel;
+                    const value = s.quantity * (s.product?.price || 0);
+                    return (
+                      <TableRow key={s.id} className="group hover:bg-muted/50 transition-colors">
+                        <TableCell><span className="font-mono text-sm font-medium text-primary">{s.product?.code || '—'}</span></TableCell>
                         <TableCell>
                           <div>
-                            <div className="font-medium">{item.productName}</div>
-                            <div className="text-sm text-muted-foreground">{item.productCode}</div>
-                            {item.description && (
-                              <div className="text-xs text-muted-foreground">{item.description}</div>
-                            )}
+                            <p className="font-medium">{s.product?.name || '—'}</p>
+                            {s.product?.category && <p className="text-xs text-muted-foreground">{s.product.category}</p>}
                           </div>
                         </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{item.category || 'Kategorisiz'}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <div className="font-medium">{item.currentStock.toLocaleString()} {item.unit}</div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="text-blue-600 font-medium">
-                            {item.reservedStock.toLocaleString()} {item.unit}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="font-medium">{item.availableStock.toLocaleString()} {item.unit}</div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="text-orange-600">{item.reorderLevel.toLocaleString()} {item.unit}</div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="font-medium">₺{item.totalValue.toLocaleString()}</div>
-                          <div className="text-xs text-muted-foreground">
-                            ₺{item.unitPrice.toLocaleString()}/{item.unit}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {item.availableStock <= item.reorderLevel ? (
-                            <Badge className="bg-red-100 text-red-800">
-                              <AlertTriangle className="h-3 w-3 mr-1" />
-                              Düşük Stok
-                            </Badge>
-                          ) : item.availableStock === 0 ? (
-                            <Badge className="bg-gray-100 text-gray-800">
-                              Stokta Yok
-                            </Badge>
+                        <TableCell><Badge variant="outline">{s.warehouse?.name || '—'}</Badge></TableCell>
+                        <TableCell className="text-right"><span className={'font-semibold tabular-nums ' + (isLow ? 'text-red-600' : '')}>{formatNum(s.quantity)} {s.unit}</span></TableCell>
+                        <TableCell className="text-right text-sm text-muted-foreground">{s.minLevel != null ? formatNum(s.minLevel) : '—'}</TableCell>
+                        <TableCell className="text-right text-sm text-muted-foreground">{s.maxLevel != null ? formatNum(s.maxLevel) : '—'}</TableCell>
+                        <TableCell className="text-center text-sm">{s.location || '—'}</TableCell>
+                        <TableCell className="text-center">
+                          {s.quantity === 0 ? (
+                            <Badge variant="secondary" className="bg-gray-100 text-gray-700 text-xs">Stokta Yok</Badge>
+                          ) : isLow ? (
+                            <Badge variant="secondary" className="bg-red-100 text-red-700 text-xs"><AlertTriangle className="h-3 w-3 mr-1" />Düşük</Badge>
                           ) : (
-                            <Badge className="bg-green-100 text-green-800">
-                              <CheckCircle className="h-3 w-3 mr-1" />
-                              Normal
-                            </Badge>
+                            <Badge variant="secondary" className="bg-green-100 text-green-700 text-xs">Normal</Badge>
                           )}
                         </TableCell>
+                        <TableCell className="text-right"><span className="font-semibold tabular-nums">{formatTL(value)}</span></TableCell>
                         <TableCell>
-                          <div className="flex items-center gap-2">
-                            <Button variant="outline" size="sm">
-                              <Eye className="h-4 w-4" />
-                            </Button>
-                            <Button variant="outline" size="sm">
-                              <Edit className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-
-                    {/* Movements */}
-                    {activeTab === 'movements' && filteredMovements.map((movement) => (
-                      <TableRow key={movement.id}>
-                        <TableCell>
-                          <div>
-                            <div className="font-medium">{movement.productName}</div>
-                            <div className="text-sm text-muted-foreground">{movement.productCode}</div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge className={movementTypeColors[movement.type]}>
-                            {movementTypeLabels[movement.type]}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <div className={`font-medium ${
-                            movement.type === 'OUT' ? 'text-red-600' : 'text-green-600'
-                          }`}>
-                            {movement.type === 'OUT' ? '-' : '+'}{movement.quantity.toLocaleString()} {movement.unit}
-                          </div>
-                        </TableCell>
-                        <TableCell>{movement.reason || '-'}</TableCell>
-                        <TableCell>
-                          {movement.shipmentCode ? (
-                            <Badge variant="outline">{movement.shipmentCode}</Badge>
-                          ) : (
-                            '-'
-                          )}
-                        </TableCell>
-                        <TableCell>{movement.performedBy || 'Sistem'}</TableCell>
-                        <TableCell>
-                          {format(new Date(movement.timestamp), 'dd.MM.yyyy HH:mm', { locale: tr })}
-                        </TableCell>
-                        <TableCell>
-                          <div className="font-medium">{movement.balanceAfter.toLocaleString()} {movement.unit}</div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-
-                    {/* Reservations */}
-                    {activeTab === 'reservations' && filteredReservations.map((reservation) => (
-                      <TableRow key={reservation.id}>
-                        <TableCell>
-                          <div>
-                            <div className="font-medium">{reservation.productName}</div>
-                            <div className="text-sm text-muted-foreground">{reservation.productCode}</div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="font-medium text-blue-600">
-                            {reservation.quantity.toLocaleString()} {reservation.unit}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="capitalize">
-                            {reservation.reservationType.toLowerCase()}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {reservation.shipment ? (
-                            <div>
-                              <div className="font-medium">{reservation.shipment.code}</div>
-                              <div className="text-sm text-muted-foreground">
-                                {reservation.shipment.customerName}
-                              </div>
-                            </div>
-                          ) : (
-                            '-'
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge className={reservationStatusColors[reservation.status]}>
-                            {reservationStatusLabels[reservation.status]}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {format(new Date(reservation.reservedAt), 'dd.MM.yyyy HH:mm', { locale: tr })}
-                        </TableCell>
-                        <TableCell>
-                          {reservation.expiresAt ? 
-                            format(new Date(reservation.expiresAt), 'dd.MM.yyyy', { locale: tr }) : 
-                            '-'
-                          }
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2">
-                            <Button variant="outline" size="sm">
-                              <Eye className="h-4 w-4" />
-                            </Button>
-                            {reservation.status === 'ACTIVE' && (
-                              <Button variant="outline" size="sm">
-                                İptal
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
+                                <MoreHorizontal className="h-4 w-4" />
                               </Button>
-                            )}
-                          </div>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => { setMovementForm({ productId: s.productId, warehouseId: s.warehouseId, type: 'IN', quantity: '', description: '' }); setShowMovementModal(true); }}>
+                                <TrendingUp className="h-4 w-4 mr-2" /> Giriş Yap
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => { setMovementForm({ productId: s.productId, warehouseId: s.warehouseId, type: 'OUT', quantity: '', description: '' }); setShowMovementModal(true); }}>
+                                <TrendingDown className="h-4 w-4 mr-2" /> Çıkış Yap
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </TableCell>
                       </TableRow>
-                    ))}
-                  </>
-                )}
-                
-                {/* Empty state */}
-                {!loading && (
-                  (activeTab === 'stock' && filteredStockItems.length === 0) ||
-                  (activeTab === 'movements' && filteredMovements.length === 0) ||
-                  (activeTab === 'reservations' && filteredReservations.length === 0)
-                ) && (
-                  <TableRow>
-                    <TableCell colSpan={9} className="text-center py-8">
-                      <div className="flex flex-col items-center">
-                        <Package2 className="h-12 w-12 text-muted-foreground mb-4" />
-                        <p className="text-muted-foreground">Kayıt bulunmuyor</p>
-                      </div>
-                    </TableCell>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+
+            {tab === 'movements' && (
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/50">
+                    <TableHead><span className="font-semibold text-xs uppercase tracking-wider">Ürün</span></TableHead>
+                    <TableHead><span className="font-semibold text-xs uppercase tracking-wider">Depo</span></TableHead>
+                    <TableHead className="text-center"><span className="font-semibold text-xs uppercase tracking-wider">Tür</span></TableHead>
+                    <TableHead className="text-right"><span className="font-semibold text-xs uppercase tracking-wider">Miktar</span></TableHead>
+                    <TableHead><span className="font-semibold text-xs uppercase tracking-wider">Açıklama</span></TableHead>
+                    <TableHead><span className="font-semibold text-xs uppercase tracking-wider">Referans</span></TableHead>
+                    <TableHead><span className="font-semibold text-xs uppercase tracking-wider">Tarih</span></TableHead>
+                    <TableHead className="text-right"><span className="font-semibold text-xs uppercase tracking-wider">Mevcut</span></TableHead>
                   </TableRow>
-                )}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {loading ? (
+                    Array.from({ length: 6 }).map((_, i) => (
+                      <TableRow key={i}>{Array.from({ length: 8 }).map((_, j) => <TableCell key={j}><div className="h-4 bg-muted animate-pulse rounded w-full" /></TableCell>)}</TableRow>
+                    ))
+                  ) : movements.length === 0 ? (
+                    <TableRow><TableCell colSpan={8} className="text-center py-12"><ArrowUpDown className="h-12 w-12 mx-auto mb-3 text-muted-foreground/40" /><p className="text-muted-foreground">Stok hareketi bulunamadı</p></TableCell></TableRow>
+                  ) : movements.map(m => (
+                    <TableRow key={m.id} className="hover:bg-muted/50 transition-colors">
+                      <TableCell>
+                        <div>
+                          <p className="font-medium">{m.productName || '—'}</p>
+                          <p className="text-xs text-muted-foreground font-mono">{m.productCode || ''}</p>
+                        </div>
+                      </TableCell>
+                      <TableCell><Badge variant="outline">{m.warehouseName || '—'}</Badge></TableCell>
+                      <TableCell className="text-center">
+                        <Badge variant="secondary" className={movementTypeColor[m.type] || 'bg-gray-100 text-gray-700'}>
+                          {movementTypeLabel[m.type] || m.type}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <span className={'font-semibold tabular-nums ' + (m.type === 'OUT' ? 'text-red-600' : m.type === 'IN' ? 'text-green-600' : 'text-amber-600')}>
+                          {m.type === 'OUT' ? '-' : m.type === 'IN' ? '+' : ''}{formatNum(m.quantity)} {m.productUnit || ''}
+                        </span>
+                      </TableCell>
+                      <TableCell className="max-w-[200px] truncate text-sm">{m.description || '—'}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{m.reference || '—'}</TableCell>
+                      <TableCell className="text-sm">{formatDate(m.createdAt)}</TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums">{m.currentQuantity != null ? formatNum(m.currentQuantity) : '—'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+
+            {tab === 'reservations' && (
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/50">
+                    <TableHead><span className="font-semibold text-xs uppercase tracking-wider">Ürün</span></TableHead>
+                    <TableHead><span className="font-semibold text-xs uppercase tracking-wider">Depo</span></TableHead>
+                    <TableHead className="text-right"><span className="font-semibold text-xs uppercase tracking-wider">Miktar</span></TableHead>
+                    <TableHead><span className="font-semibold text-xs uppercase tracking-wider">Sevkiyat</span></TableHead>
+                    <TableHead><span className="font-semibold text-xs uppercase tracking-wider">Cari</span></TableHead>
+                    <TableHead className="text-center"><span className="font-semibold text-xs uppercase tracking-wider">Durum</span></TableHead>
+                    <TableHead><span className="font-semibold text-xs uppercase tracking-wider">Rezerve Tarihi</span></TableHead>
+                    <TableHead><span className="font-semibold text-xs uppercase tracking-wider">Bitiş</span></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {loading ? (
+                    Array.from({ length: 6 }).map((_, i) => (
+                      <TableRow key={i}>{Array.from({ length: 8 }).map((_, j) => <TableCell key={j}><div className="h-4 bg-muted animate-pulse rounded w-full" /></TableCell>)}</TableRow>
+                    ))
+                  ) : reservations.length === 0 ? (
+                    <TableRow><TableCell colSpan={8} className="text-center py-12"><Lock className="h-12 w-12 mx-auto mb-3 text-muted-foreground/40" /><p className="text-muted-foreground">Rezervasyon bulunamadı</p></TableCell></TableRow>
+                  ) : reservations.map(r => (
+                    <TableRow key={r.id} className="hover:bg-muted/50 transition-colors">
+                      <TableCell>
+                        <div>
+                          <p className="font-medium">{r.productName || '—'}</p>
+                          <p className="text-xs text-muted-foreground font-mono">{r.productCode || ''}</p>
+                        </div>
+                      </TableCell>
+                      <TableCell><Badge variant="outline">{r.warehouseName || '—'}</Badge></TableCell>
+                      <TableCell className="text-right"><span className="font-semibold tabular-nums text-blue-600">{formatNum(r.quantity)} {r.unit}</span></TableCell>
+                      <TableCell><span className="font-mono text-sm">{r.shipmentCode || '—'}</span></TableCell>
+                      <TableCell className="text-sm">{r.cariName || '—'}</TableCell>
+                      <TableCell className="text-center">
+                        <Badge variant="secondary" className={reservationStatusColor[r.status] || 'bg-gray-100 text-gray-700'}>
+                          {reservationStatusLabel[r.status] || r.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-sm">{formatDate(r.reservedAt)}</TableCell>
+                      <TableCell className="text-sm">{r.expiredAt ? formatDate(r.expiredAt) : '—'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
           </div>
         </CardContent>
       </Card>
 
-      {/* Create Stock Item Modal */}
-      <Dialog open={isCreateStockModalOpen} onOpenChange={setIsCreateStockModalOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Yeni Stok Kalemi Ekle</DialogTitle>
-            <DialogDescription>
-              Envantere yeni bir ürün ekleyin ve başlangıç stok bilgilerini girin
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="productCode">Ürün Kodu*</Label>
-                <Input
-                  id="productCode"
-                  value={newStockItem.productCode}
-                  onChange={(e) => setNewStockItem(prev => ({ ...prev, productCode: e.target.value }))}
-                  placeholder="PRD001"
-                />
+      {/* Add Stock Modal */}
+      <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader><DialogTitle>Stok Ekle / Güncelle</DialogTitle></DialogHeader>
+          <div className="grid gap-4 py-2">
+            <div className="grid gap-2">
+              <Label>Ürün</Label>
+              <Select value={addForm.productId} onValueChange={v => setAddForm(f => ({ ...f, productId: v }))}>
+                <SelectTrigger><SelectValue placeholder="Ürün seçin" /></SelectTrigger>
+                <SelectContent>
+                  {products.map(p => <SelectItem key={p.id} value={p.id}>{p.code} - {p.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label>Depo</Label>
+              <Select value={addForm.warehouseId} onValueChange={v => setAddForm(f => ({ ...f, warehouseId: v }))}>
+                <SelectTrigger><SelectValue placeholder="Depo seçin" /></SelectTrigger>
+                <SelectContent>
+                  {warehouses.map(w => <SelectItem key={w.id} value={w.id}>{w.code} - {w.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="grid gap-2">
+                <Label>Miktar</Label>
+                <Input type="number" value={addForm.quantity} onChange={e => setAddForm(f => ({ ...f, quantity: e.target.value }))} placeholder="0" />
               </div>
-              <div>
-                <Label htmlFor="unit">Birim*</Label>
-                <Select
-                  value={newStockItem.unit}
-                  onValueChange={(value) => setNewStockItem(prev => ({ ...prev, unit: value }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ADET">Adet</SelectItem>
-                    <SelectItem value="KG">Kilogram</SelectItem>
-                    <SelectItem value="TON">Ton</SelectItem>
-                    <SelectItem value="LITRE">Litre</SelectItem>
-                    <SelectItem value="M2">Metrekare</SelectItem>
-                    <SelectItem value="M3">Metreküp</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="grid gap-2">
+                <Label>Min Seviye</Label>
+                <Input type="number" value={addForm.minLevel} onChange={e => setAddForm(f => ({ ...f, minLevel: e.target.value }))} placeholder="—" />
+              </div>
+              <div className="grid gap-2">
+                <Label>Maks Seviye</Label>
+                <Input type="number" value={addForm.maxLevel} onChange={e => setAddForm(f => ({ ...f, maxLevel: e.target.value }))} placeholder="—" />
               </div>
             </div>
-            <div>
-              <Label htmlFor="productName">Ürün Adı*</Label>
-              <Input
-                id="productName"
-                value={newStockItem.productName}
-                onChange={(e) => setNewStockItem(prev => ({ ...prev, productName: e.target.value }))}
-                placeholder="Ürün adını girin"
-              />
-            </div>
-            <div>
-              <Label htmlFor="description">Açıklama</Label>
-              <Textarea
-                id="description"
-                value={newStockItem.description}
-                onChange={(e) => setNewStockItem(prev => ({ ...prev, description: e.target.value }))}
-                placeholder="Ürün açıklaması"
-                rows={2}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="category">Kategori</Label>
-                <Input
-                  id="category"
-                  value={newStockItem.category}
-                  onChange={(e) => setNewStockItem(prev => ({ ...prev, category: e.target.value }))}
-                  placeholder="İnşaat Malzemesi"
-                />
-              </div>
-              <div>
-                <Label htmlFor="location">Konum</Label>
-                <Input
-                  id="location"
-                  value={newStockItem.location}
-                  onChange={(e) => setNewStockItem(prev => ({ ...prev, location: e.target.value }))}
-                  placeholder="Depo A-1"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-4">
-              <div>
-                <Label htmlFor="currentStock">Başlangıç Stok</Label>
-                <Input
-                  id="currentStock"
-                  type="number"
-                  value={newStockItem.currentStock}
-                  onChange={(e) => setNewStockItem(prev => ({ ...prev, currentStock: parseFloat(e.target.value) || 0 }))}
-                  step="0.1"
-                  min="0"
-                />
-              </div>
-              <div>
-                <Label htmlFor="reorderLevel">Min. Seviye</Label>
-                <Input
-                  id="reorderLevel"
-                  type="number"
-                  value={newStockItem.reorderLevel}
-                  onChange={(e) => setNewStockItem(prev => ({ ...prev, reorderLevel: parseFloat(e.target.value) || 0 }))}
-                  step="0.1"
-                  min="0"
-                />
-              </div>
-              <div>
-                <Label htmlFor="maxStockLevel">Maks. Seviye</Label>
-                <Input
-                  id="maxStockLevel"
-                  type="number"
-                  value={newStockItem.maxStockLevel}
-                  onChange={(e) => setNewStockItem(prev => ({ ...prev, maxStockLevel: parseFloat(e.target.value) || 0 }))}
-                  step="0.1"
-                  min="0"
-                />
-              </div>
-            </div>
-            <div>
-              <Label htmlFor="unitPrice">Birim Fiyat (₺)</Label>
-              <Input
-                id="unitPrice"
-                type="number"
-                value={newStockItem.unitPrice}
-                onChange={(e) => setNewStockItem(prev => ({ ...prev, unitPrice: parseFloat(e.target.value) || 0 }))}
-                step="0.01"
-                min="0"
-              />
+            <div className="grid gap-2">
+              <Label>Konum</Label>
+              <Input value={addForm.location} onChange={e => setAddForm(f => ({ ...f, location: e.target.value }))} placeholder="Ör: Raf A-1" />
             </div>
           </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setIsCreateStockModalOpen(false)}>
-              İptal
-            </Button>
-            <Button onClick={handleCreateStockItem}>
-              Ürün Oluştur
-            </Button>
-          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAddModal(false)}>İptal</Button>
+            <Button onClick={handleAddStock} disabled={saving}>{saving ? 'Kaydediliyor...' : 'Kaydet'}</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Create Movement Modal */}
-      <Dialog open={isMovementModalOpen} onOpenChange={setIsMovementModalOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Yeni Stok Hareketi</DialogTitle>
-            <DialogDescription>
-              Manuel stok giriş, çıkış veya düzeltme işlemi yapın
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div>
-              <Label htmlFor="movementProductCode">Ürün Kodu*</Label>
-              <Input
-                id="movementProductCode"
-                value={newMovement.productCode}
-                onChange={(e) => setNewMovement(prev => ({ ...prev, productCode: e.target.value }))}
-                placeholder="PRD001"
-              />
+      {/* Movement Modal */}
+      <Dialog open={showMovementModal} onOpenChange={setShowMovementModal}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader><DialogTitle>Stok Hareketi</DialogTitle></DialogHeader>
+          <div className="grid gap-4 py-2">
+            <div className="grid gap-2">
+              <Label>Hareket Türü</Label>
+              <Select value={movementForm.type} onValueChange={v => setMovementForm(f => ({ ...f, type: v }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="IN">Giriş (Stok Artışı)</SelectItem>
+                  <SelectItem value="OUT">Çıkış (Stok Azalışı)</SelectItem>
+                  <SelectItem value="ADJUSTMENT">Düzeltme (Sayım Farkı)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="movementType">Hareket Tipi*</Label>
-                <Select
-                  value={newMovement.type}
-                  onValueChange={(value) => setNewMovement(prev => ({ ...prev, type: value as any }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="IN">Giriş</SelectItem>
-                    <SelectItem value="OUT">Çıkış</SelectItem>
-                    <SelectItem value="ADJUSTMENT">Düzeltme</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="movementQuantity">Miktar*</Label>
-                <Input
-                  id="movementQuantity"
-                  type="number"
-                  value={newMovement.quantity}
-                  onChange={(e) => setNewMovement(prev => ({ ...prev, quantity: parseFloat(e.target.value) || 0 }))}
-                  step="0.1"
-                  min="0"
-                />
-              </div>
+            <div className="grid gap-2">
+              <Label>Ürün</Label>
+              <Select value={movementForm.productId} onValueChange={v => setMovementForm(f => ({ ...f, productId: v }))}>
+                <SelectTrigger><SelectValue placeholder="Ürün seçin" /></SelectTrigger>
+                <SelectContent>
+                  {products.map(p => <SelectItem key={p.id} value={p.id}>{p.code} - {p.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
-            <div>
-              <Label htmlFor="movementReason">Sebep</Label>
-              <Input
-                id="movementReason"
-                value={newMovement.reason}
-                onChange={(e) => setNewMovement(prev => ({ ...prev, reason: e.target.value }))}
-                placeholder="Satın alma, satış, sayım farkı..."
-              />
+            <div className="grid gap-2">
+              <Label>Depo</Label>
+              <Select value={movementForm.warehouseId} onValueChange={v => setMovementForm(f => ({ ...f, warehouseId: v }))}>
+                <SelectTrigger><SelectValue placeholder="Depo seçin" /></SelectTrigger>
+                <SelectContent>
+                  {warehouses.map(w => <SelectItem key={w.id} value={w.id}>{w.code} - {w.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
-            <div>
-              <Label htmlFor="movementNotes">Notlar</Label>
-              <Textarea
-                id="movementNotes"
-                value={newMovement.notes}
-                onChange={(e) => setNewMovement(prev => ({ ...prev, notes: e.target.value }))}
-                placeholder="Ek açıklamalar"
-                rows={2}
-              />
+            <div className="grid gap-2">
+              <Label>Miktar</Label>
+              <Input type="number" value={movementForm.quantity} onChange={e => setMovementForm(f => ({ ...f, quantity: e.target.value }))} placeholder="0" />
             </div>
-            <div>
-              <Label htmlFor="performedBy">İşlemi Yapan</Label>
-              <Input
-                id="performedBy"
-                value={newMovement.performedBy}
-                onChange={(e) => setNewMovement(prev => ({ ...prev, performedBy: e.target.value }))}
-                placeholder="Ad Soyad"
-              />
+            <div className="grid gap-2">
+              <Label>Açıklama</Label>
+              <Textarea value={movementForm.description} onChange={e => setMovementForm(f => ({ ...f, description: e.target.value }))} placeholder="Hareket açıklaması..." rows={2} />
             </div>
           </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setIsMovementModalOpen(false)}>
-              İptal
-            </Button>
-            <Button onClick={handleCreateMovement}>
-              Hareket Kaydet
-            </Button>
-          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowMovementModal(false)}>İptal</Button>
+            <Button onClick={handleAddMovement} disabled={saving}>{saving ? 'Kaydediliyor...' : 'Kaydet'}</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
