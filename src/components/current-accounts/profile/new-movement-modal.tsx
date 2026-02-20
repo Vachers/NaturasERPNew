@@ -116,35 +116,32 @@ export default function NewMovementModal({
     setIsLoading(true);
     
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      // Map frontend type to DB type
+      const dbType = formData.type === MovementType.CREDIT ? 'ALACAK' : 'BORC';
       
-      // Create new movement object
-      const newMovement: Partial<CurrentAccountMovement> = {
-        id: `mov_${Date.now()}`, // In real app, this would come from backend
-        currentAccountId: accountId,
-        type: formData.type,
-        amount: formData.amount,
-        date: formData.date,
-        dueDate: formData.dueDate,
-        description: formData.description.trim(),
-        documentType: formData.documentType,
-        documentNumber: formData.documentNumber?.trim(),
-        paymentMethod: formData.paymentMethod,
-        category: formData.category?.trim(),
-        reference: formData.reference?.trim(),
-        notes: formData.notes?.trim(),
-        isPaid: false,
-        isOverdue: false,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        createdBy: 'current_user', // In real app, this would come from auth context
-        updatedBy: 'current_user',
-      };
+      const response = await fetch('/api/current-accounts/' + accountId + '/movements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: dbType,
+          amount: formData.amount,
+          date: formData.date.toISOString(),
+          description: formData.description.trim(),
+          reference: formData.reference?.trim() || null,
+          documentType: formData.documentType || null,
+          documentNumber: formData.documentNumber?.trim() || null,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Hareket eklenemedi');
+      }
 
       // Call the onSave callback if provided
-      if (onSave) {
-        onSave(newMovement);
+      if (onSave && result.data) {
+        onSave(result.data);
       }
 
       toast({
@@ -157,7 +154,7 @@ export default function NewMovementModal({
     } catch (error) {
       toast({
         title: 'Hata!',
-        description: 'Hareket eklenirken bir hata oluştu.',
+        description: error instanceof Error ? error.message : 'Hareket eklenirken bir hata oluştu.',
         variant: 'destructive',
       });
     } finally {

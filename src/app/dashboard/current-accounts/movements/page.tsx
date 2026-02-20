@@ -457,52 +457,54 @@ export default function MovementsPage() {
   };
 
   const handleSaveMovement = async (movement: Partial<CurrentAccountMovement>) => {
+    // Modal already handles the real API call, just reload data
     try {
-      const isEdit = !!movement.id;
-      const endpoint = isEdit ? `/api/current-accounts/movements/${movement.id}` : '/api/current-accounts/movements';
-      const method = isEdit ? 'PUT' : 'POST';
-      
-      const response = await fetch(endpoint, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(movement),
-      });
-
+      setIsLoading(true);
+      const response = await fetch('/api/current-accounts/movements');
       if (response.ok) {
-        const savedMovement = await response.json();
+        const data = await response.json();
+        const movementsWithAccounts = data.movements || [];
+        setMovements(movementsWithAccounts);
+        setFilteredMovements(movementsWithAccounts);
         
-        setMovements(prev => {
-          const index = prev.findIndex(m => m.id === movement.id);
-          if (index > -1) {
-            const newMovements = [...prev];
-            newMovements[index] = savedMovement;
-            return newMovements;
-          }
-          return [savedMovement, ...prev];
+        const totalDebit = movementsWithAccounts
+          .filter((m: any) => m.type === MovementType.DEBIT)
+          .reduce((sum: number, m: any) => sum + m.amount, 0);
+        const totalCredit = movementsWithAccounts
+          .filter((m: any) => m.type === MovementType.CREDIT)
+          .reduce((sum: number, m: any) => sum + m.amount, 0);
+        setStats({
+          totalMovements: movementsWithAccounts.length,
+          totalDebit,
+          totalCredit,
+          netBalance: totalCredit - totalDebit,
+          paidCount: movementsWithAccounts.filter((m: any) => m.isPaid).length,
+          unpaidCount: movementsWithAccounts.filter((m: any) => !m.isPaid).length,
+          overdueCount: movementsWithAccounts.filter((m: any) => m.isOverdue).length,
         });
-        
-        toast({
-          title: isEdit ? "Hareket güncellendi" : "Hareket oluşturuldu",
-          description: "İşlem başarıyla tamamlandı",
-        });
-      } else {
-        throw new Error(`Failed to ${isEdit ? 'update' : 'create'} movement`);
       }
     } catch (error) {
-      console.error('Error saving movement:', error);
-      toast({
-        title: "Hata",
-        description: "İşlem sırasında bir hata oluştu",
-        variant: "destructive",
-      });
+      console.error('Error reloading movements:', error);
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const handleDeleteMovement = () => {
+  const handleDeleteMovement = async () => {
     if (selectedMovement) {
-      setMovements(prev => prev.filter(m => m.id !== selectedMovement.id));
+      try {
+        const response = await fetch('/api/current-accounts/movements?id=' + selectedMovement.id, {
+          method: 'DELETE',
+        });
+        if (response.ok) {
+          setMovements(prev => prev.filter(m => m.id !== selectedMovement.id));
+          toast({ title: 'Başarılı', description: 'Hareket silindi.' });
+        } else {
+          throw new Error('Silme işlemi başarısız');
+        }
+      } catch (error) {
+        toast({ title: 'Hata', description: 'Hareket silinirken bir hata oluştu.', variant: 'destructive' });
+      }
     }
     setIsDeleteAlertOpen(false);
     setSelectedMovement(null);

@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
     const offsetParam = '$' + (paramIndex + 1)
     values.push(limit, (page - 1) * limit)
     
-    const movementsQuery = 'SELECT cm.* FROM cari_movements cm LEFT JOIN cariler c ON cm."cariId" = c.id ' + whereClause + ' ORDER BY ' + sortColumn + ' ' + sortDir + ' LIMIT ' + limitParam + ' OFFSET ' + offsetParam
+    const movementsQuery = 'SELECT cm.*, c.name as "accountName", c.code as "accountCode" FROM cari_movements cm LEFT JOIN cariler c ON cm."cariId" = c.id ' + whereClause + ' ORDER BY ' + sortColumn + ' ' + sortDir + ' LIMIT ' + limitParam + ' OFFSET ' + offsetParam
     
     const movementsResult = await client.query(movementsQuery, values)
     const movements = movementsResult.rows
@@ -112,7 +112,11 @@ export async function GET(request: NextRequest) {
       runningBalance: movement.runningBalance || 0,
       createdAt: movement.createdAt,
       updatedAt: movement.updatedAt || movement.createdAt,
-      account: undefined
+      account: movement.accountName ? {
+        id: movement.cariId,
+        name: movement.accountName,
+        code: movement.accountCode,
+      } : undefined
     }))
 
     return NextResponse.json({

@@ -155,10 +155,51 @@ export default function NewMovementModalGeneric({
     setIsLoading(true);
     
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      // Map frontend type to DB type
+      const dbType = formData.type === MovementType.CREDIT ? 'ALACAK' : 'BORC';
       
+      if (isEditMode && initialData?.id) {
+        // Update existing movement
+        const response = await fetch('/api/current-accounts/movements', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: initialData.id,
+            type: dbType,
+            amount: formData.amount,
+            date: formData.date.toISOString(),
+            description: formData.description.trim(),
+            reference: formData.reference?.trim() || null,
+          }),
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.error || 'Hareket güncellenemedi');
+        }
+      } else {
+        // Create new movement
+        const response = await fetch('/api/current-accounts/' + formData.currentAccountId + '/movements', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: dbType,
+            amount: formData.amount,
+            date: formData.date.toISOString(),
+            description: formData.description.trim(),
+            reference: formData.reference?.trim() || null,
+            documentType: formData.documentType || null,
+            documentNumber: formData.documentNumber?.trim() || null,
+          }),
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.error || 'Hareket eklenemedi');
+        }
+      }
+
+      // Build movement data for parent callback
       const movementData: Partial<CurrentAccountMovement> = {
-        id: (isEditMode && initialData) ? initialData.id : `mov_${Date.now()}`,
+        id: (isEditMode && initialData) ? initialData.id : undefined,
         currentAccountId: formData.currentAccountId,
         type: formData.type,
         amount: formData.amount,
@@ -171,12 +212,6 @@ export default function NewMovementModalGeneric({
         category: formData.category?.trim(),
         reference: formData.reference?.trim(),
         notes: formData.notes?.trim(),
-        isPaid: false,
-        isOverdue: false,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        createdBy: 'current_user',
-        updatedBy: 'current_user',
       };
 
       if (onSave) {
@@ -185,7 +220,7 @@ export default function NewMovementModalGeneric({
 
       toast({
         title: 'Başarılı!',
-        description: `Hareket başarıyla ${isEditMode ? 'güncellendi' : 'eklendi'}.`,
+        description: 'Hareket başarıyla ' + (isEditMode ? 'güncellendi' : 'eklendi') + '.',
       });
 
       resetForm();
@@ -193,11 +228,13 @@ export default function NewMovementModalGeneric({
     } catch (error) {
       toast({
         title: 'Hata!',
-        description: 'Hareket eklenirken bir hata oluştu.',
+        description: error instanceof Error ? error.message : 'Hareket eklenirken bir hata oluştu.',
         variant: 'destructive',
       });
     } finally {
       setIsLoading(false);
+    }
+  };
     }
   };
 
