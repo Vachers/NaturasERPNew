@@ -16,7 +16,7 @@ import { useToast } from '@/hooks/use-toast';
 
 function generateCode(type: string): string {
   const prefix: Record<string, string> = {
-    MUSTERI: 'MUS', TEDARIKCI: 'TED', PERSONEL: 'PER', DIGER: 'DIG', BANKA: 'BNK',
+    MUSTERI: 'MUS', TEDARIKCI: 'TED', PERSONEL: 'PER', DIGER: 'DIG', BANKA: 'BNK', MUSTERI_TEDARIKCI: 'MUT',
   };
   return (prefix[type] || 'CRI') + Date.now().toString().slice(-6);
 }
@@ -133,6 +133,7 @@ export default function YeniCariPage() {
                 <SelectContent>
                   <SelectItem value="MUSTERI">Müşteri</SelectItem>
                   <SelectItem value="TEDARIKCI">Tedarikçi</SelectItem>
+                  <SelectItem value="MUSTERI_TEDARIKCI">Müşteri/Tedarikçi</SelectItem>
                   <SelectItem value="PERSONEL">Personel</SelectItem>
                   <SelectItem value="BANKA">Banka</SelectItem>
                   <SelectItem value="DIGER">Diğer</SelectItem>

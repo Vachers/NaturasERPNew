@@ -42,39 +42,69 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const limit = parseInt(url.searchParams.get('limit') || '50');
 
     const accRes = await client.query('SELECT id FROM cariler WHERE id=$1', [accountId]);
-    if (accRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 }); }
+    if (accRes.rows.length === 0) {
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 });
+    }
 
-    const conds: string[] = ['"accountId"=$1']; const p: any[] = [accountId]; let i = 2;
-    if (type && type !== 'ALL') { conds.push('type=$' + i); p.push(type); i++; }
-    if (category && category !== 'ALL') { conds.push('category=$' + i); p.push(category); i++; }
-    if (status && status !== 'ALL') { conds.push('status=$' + i); p.push(status); i++; }
+    const conds: string[] = ['"accountId"=$1'];
+    const p: any[] = [accountId];
+    let paramIndex = 2;
+
+    if (type && type !== 'ALL') {
+      conds.push('type=$' + paramIndex);
+      p.push(type);
+      paramIndex++;
+    }
+    if (category && category !== 'ALL') {
+      conds.push('category=$' + paramIndex);
+      p.push(category);
+      paramIndex++;
+    }
+    if (status && status !== 'ALL') {
+      conds.push('status=$' + paramIndex);
+      p.push(status);
+      paramIndex++;
+    }
 
     if (dateRange && dateRange !== 'all') {
       let startDate: Date;
       const now = new Date();
       switch (dateRange) {
         case 'today': startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate()); break;
-        case 'week': startDate = new Date(now.getTime() - 7*24*60*60*1000); break;
-        case 'month': startDate = new Date(now.getTime() - 30*24*60*60*1000); break;
+        case 'week': startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000); break;
+        case 'month': startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000); break;
         default: startDate = new Date(0);
       }
-      conds.push('"createdAt">=$' + i); p.push(startDate); i++;
+      conds.push('"createdAt">=$' + paramIndex);
+      p.push(startDate);
+      paramIndex++;
     }
-    if (search) { conds.push('(title ILIKE $' + i + ' OR description ILIKE $' + i + ' OR "userName" ILIKE $' + i + ' OR "documentNumber" ILIKE $' + i + ')'); p.push('%'+search+'%'); i++; }
+
+    if (search) {
+      const searchParam = '$' + paramIndex;
+      conds.push('(title ILIKE ' + searchParam + ' OR description ILIKE ' + searchParam + ' OR "userName" ILIKE ' + searchParam + ' OR "documentNumber" ILIKE ' + searchParam + ')');
+      p.push('%' + search + '%');
+      paramIndex++;
+    }
 
     const wh = conds.join(' AND ');
     const skip = (page - 1) * limit;
 
+    const dataQuery = 'SELECT * FROM account_activities WHERE ' + wh + ' ORDER BY "createdAt" DESC LIMIT $' + paramIndex + ' OFFSET $' + (paramIndex + 1);
+    const countQuery = 'SELECT COUNT(*) FROM account_activities WHERE ' + wh;
+
     const [dataRes, countRes] = await Promise.all([
-      client.query('SELECT * FROM account_activities WHERE ' + wh + ' ORDER BY "createdAt" DESC LIMIT $' + i + ' OFFSET $' + (i+1), [...p, limit, skip]),
-      client.query('SELECT COUNT(*) FROM account_activities WHERE ' + wh, p)
+      client.query(dataQuery, [...p, limit, skip]),
+      client.query(countQuery, p)
     ]);
 
     const totalCount = parseInt(countRes.rows[0].count);
     const data = dataRes.rows.map((a: any) => ({
-      ...a, metadata: a.metadata ? JSON.parse(a.metadata) : null,
-      tags: a.tags ? JSON.parse(a.tags) : [],
-      relatedActivities: a.relatedActivities ? JSON.parse(a.relatedActivities) : [],
+      ...a,
+      metadata: typeof a.metadata === 'string' ? JSON.parse(a.metadata) : a.metadata,
+      tags: typeof a.tags === 'string' ? JSON.parse(a.tags) : (a.tags || []),
+      relatedActivities: typeof a.relatedActivities === 'string' ? JSON.parse(a.relatedActivities) : (a.relatedActivities || []),
     }));
 
     await client.end();
@@ -83,7 +113,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       pagination: { page, limit, total: totalCount, totalPages: Math.ceil(totalCount / limit), hasNext: page * limit < totalCount, hasPrev: page > 1 },
       count: data.length
     });
-  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Aktiviteler getirilirken hata oluştu' }, { status: 500 }); }
+  } catch (error) {
+    await client.end();
+    console.error('Activities GET error:', error);
+    return NextResponse.json({ success: false, error: 'Aktiviteler getirilirken hata oluştu' }, { status: 500 });
+  }
 }
 
 // POST
@@ -95,30 +129,40 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const d = createActivitySchema.parse(body);
 
     const accRes = await client.query('SELECT id FROM cariler WHERE id=$1', [accountId]);
-    if (accRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 }); }
+    if (accRes.rows.length === 0) {
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 });
+    }
 
-    const res = await client.query(
-      `INSERT INTO account_activities (id,"accountId",type,category,title,description,amount,currency,"referenceId","referenceType","documentNumber",status,priority,"userId","userName","userRole","completedAt",metadata,tags,"relatedActivities","parentActivityId","ipAddress","userAgent","deviceInfo","createdAt","updatedAt")
-       VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW(),NOW()) RETURNING *`,
-      [accountId, d.type, d.category, d.title, d.description||null, d.amount||null, d.currency,
-       d.referenceId||null, d.referenceType||null, d.documentNumber||null, d.status, d.priority,
-       d.userId, d.userName, d.userRole, d.completedAt ? new Date(d.completedAt) : null,
-       d.metadata ? JSON.stringify(d.metadata) : null, d.tags ? JSON.stringify(d.tags) : null,
-       d.relatedActivities ? JSON.stringify(d.relatedActivities) : null, d.parentActivityId||null,
-       d.ipAddress||null, d.userAgent||null, d.deviceInfo||null]
-    );
+    const insertQuery = 'INSERT INTO account_activities (id,"accountId",type,category,title,description,amount,currency,"referenceId","referenceType","documentNumber",status,priority,"userId","userName","userRole","completedAt",metadata,tags,"relatedActivities","parentActivityId","ipAddress","userAgent","deviceInfo","createdAt","updatedAt") VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW(),NOW()) RETURNING *';
+
+    const res = await client.query(insertQuery, [
+      accountId, d.type, d.category, d.title, d.description || null, d.amount || null, d.currency,
+      d.referenceId || null, d.referenceType || null, d.documentNumber || null, d.status, d.priority,
+      d.userId, d.userName, d.userRole, d.completedAt ? new Date(d.completedAt) : null,
+      d.metadata ? JSON.stringify(d.metadata) : null, d.tags ? JSON.stringify(d.tags) : null,
+      d.relatedActivities ? JSON.stringify(d.relatedActivities) : null, d.parentActivityId || null,
+      d.ipAddress || null, d.userAgent || null, d.deviceInfo || null
+    ]);
 
     await client.end();
     const row = res.rows[0];
     return NextResponse.json({
       success: true,
-      data: { ...row, metadata: row.metadata ? JSON.parse(row.metadata) : null, tags: row.tags ? JSON.parse(row.tags) : [], relatedActivities: row.relatedActivities ? JSON.parse(row.relatedActivities) : [] },
+      data: {
+        ...row,
+        metadata: typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata,
+        tags: typeof row.tags === 'string' ? JSON.parse(row.tags) : (row.tags || []),
+        relatedActivities: typeof row.relatedActivities === 'string' ? JSON.parse(row.relatedActivities) : (row.relatedActivities || []),
+      },
       message: 'Aktivite kaydı başarıyla eklendi'
     });
   } catch (error) {
     await client.end();
-    if (error instanceof z.ZodError) return NextResponse.json({ success: false, error: 'Geçersiz veri formatı', details: error.issues }, { status: 400 });
-    console.error('Error:', error);
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ success: false, error: 'Geçersiz veri formatı', details: error.issues }, { status: 400 });
+    }
+    console.error('Activities POST error:', error);
     return NextResponse.json({ success: false, error: 'Aktivite kaydı eklenirken hata oluştu' }, { status: 500 });
   }
 }
@@ -130,15 +174,25 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const { id: accountId } = await params;
     const url = new URL(request.url);
     const activityId = url.pathname.split('/').pop();
-    if (!activityId) { await client.end(); return NextResponse.json({ success: false, error: 'Aktivite ID gerekli' }, { status: 400 }); }
+    if (!activityId) {
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Aktivite ID gerekli' }, { status: 400 });
+    }
 
     const exRes = await client.query('SELECT id FROM account_activities WHERE id=$1 AND "accountId"=$2', [activityId, accountId]);
-    if (exRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Aktivite kaydı bulunamadı' }, { status: 404 }); }
+    if (exRes.rows.length === 0) {
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Aktivite kaydı bulunamadı' }, { status: 404 });
+    }
 
     await client.query('DELETE FROM account_activities WHERE id=$1', [activityId]);
     await client.end();
     return NextResponse.json({ success: true, message: 'Aktivite kaydı başarıyla silindi' });
-  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Aktivite kaydı silinirken hata oluştu' }, { status: 500 }); }
+  } catch (error) {
+    await client.end();
+    console.error('Activities DELETE error:', error);
+    return NextResponse.json({ success: false, error: 'Aktivite kaydı silinirken hata oluştu' }, { status: 500 });
+  }
 }
 
 // PATCH - stats
@@ -146,27 +200,28 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const client = await getDbClient();
   try {
     const { id: accountId } = await params;
-    const url = new URL(request.url);
-    if (!url.pathname.endsWith('/stats')) { await client.end(); return NextResponse.json({ success: false, error: 'Geçersiz istek' }, { status: 400 }); }
 
     const accRes = await client.query('SELECT id FROM cariler WHERE id=$1', [accountId]);
-    if (accRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 }); }
+    if (accRes.rows.length === 0) {
+      await client.end();
+      return NextResponse.json({ success: false, error: 'Cari hesap bulunamadı' }, { status: 404 });
+    }
 
-    const res = await client.query(
-      `SELECT
-        COUNT(*) as total,
-        COUNT(*) FILTER (WHERE status='BASARILI') as success,
-        COUNT(*) FILTER (WHERE status='BEKLEMEDE') as pending,
-        COUNT(*) FILTER (WHERE status='BASARISIZ') as failed,
-        COUNT(*) FILTER (WHERE category='MALI') as financial,
-        COUNT(*) FILTER (WHERE "createdAt" >= NOW() - INTERVAL '7 days') as this_week
-      FROM account_activities WHERE "accountId"=$1`, [accountId]
-    );
+    const statsQuery = "SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE status='BASARILI') as success, COUNT(*) FILTER (WHERE status='BEKLEMEDE') as pending, COUNT(*) FILTER (WHERE status='BASARISIZ') as failed, COUNT(*) FILTER (WHERE category='MALI') as financial, COUNT(*) FILTER (WHERE \"createdAt\" >= NOW() - INTERVAL '7 days') as this_week FROM account_activities WHERE \"accountId\"=$1";
+
+    const res = await client.query(statsQuery, [accountId]);
     const s = res.rows[0];
     await client.end();
     return NextResponse.json({
       success: true,
-      data: { total: parseInt(s.total), success: parseInt(s.success), pending: parseInt(s.pending), failed: parseInt(s.failed), financial: parseInt(s.financial), thisWeek: parseInt(s.this_week) }
+      data: {
+        total: parseInt(s.total), success: parseInt(s.success), pending: parseInt(s.pending),
+        failed: parseInt(s.failed), financial: parseInt(s.financial), thisWeek: parseInt(s.this_week)
+      }
     });
-  } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Aktivite istatistikleri getirilirken hata oluştu' }, { status: 500 }); }
+  } catch (error) {
+    await client.end();
+    console.error('Activities PATCH error:', error);
+    return NextResponse.json({ success: false, error: 'Aktivite istatistikleri getirilirken hata oluştu' }, { status: 500 });
+  }
 }

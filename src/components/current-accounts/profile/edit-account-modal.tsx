@@ -118,6 +118,7 @@ export default function EditAccountModal({ account, isOpen, onClose, onSave }: E
                     <SelectContent>
                       <SelectItem value="MUSTERI">Müşteri</SelectItem>
                       <SelectItem value="TEDARIKCI">Tedarikçi</SelectItem>
+                      <SelectItem value="MUSTERI_TEDARIKCI">Müşteri/Tedarikçi</SelectItem>
                       <SelectItem value="PERSONEL">Personel</SelectItem>
                       <SelectItem value="BANKA">Banka</SelectItem>
                       <SelectItem value="DIGER">Diğer</SelectItem>

@@ -48,6 +48,7 @@ const typeLabel: Record<string, string> = {
   MUSTERI: 'Müşteri', TEDARIKCI: 'Tedarikçi', PERSONEL: 'Personel',
   DIGER: 'Diğer', CUSTOMER: 'Müşteri', SUPPLIER: 'Tedarikçi',
   EMPLOYEE: 'Personel', OTHER: 'Diğer', BOTH: 'Müşteri/Tedarikçi',
+  MUSTERI_TEDARIKCI: 'Müşteri/Tedarikçi', BANKA: 'Banka',
 };
 
 const typeColor: Record<string, string> = {
@@ -55,7 +56,8 @@ const typeColor: Record<string, string> = {
   PERSONEL: 'bg-emerald-100 text-emerald-700', DIGER: 'bg-gray-100 text-gray-700',
   CUSTOMER: 'bg-blue-100 text-blue-700', SUPPLIER: 'bg-purple-100 text-purple-700',
   EMPLOYEE: 'bg-emerald-100 text-emerald-700', OTHER: 'bg-gray-100 text-gray-700',
-  BOTH: 'bg-indigo-100 text-indigo-700',
+  BOTH: 'bg-indigo-100 text-indigo-700', MUSTERI_TEDARIKCI: 'bg-indigo-100 text-indigo-700',
+  BANKA: 'bg-amber-100 text-amber-700',
 };
 
 function formatTL(amount: number): string {
@@ -276,7 +278,9 @@ export default function CariKartlarPage() {
                 <SelectItem value="ALL">Tüm Türler</SelectItem>
                 <SelectItem value="MUSTERI">Müşteri</SelectItem>
                 <SelectItem value="TEDARIKCI">Tedarikçi</SelectItem>
+                <SelectItem value="MUSTERI_TEDARIKCI">Müşteri/Tedarikçi</SelectItem>
                 <SelectItem value="PERSONEL">Personel</SelectItem>
+                <SelectItem value="BANKA">Banka</SelectItem>
                 <SelectItem value="DIGER">Diğer</SelectItem>
               </SelectContent>
             </Select>
