@@ -1,4 +1,4 @@
-# Natura Feed - Son Değişiklikler
+# Naturas Feed - Son Değişiklikler
 
 ## Tarih: 3 Şubat 2026
 
@@ -160,7 +160,7 @@
 
 ## Notlar
 
-- Tüm değişiklikler Natura Feed branding'i ile uyumlu (yeşil renk temaları)
+- Tüm değişiklikler Naturas Feed branding'i ile uyumlu (yeşil renk temaları)
 - Türkçe dil desteği tam
 - Responsive tasarım (mobil uyumlu)
 - Kullanıcı dostu arayüz

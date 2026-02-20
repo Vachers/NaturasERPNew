@@ -1,7 +1,7 @@
 "use client"
 
 import React from "react"
-import { Bell, User, LogOut, Settings, Shield } from "lucide-react"
+import { Bell, User, LogOut, Settings, Shield, Menu } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -13,8 +13,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Badge } from "@/components/ui/badge"
 import { useAuth } from "@/components/auth/auth-provider"
+import { useSidebar } from "@/hooks/use-sidebar"
 
 const roleLabels: Record<string, string> = {
   ADMIN: "Yönetici",
@@ -25,6 +25,7 @@ const roleLabels: Record<string, string> = {
 
 export function Topbar({ className }: { className?: string }) {
   const { user, logout } = useAuth()
+  const { openMobile } = useSidebar()
 
   const initials = (user?.name || "")
     .split(" ")
@@ -39,13 +40,25 @@ export function Topbar({ className }: { className?: string }) {
 
   return (
     <header className={cn(
-      "sticky top-0 z-50 w-full bg-white/95 backdrop-blur border-b",
+      "sticky top-0 z-40 w-full bg-white/95 backdrop-blur border-b",
       className
     )}>
-      <div className="flex h-14 items-center justify-between px-4 lg:px-6">
-        <div className="flex-1" />
-
+      <div className="flex h-14 items-center justify-between px-3 sm:px-4 lg:px-6">
+        {/* Left: hamburger on mobile */}
         <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={openMobile}
+            className="lg:hidden h-9 w-9 rounded-lg hover:bg-gray-100"
+            aria-label="Menüyü aç"
+          >
+            <Menu className="h-5 w-5 text-gray-600" />
+          </Button>
+          <div className="flex-1" />
+        </div>
+
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {/* Notifications */}
           <Button variant="ghost" size="icon" className="relative h-9 w-9 rounded-lg hover:bg-gray-100">
             <Bell className="h-4 w-4 text-gray-600" />

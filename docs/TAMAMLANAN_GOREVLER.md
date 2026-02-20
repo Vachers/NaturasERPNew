@@ -1,4 +1,4 @@
-# Tamamlanan Görevler - Natura Feed ERP
+# Tamamlanan Görevler - Naturas Feed ERP
 
 ## 📋 Görev Özeti
 
@@ -161,7 +161,7 @@ Sevkiyat modülü lojistik şirketi gibi tasarlanmış. Bizim firmamıza gelen m
 #### 🎨 Tasarım Özellikleri
 
 - ✅ Profesyonel ve modern görünüm
-- ✅ Yeşil renk teması (Natura Feed branding)
+- ✅ Yeşil renk teması (Naturas Feed branding)
 - ✅ Responsive tasarım
 - ✅ Kullanıcı dostu arayüz
 - ✅ Görsel geri bildirimler
@@ -289,7 +289,7 @@ Sevkiyat modülü lojistik şirketi gibi tasarlanmış. Bizim firmamıza gelen m
 
 ## 📝 Notlar
 
-- Tüm değişiklikler Natura Feed branding'i ile uyumlu
+- Tüm değişiklikler Naturas Feed branding'i ile uyumlu
 - Yeşil renk teması korundu
 - Türkçe dil desteği tam
 - Responsive tasarım sağlandı
@@ -316,6 +316,6 @@ Sevkiyat modülü lojistik şirketi gibi tasarlanmış. Bizim firmamıza gelen m
 
 **Hazırlayan:** Kiro AI Assistant  
 **Tarih:** 3 Şubat 2026  
-**Proje:** Natura Feed ERP  
+**Proje:** Naturas Feed ERP  
 **Versiyon:** 1.0  
 **Durum:** ✅ Tamamlandı ve Test Edildi

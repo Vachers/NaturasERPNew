@@ -14,9 +14,9 @@ export function MainLayout({ children }: MainLayoutProps) {
     <SidebarProvider>
       <div className="flex h-screen bg-background overflow-hidden">
         <Sidebar />
-        <div className="flex flex-1 flex-col overflow-hidden">
+        <div className="flex flex-1 flex-col overflow-hidden min-w-0">
           <Topbar />
-          <main className="flex-1 bg-gray-50/50 overflow-y-auto">
+          <main className="flex-1 bg-gray-50/50 overflow-y-auto overflow-x-hidden">
             <div className="w-full min-h-full">
               {children}
             </div>

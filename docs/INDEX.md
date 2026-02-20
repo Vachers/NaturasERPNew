@@ -1,8 +1,8 @@
-# Natura Feed ERP - Dokümantasyon İndeksi
+# Naturas Feed ERP - Dokümantasyon İndeksi
 
 ## 📚 Genel Bakış
 
-Bu klasör Natura Feed ERP projesinin tüm dokümantasyon dosyalarını içerir.
+Bu klasör Naturas Feed ERP projesinin tüm dokümantasyon dosyalarını içerir.
 
 ---
 
@@ -10,7 +10,7 @@ Bu klasör Natura Feed ERP projesinin tüm dokümantasyon dosyalarını içerir.
 
 ### Son Yapılan Düzeltmeler
 1. **[TAMAMLANAN_GOREVLER.md](./TAMAMLANAN_GOREVLER.md)** - Tüm tamamlanan görevlerin özeti
-2. **[NATURA_FEED_DEGISIKLIKLER.md](./NATURA_FEED_DEGISIKLIKLER.md)** - Natura Feed branding değişiklikleri
+2. **[NATURA_FEED_DEGISIKLIKLER.md](./NATURA_FEED_DEGISIKLIKLER.md)** - Naturas Feed branding değişiklikleri
 3. **[MENU_SABITLEME_DUZELTMESI.md](./MENU_SABITLEME_DUZELTMESI.md)** - Menü sabitleme sorunu çözümü
 4. **[MENU_DROPDOWN_KAYMA_DUZELTMESI.md](./MENU_DROPDOWN_KAYMA_DUZELTMESI.md)** - Dropdown kayma sorunu çözümü
 5. **[HATA_DUZELTMELERI.md](./HATA_DUZELTMELERI.md)** - Genel hata düzeltmeleri
@@ -134,5 +134,5 @@ Bu klasör Natura Feed ERP projesinin tüm dokümantasyon dosyalarını içerir.
 ---
 
 **Son Güncelleme:** 3 Şubat 2026  
-**Proje:** Natura Feed ERP  
+**Proje:** Naturas Feed ERP  
 **Toplam Doküman:** 28 dosya

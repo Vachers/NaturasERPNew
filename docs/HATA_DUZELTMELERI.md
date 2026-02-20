@@ -1,4 +1,4 @@
-# 🔧 Natura Feed - Hata Düzeltmeleri
+# 🔧 Naturas Feed - Hata Düzeltmeleri
 
 **Tarih:** 3 Şubat 2025  
 **Durum:** ✅ Tamamlandı

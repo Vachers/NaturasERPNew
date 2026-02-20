@@ -481,7 +481,7 @@ export function FinancialInfoForm({ data, onDataChange, onNext, onPrevious, onCa
                             type="email"
                             value={newRepEmail}
                             onChange={(e) => setNewRepEmail(e.target.value)}
-                            placeholder="ahmet@naturafeed.com"
+                            placeholder="ahmet@naturasfeed.com"
                           />
                         </div>
                       </div>

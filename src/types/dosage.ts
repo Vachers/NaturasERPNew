@@ -1,6 +1,6 @@
 /**
  * Dosage System Types - Dozajlama Sistemi Tipleri
- * Natura Feed - Yem Üretim Sistemi
+ * Naturas Feed - Yem Üretim Sistemi
  */
 
 // =====================================================

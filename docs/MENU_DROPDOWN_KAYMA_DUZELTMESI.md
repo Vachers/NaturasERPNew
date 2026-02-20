@@ -4,7 +4,7 @@
 
 ## ❌ Sorun
 
-Menüde bir dropdown'a (örneğin Sevkiyat, Üretim, vb.) tıklandığında, menü içeriği yukarı kayıyor ve "NATURA FEED" yazısının olduğu header bölümü görünmez hale geliyordu.
+Menüde bir dropdown'a (örneğin Sevkiyat, Üretim, vb.) tıklandığında, menü içeriği yukarı kayıyor ve "Naturas Feed" yazısının olduğu header bölümü görünmez hale geliyordu.
 
 ### Neden Oluyordu?
 
@@ -43,7 +43,7 @@ Header, Search ve Footer bölümlerine `flex-shrink-0` eklendi ki bunlar sabit k
 ```tsx
 {/* Header */}
 <div className="... flex-shrink-0">
-  {/* NATURA FEED logo */}
+  {/* Naturas Feed logo */}
 </div>
 
 {/* Search Bar */}
@@ -94,7 +94,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 ## Test
 
 Menüde bir dropdown'a tıkladığınızda:
-- ✅ Header sabit kalmalı (NATURA FEED görünür olmalı)
+- ✅ Header sabit kalmalı (Naturas Feed görünür olmalı)
 - ✅ Search bar sabit kalmalı
 - ✅ Sadece menü içeriği genişlemeli
 - ✅ Footer sabit kalmalı

@@ -15,21 +15,20 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Pareto Global Trading ERP",
-  description: "Pareto Global Trading için gelişmiş ERP-CRM sistemi",
-  keywords: ["ERP", "CRM", "Pareto", "Trading", "Next.js", "TypeScript"],
-  authors: [{ name: "Pareto Global Trading" }],
+  title: "Naturas Feed ERP",
+  description: "Naturas Feed - Yem Üretim ve Yönetim Sistemi",
+  keywords: ["ERP", "Naturas Feed", "Yem", "Üretim", "Next.js", "TypeScript"],
+  authors: [{ name: "Naturas Feed" }],
   openGraph: {
-    title: "Pareto Global Trading ERP",
-    description: "Gelişmiş ERP-CRM sistemi",
-    url: "https://pareto.com",
-    siteName: "Pareto Global Trading",
+    title: "Naturas Feed ERP",
+    description: "Naturas Feed - Yem Üretim ve Yönetim Sistemi",
+    siteName: "Naturas Feed",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Pareto Global Trading ERP",
-    description: "Gelişmiş ERP-CRM sistemi",
+    title: "Naturas Feed ERP",
+    description: "Naturas Feed - Yem Üretim ve Yönetim Sistemi",
   },
 };
 

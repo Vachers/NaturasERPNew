@@ -1,6 +1,6 @@
 /**
  * Automation Production Types - Otomasyon Üretim Tipleri
- * Natura Feed - Batch Bazlı Üretim Sistemi
+ * Naturas Feed - Batch Bazlı Üretim Sistemi
  */
 
 // =====================================================

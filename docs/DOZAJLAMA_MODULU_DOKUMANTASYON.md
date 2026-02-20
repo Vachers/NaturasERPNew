@@ -2,7 +2,7 @@
 
 ## 📋 Genel Bakış
 
-Natura Feed ERP için geliştirilmiş profesyonel dozajlama simülasyon modülü. 4 bunker sistemi ile karışım hesaplama ve analiz yapılmasını sağlar.
+Naturas Feed ERP için geliştirilmiş profesyonel dozajlama simülasyon modülü. 4 bunker sistemi ile karışım hesaplama ve analiz yapılmasını sağlar.
 
 ---
 
@@ -444,6 +444,6 @@ Sorularınız için:
 ---
 
 **Hazırlayan:** Kiro AI Assistant  
-**Proje:** Natura Feed ERP  
+**Proje:** Naturas Feed ERP  
 **Modül:** Dozajlama Simülasyonu  
 **Durum:** ✅ Tamamlandı ve Test Edildi

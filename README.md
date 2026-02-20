@@ -1,8 +1,8 @@
-# 🏢 Natura Feed ERP - Yem Üretim ve Yönetim Sistemi
+# 🏢 Naturas Feed ERP - Yem Üretim ve Yönetim Sistemi
 
-> **V.1.2.2** | Son Güncelleme: 20 Şubat 2026
+> **V.1.2.3** | Son Güncelleme: 21 Şubat 2026
 
-Natura Feed için geliştirilen kapsamlı ERP sistemi. Tüm ana modüller gerçek PostgreSQL veritabanı ile çalışmaktadır.
+Naturas Feed için geliştirilen kapsamlı ERP sistemi. Tüm ana modüller gerçek PostgreSQL veritabanı ile çalışmaktadır.
 
 ---
 
@@ -10,7 +10,7 @@ Natura Feed için geliştirilen kapsamlı ERP sistemi. Tüm ana modüller gerçe
 
 | Durum | Detay |
 |-------|-------|
-| Versiyon | **V.1.2.2** |
+| Versiyon | **V.1.2.3** |
 | Veritabanı | PostgreSQL (Neon) - Gerçek veri |
 | Ana Modüller | 15+ modül aktif |
 | API Endpoint | 40+ RESTful endpoint |
@@ -164,63 +164,52 @@ ParetoERP/
 
 ## 📋 Versiyon Geçmişi
 
+### V.1.2.3 (21 Şubat 2026)
+- Sistem adı "Natura Feed" → "Naturas Feed" olarak tüm dosyalarda güncellendi
+- Login sayfası profesyonel olarak yeniden tasarlandı, demo hesap bilgileri kaldırıldı
+- Tam mobil responsive tasarım eklendi:
+  - Sidebar: Mobilde overlay menü + hamburger butonu
+  - Topbar: Mobil hamburger menü butonu eklendi
+  - Main layout: `min-w-0` ve `overflow-x-hidden` ile mobil taşma önlendi
+  - Login: Mobil ve tablet için optimize edildi
+- Root layout metadata "Pareto" → "Naturas Feed" olarak güncellendi
+- Sidebar hook'una `isMobileOpen`, `openMobile`, `closeMobile` eklendi
+
 ### V.1.2.2 (20 Şubat 2026)
 - Kullanıcı listesi sayfası tamamen yeniden yazıldı:
   - Yeni Kullanıcı ekleme butonu ve modal formu (ad, email, şifre, rol, departman, telefon)
   - Düzenleme (kalem icon), Şifre Sıfırlama (anahtar icon), Aktif/Pasif toggle (kilit icon), Silme (çöp icon)
   - Dropdown menü yerine satır içi tooltip'li icon butonları
   - DB yapısına uygun rol filtreleri (ADMIN, MANAGER, USER, VIEWER)
-  - Arama: ad, email, departman üzerinden
 
 ### V.1.2.1 (20 Şubat 2026)
 - Topbar: Logout artık `useAuth()` ile çalışıyor (cookie + localStorage temizleniyor)
 - Topbar: Kullanıcı adı, email, rol ve departman DB'den dinamik gösteriliyor
-- Topbar: Yükseklik h-20'den h-14'e düşürüldü, kompakt tasarım
-- Sidebar: Tüm gereksiz badge'ler kaldırıldı (Yeni, Excel, 3, 5, İşbirliği vb.)
-- Sidebar: Collapse/expand yapısı düzenlendi, daha temiz ve kompakt
+- Sidebar: Tüm gereksiz badge'ler kaldırıldı, collapse/expand düzenlendi
 - Sidebar: Arama, section separator'lar, versiyon göstergesi eklendi
-- Sidebar: Genişlik 280px'den 260px'e, collapsed 70px'den 60px'e düşürüldü
-- Main layout: Sayfa padding'i kaldırıldı (her sayfa kendi padding'ini yönetiyor)
 
 ### V.1.2.0 (20 Şubat 2026)
 - Auth sistemi baştan yazıldı: JWT tabanlı güvenli kimlik doğrulama
-- Rate limiting (IP bazlı, 15dk pencere, max 10 deneme)
-- Hesap kilitleme (5 başarısız deneme sonrası 15dk kilit)
-- Başarısız giriş logları DB'ye kaydediliyor
-- `src/lib/auth.ts` merkezi auth utility oluşturuldu
+- Rate limiting, hesap kilitleme, başarısız giriş logları
 - Login sayfası profesyonel split-screen tasarımla yeniden yazıldı
-- Login API güvenlik katmanları eklendi (rate limit, account lock, failed attempt tracking)
-- Kullanıcı yönetim modülü tamamen yenilendi:
-  - Kullanıcı listesi: CRUD, şifre sıfırlama, aktif/pasif toggle, dropdown menü
-  - Roller sayfası: Yetki kartları, dağılım tablosu, DB'den gerçek istatistikler
-  - Aktivite logları: Başarılı/başarısız giriş ayrımı, IP takibi, güvenlik istatistikleri
-- `/api/users/[id]` endpoint oluşturuldu (GET, PUT, DELETE)
-- DB'ye güvenlik kolonları eklendi: `failedLoginAttempts`, `lockedUntil`, `lastPasswordChange`
-- `admin@naturafeed.com` kullanıcısı DB'ye eklendi (önceden sadece `admin@pareto.com` vardı)
-- Tüm kullanıcı şifreleri bcrypt cost=12 ile yeniden hash'lendi
+- Kullanıcı yönetim modülü tamamen yenilendi (CRUD, roller, loglar)
+- `admin@naturafeed.com` kullanıcısı DB'ye eklendi
 
 ### V.1.1.0 (20 Şubat 2026)
 - Tüm ana modül sayfaları mock datadan arındırıldı
 - Users, Documents, Ar-Ge, Tasks sayfaları gerçek DB verilerine geçti
-- `/api/users`, `/api/users/logs`, `/api/arge` API'leri oluşturuldu
-- Personnel ve Departments API parametre hataları düzeltildi
-- Tasks/Assignments sayfası gerçek verilerle yeniden yazıldı
 
 ### V.1.0.0 (Önceki sürümler)
-- Dashboard, Analytics, Genel Raporlar gerçek verilerle yeniden kuruldu
-- `/api/reports/dashboard` ve `/api/reports/detailed` API'leri oluşturuldu
-- Stok modülü profesyonel şekilde yeniden kurgulandı
-- Cari hesaplar modülü tamamlandı (CRUD, detay, 8 sekme, düzenleme)
-- Sevkiyat, Üretim, Laboratuvar, Personel sayfaları gerçek verilerle yazıldı
+- Dashboard, Analytics, Genel Raporlar gerçek verilerle kuruldu
+- Stok, Cari, Sevkiyat, Üretim, Laboratuvar, Personel modülleri tamamlandı
 - Otomasyon ve Dozajlama modülleri aktif
 - Tüm 67+ tabloya `gen_random_uuid()::text` default eklendi
-- Sidebar menü yapısı düzenlendi
 
 ---
 
 ## 📜 Lisans
 
-Bu proje Natura Feed için özel olarak geliştirilmiştir.
+Bu proje Naturas Feed için özel olarak geliştirilmiştir.
 
 ---
 

@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server'
 import jwt from 'jsonwebtoken'
 import { getDbClient } from '@/lib/db-direct'
 
-const JWT_SECRET = process.env.JWT_SECRET || 'natura-feed-erp-jwt-secret-2026-secure'
+const JWT_SECRET = process.env.JWT_SECRET || 'naturas-feed-erp-jwt-secret-2026-secure'
 
 export interface TokenPayload {
   userId: string

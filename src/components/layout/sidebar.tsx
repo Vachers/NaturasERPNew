@@ -10,9 +10,8 @@ import {
   Building2, Truck, Package, Warehouse, Settings, Scale, FileText,
   FlaskConical, Users, UserCheck, ClipboardList, Lightbulb, Database,
   ChevronLeft, ChevronRight, Home, BarChart3, ChevronDown, Dot,
-  CreditCard, Factory, Cpu, FileBarChart, Search, Activity,
-  FileSpreadsheet, Plus, DollarSign, Calendar, Clock, Briefcase,
-  BarChart2
+  CreditCard, Factory, Cpu, FileBarChart, Search, X,
+  FileSpreadsheet, Plus, Wheat
 } from "lucide-react"
 import { useSidebar } from "@/hooks/use-sidebar"
 
@@ -29,7 +28,7 @@ const sidebarItems: MenuItem[] = [
   { title: "Analitik", href: "/dashboard/analytics", icon: BarChart3 },
   { separator: true, title: "Operasyon", href: "#" },
   {
-    title: "Cari \u0130\u015flemler", href: "/dashboard/current-accounts", icon: CreditCard,
+    title: "Cari İşlemler", href: "/dashboard/current-accounts", icon: CreditCard,
     children: [
       { title: "Cari Kartlar", href: "/dashboard/current-accounts/cards" },
       { title: "Hareketler", href: "/dashboard/current-accounts/movements" },
@@ -44,12 +43,12 @@ const sidebarItems: MenuItem[] = [
     ],
   },
   {
-    title: "\u00dcretim", href: "/dashboard/production", icon: Factory,
+    title: "Üretim", href: "/dashboard/production", icon: Factory,
     children: [
-      { title: "\u00dcretim \u00d6zet", href: "/dashboard/production/summary" },
-      { title: "\u00dcretim Plan\u0131", href: "/dashboard/production/planning" },
+      { title: "Üretim Özet", href: "/dashboard/production/summary" },
+      { title: "Üretim Planı", href: "/dashboard/production/planning" },
       { title: "Hareketler", href: "/dashboard/production/movements" },
-      { title: "Re\u00e7eteler", href: "/dashboard/production/recipes" },
+      { title: "Reçeteler", href: "/dashboard/production/recipes" },
     ],
   },
   {
@@ -57,43 +56,43 @@ const sidebarItems: MenuItem[] = [
     children: [
       { title: "Stok Durumu", href: "/dashboard/inventory" },
       { title: "Depolar", href: "/dashboard/definitions/warehouses" },
-      { title: "\u00dcr\u00fcnler", href: "/dashboard/definitions/products" },
+      { title: "Ürünler", href: "/dashboard/definitions/products" },
     ],
   },
   {
-    title: "Tan\u0131mlar", href: "/dashboard/definitions", icon: Settings,
+    title: "Tanımlar", href: "/dashboard/definitions", icon: Settings,
     children: [
-      { title: "\u00dcr\u00fcn Kategorileri", href: "/dashboard/definitions/categories" },
-      { title: "\u00dcr\u00fcn Tipleri", href: "/dashboard/definitions/product-types" },
+      { title: "Ürün Kategorileri", href: "/dashboard/definitions/categories" },
+      { title: "Ürün Tipleri", href: "/dashboard/definitions/product-types" },
       { title: "Depolar", href: "/dashboard/definitions/warehouses" },
-      { title: "Depo B\u00f6l\u00fcmleri", href: "/dashboard/definitions/warehouse-sections" },
-      { title: "\u00dcr\u00fcnler", href: "/dashboard/definitions/products" },
+      { title: "Depo Bölümleri", href: "/dashboard/definitions/warehouse-sections" },
+      { title: "Ürünler", href: "/dashboard/definitions/products" },
     ],
   },
   { separator: true, title: "Otomasyon", href: "#" },
   {
     title: "Otomasyon", href: "/dashboard/automation", icon: Cpu,
     children: [
-      { title: "\u00dcretim Listesi", href: "/dashboard/automation" },
-      { title: "Yeni \u00dcretim Kayd\u0131", href: "/dashboard/automation/production/new", icon: Plus },
+      { title: "Üretim Listesi", href: "/dashboard/automation" },
+      { title: "Yeni Üretim Kaydı", href: "/dashboard/automation/production/new", icon: Plus },
     ],
   },
   { title: "Dozajlama", href: "/dashboard/dosage", icon: Scale },
-  { separator: true, title: "Dok\u00fcmanlar", href: "#" },
+  { separator: true, title: "Dokümanlar", href: "#" },
   {
     title: "Belgeler", href: "/dashboard/documents", icon: FileText,
     children: [
-      { title: "Dok\u00fcman Y\u00f6netimi", href: "/dashboard/documents/management" },
-      { title: "\u015eablonlar", href: "/dashboard/documents/templates" },
-      { title: "\u0130\u015f Ak\u0131\u015flar\u0131", href: "/dashboard/documents/workflow" },
+      { title: "Doküman Yönetimi", href: "/dashboard/documents/management" },
+      { title: "Şablonlar", href: "/dashboard/documents/templates" },
+      { title: "İş Akışları", href: "/dashboard/documents/workflow" },
     ],
   },
   {
     title: "Worksheet", href: "/dashboard/worksheet", icon: FileSpreadsheet,
     children: [
-      { title: "\u00c7al\u0131\u015fma Sayfalar\u0131", href: "/dashboard/worksheet" },
+      { title: "Çalışma Sayfaları", href: "/dashboard/worksheet" },
       { title: "Yeni Worksheet", href: "/dashboard/worksheet/new", icon: Plus },
-      { title: "\u015eablonlar", href: "/dashboard/worksheet/templates" },
+      { title: "Şablonlar", href: "/dashboard/worksheet/templates" },
     ],
   },
   { title: "Raporlar", href: "/dashboard/reports", icon: FileBarChart },
@@ -103,60 +102,62 @@ const sidebarItems: MenuItem[] = [
     children: [
       { title: "Analizler", href: "/dashboard/laboratory/analyses" },
       { title: "Numuneler", href: "/dashboard/laboratory/samples" },
-      { title: "Test Sonu\u00e7lar\u0131", href: "/dashboard/laboratory/results" },
+      { title: "Test Sonuçları", href: "/dashboard/laboratory/results" },
     ],
   },
-  { separator: true, title: "Y\u00f6netim", href: "#" },
+  { separator: true, title: "Yönetim", href: "#" },
   {
     title: "Personel", href: "/dashboard/personnel", icon: Users,
     children: [
       { title: "Personel Listesi", href: "/dashboard/personnel/employees" },
       { title: "Departmanlar", href: "/dashboard/personnel/departments" },
       { title: "Pozisyonlar", href: "/dashboard/personnel/positions" },
-      { title: "Mesai Y\u00f6netimi", href: "/dashboard/personnel/overtime" },
-      { title: "Maa\u015f Y\u00f6netimi", href: "/dashboard/personnel/salary" },
-      { title: "\u0130zin Y\u00f6netimi", href: "/dashboard/personnel/leave" },
+      { title: "Mesai Yönetimi", href: "/dashboard/personnel/overtime" },
+      { title: "Maaş Yönetimi", href: "/dashboard/personnel/salary" },
+      { title: "İzin Yönetimi", href: "/dashboard/personnel/leave" },
     ],
   },
   {
-    title: "Kullan\u0131c\u0131lar", href: "/dashboard/users", icon: UserCheck,
+    title: "Kullanıcılar", href: "/dashboard/users", icon: UserCheck,
     children: [
-      { title: "Kullan\u0131c\u0131 Listesi", href: "/dashboard/users/list" },
+      { title: "Kullanıcı Listesi", href: "/dashboard/users/list" },
       { title: "Roller ve Yetkiler", href: "/dashboard/users/roles" },
-      { title: "Aktivite Loglar\u0131", href: "/dashboard/users/logs" },
+      { title: "Aktivite Logları", href: "/dashboard/users/logs" },
     ],
   },
-  { separator: true, title: "Geli\u015ftirme", href: "#" },
+  { separator: true, title: "Geliştirme", href: "#" },
   {
-    title: "G\u00f6revler", href: "/dashboard/tasks", icon: ClipboardList,
+    title: "Görevler", href: "/dashboard/tasks", icon: ClipboardList,
     children: [
-      { title: "Proje Y\u00f6netimi", href: "/dashboard/tasks/projects" },
-      { title: "G\u00f6rev Atama", href: "/dashboard/tasks/assignments" },
+      { title: "Proje Yönetimi", href: "/dashboard/tasks/projects" },
+      { title: "Görev Atama", href: "/dashboard/tasks/assignments" },
     ],
   },
   {
     title: "AR-GE", href: "/dashboard/arge", icon: Lightbulb,
     children: [
       { title: "Projeler", href: "/dashboard/arge/projeler" },
-      { title: "Ara\u015ft\u0131rmalar", href: "/dashboard/arge/arastirmalar" },
-      { title: "\u0130novasyon", href: "/dashboard/arge/inovasyon" },
+      { title: "Araştırmalar", href: "/dashboard/arge/arastirmalar" },
+      { title: "İnovasyon", href: "/dashboard/arge/inovasyon" },
     ],
   },
   { separator: true, title: "Sistem", href: "#" },
   {
     title: "Sistem", href: "/dashboard/system", icon: Database,
     children: [
-      { title: "Sistem Ayarlar\u0131", href: "/dashboard/system/settings" },
+      { title: "Sistem Ayarları", href: "/dashboard/system/settings" },
       { title: "Yedekleme", href: "/dashboard/system/backup" },
     ],
   },
 ]
 
-export function Sidebar({ className }: { className?: string }) {
+function SidebarContent({ isMobile = false }: { isMobile?: boolean }) {
   const pathname = usePathname()
-  const { isCollapsed, toggleSidebar } = useSidebar()
+  const { isCollapsed, toggleSidebar, closeMobile } = useSidebar()
   const [expandedItems, setExpandedItems] = useState<string[]>([])
   const [searchQuery, setSearchQuery] = useState("")
+
+  const collapsed = isMobile ? false : isCollapsed
 
   useEffect(() => {
     const activeItems: string[] = []
@@ -177,6 +178,10 @@ export function Sidebar({ className }: { className?: string }) {
     )
   }
 
+  const handleLinkClick = () => {
+    if (isMobile) closeMobile()
+  }
+
   const filteredItems = searchQuery
     ? sidebarItems.filter(item => {
         if (item.separator) return false
@@ -189,42 +194,44 @@ export function Sidebar({ className }: { className?: string }) {
     : sidebarItems
 
   return (
-    <aside className={cn(
-      "flex h-full flex-col border-r bg-white transition-all duration-300 ease-in-out relative flex-shrink-0",
-      isCollapsed ? "w-[60px]" : "w-[260px]",
-      className
-    )}>
+    <>
       {/* Header */}
       <div className="flex h-14 items-center justify-between border-b px-3 flex-shrink-0">
-        {!isCollapsed ? (
-          <Link href="/dashboard" className="flex items-center gap-2.5">
+        {!collapsed ? (
+          <Link href="/dashboard" className="flex items-center gap-2.5" onClick={handleLinkClick}>
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-green-600 to-green-700 shadow-sm">
-              <Building2 className="h-4 w-4 text-white" />
+              <Wheat className="h-4 w-4 text-white" />
             </div>
             <div className="flex flex-col">
-              <span className="text-sm font-bold text-gray-900 leading-tight">NATURA FEED</span>
+              <span className="text-sm font-bold text-gray-900 leading-tight">NATURAS FEED</span>
               <span className="text-[10px] text-gray-400 leading-tight">ERP Sistemi</span>
             </div>
           </Link>
         ) : (
           <Link href="/dashboard" className="mx-auto">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-green-600 to-green-700 shadow-sm">
-              <Building2 className="h-4 w-4 text-white" />
+              <Wheat className="h-4 w-4 text-white" />
             </div>
           </Link>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={toggleSidebar}
-          className={cn("h-7 w-7 hover:bg-gray-100 flex-shrink-0", isCollapsed && "hidden")}
-        >
-          <ChevronLeft className="h-4 w-4 text-gray-500" />
-        </Button>
+        {isMobile ? (
+          <Button variant="ghost" size="icon" onClick={closeMobile} className="h-7 w-7 hover:bg-gray-100">
+            <X className="h-4 w-4 text-gray-500" />
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleSidebar}
+            className={cn("h-7 w-7 hover:bg-gray-100 flex-shrink-0", collapsed && "hidden")}
+          >
+            <ChevronLeft className="h-4 w-4 text-gray-500" />
+          </Button>
+        )}
       </div>
 
       {/* Collapsed expand button */}
-      {isCollapsed && (
+      {collapsed && !isMobile && (
         <div className="flex justify-center py-2 border-b">
           <Button variant="ghost" size="icon" onClick={toggleSidebar} className="h-7 w-7 hover:bg-gray-100">
             <ChevronRight className="h-4 w-4 text-gray-500" />
@@ -233,13 +240,13 @@ export function Sidebar({ className }: { className?: string }) {
       )}
 
       {/* Search */}
-      {!isCollapsed && (
+      {!collapsed && (
         <div className="border-b p-3 flex-shrink-0">
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
-              placeholder="Men\u00fcde ara..."
+              placeholder="Menüde ara..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full rounded-md border border-gray-200 bg-gray-50 py-1.5 pl-8 pr-3 text-xs outline-none focus:border-green-500 focus:bg-white focus:ring-1 focus:ring-green-500"
@@ -254,7 +261,7 @@ export function Sidebar({ className }: { className?: string }) {
           <TooltipProvider delayDuration={0}>
             {filteredItems.map((item, index) => {
               if (item.separator) {
-                return !isCollapsed ? (
+                return !collapsed ? (
                   <div key={"sep-" + index} className="pt-4 pb-1 px-3">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">{item.title}</span>
                   </div>
@@ -276,11 +283,11 @@ export function Sidebar({ className }: { className?: string }) {
                       className={cn(
                         "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
                         isActive ? "bg-green-50 text-green-700" : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
-                        isCollapsed && "justify-center px-2"
+                        collapsed && "justify-center px-2"
                       )}
                     >
                       {item.icon && <item.icon className={cn("h-4 w-4 flex-shrink-0", isActive ? "text-green-600" : "text-gray-400")} />}
-                      {!isCollapsed && (
+                      {!collapsed && (
                         <>
                           <span className="flex-1 text-left">{item.title}</span>
                           <ChevronDown className={cn("h-3.5 w-3.5 text-gray-400 transition-transform", isExpanded && "rotate-180")} />
@@ -290,14 +297,15 @@ export function Sidebar({ className }: { className?: string }) {
                   ) : (
                     <Link
                       href={item.href}
+                      onClick={handleLinkClick}
                       className={cn(
                         "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
                         isActive ? "bg-green-50 text-green-700" : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
-                        isCollapsed && "justify-center px-2"
+                        collapsed && "justify-center px-2"
                       )}
                     >
                       {item.icon && <item.icon className={cn("h-4 w-4 flex-shrink-0", isActive ? "text-green-600" : "text-gray-400")} />}
-                      {!isCollapsed && <span className="flex-1">{item.title}</span>}
+                      {!collapsed && <span className="flex-1">{item.title}</span>}
                     </Link>
                   )}
                 </div>
@@ -305,7 +313,7 @@ export function Sidebar({ className }: { className?: string }) {
 
               return (
                 <div key={item.href}>
-                  {isCollapsed ? (
+                  {collapsed && !isMobile ? (
                     <Tooltip>
                       <TooltipTrigger asChild>{buttonContent}</TooltipTrigger>
                       <TooltipContent side="right" className="text-xs">{item.title}</TooltipContent>
@@ -313,7 +321,7 @@ export function Sidebar({ className }: { className?: string }) {
                   ) : buttonContent}
 
                   {/* Children */}
-                  {hasChildren && isExpanded && !isCollapsed && (
+                  {hasChildren && isExpanded && !collapsed && (
                     <div className="ml-4 mt-0.5 space-y-0.5 border-l border-gray-100 pl-2.5">
                       {item.children?.map(child => {
                         const isChildActive = pathname === child.href
@@ -321,6 +329,7 @@ export function Sidebar({ className }: { className?: string }) {
                           <Link
                             key={child.href}
                             href={child.href}
+                            onClick={handleLinkClick}
                             className={cn(
                               "flex items-center gap-2 rounded-md px-2.5 py-1 text-xs transition-colors",
                               isChildActive
@@ -347,17 +356,49 @@ export function Sidebar({ className }: { className?: string }) {
       </div>
 
       {/* Footer */}
-      {!isCollapsed && (
+      {!collapsed && (
         <div className="border-t p-3 flex-shrink-0">
           <div className="flex items-center justify-between px-2">
             <div className="flex items-center gap-1.5">
               <div className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" />
               <span className="text-[10px] text-gray-400">Sistem Aktif</span>
             </div>
-            <span className="text-[10px] text-gray-300">V.1.2.2</span>
+            <span className="text-[10px] text-gray-300">V.1.2.3</span>
           </div>
         </div>
       )}
-    </aside>
+    </>
+  )
+}
+
+export function Sidebar({ className }: { className?: string }) {
+  const { isMobileOpen, closeMobile, isCollapsed } = useSidebar()
+
+  return (
+    <>
+      {/* Desktop sidebar */}
+      <aside className={cn(
+        "hidden lg:flex h-full flex-col border-r bg-white transition-all duration-300 ease-in-out relative flex-shrink-0",
+        isCollapsed ? "w-[60px]" : "w-[260px]",
+        className
+      )}>
+        <SidebarContent />
+      </aside>
+
+      {/* Mobile overlay */}
+      {isMobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          {/* Backdrop */}
+          <div
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={closeMobile}
+          />
+          {/* Sidebar panel */}
+          <aside className="absolute left-0 top-0 h-full w-[280px] bg-white shadow-2xl flex flex-col animate-in slide-in-from-left duration-200">
+            <SidebarContent isMobile />
+          </aside>
+        </div>
+      )}
+    </>
   )
 }
