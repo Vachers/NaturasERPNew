@@ -21,14 +21,16 @@ import {
 // =====================================================
 
 /** Map database CariType to frontend CurrentAccountType */
-export function mapCariTypeToFrontend(dbType: CariType): CurrentAccountType {
-  const mapping: Record<CariType, CurrentAccountType> = {
+export function mapCariTypeToFrontend(dbType: CariType | string): CurrentAccountType {
+  const mapping: Record<string, CurrentAccountType> = {
     'MUSTERI': CurrentAccountType.CUSTOMER,
     'TEDARIKCI': CurrentAccountType.SUPPLIER,
     'PERSONEL': CurrentAccountType.EMPLOYEE,
-    'DIGER': CurrentAccountType.OTHER
+    'DIGER': CurrentAccountType.OTHER,
+    'MUSTERI_TEDARIKCI': CurrentAccountType.BOTH,
+    'BANKA': CurrentAccountType.BANK,
   }
-  return mapping[dbType] || CurrentAccountType.OTHER
+  return mapping[dbType as string] || CurrentAccountType.OTHER
 }
 
 /** Map database MovementType to frontend MovementTypeEnum */
@@ -77,7 +79,7 @@ export function mapAccountStatusToFrontend(dbStatus: any, isActive: boolean): Ac
 // =====================================================
 
 /** Transform database cariler record to frontend CurrentAccount */
-export function transformDbAccountToFrontend(dbAccount: cariler & { _count?: any }): CurrentAccount {
+export function transformDbAccountToFrontend(dbAccount: any): CurrentAccount {
   // Calculate dynamic risk level based on balance and credit limit
   const balance = dbAccount.currentBalance || 0
   const creditLimit = dbAccount.creditLimit || 0
@@ -146,7 +148,7 @@ export function transformDbAccountToFrontend(dbAccount: cariler & { _count?: any
     
     // Additional Information
     notes: dbAccount.notes || undefined,
-    tags: dbAccount.tags ? parseTagsString(dbAccount.tags) : [],
+    tags: dbAccount.tags ? parseTagsString(String(dbAccount.tags)) : [],
     
     // System Information
     isActive: dbAccount.isActive,
@@ -244,7 +246,7 @@ export function transformDbMovementToFrontend(
 }
 
 /** Transform array of database accounts to frontend format */
-export function transformDbAccountsToFrontend(dbAccounts: (cariler & { _count?: any })[]): CurrentAccount[] {
+export function transformDbAccountsToFrontend(dbAccounts: any[]): CurrentAccount[] {
   return dbAccounts.map(transformDbAccountToFrontend)
 }
 
