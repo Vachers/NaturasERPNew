@@ -24,117 +24,94 @@ export async function GET(request: NextRequest) {
     let paramIndex = 1
     
     if (accountId) {
-      conditions.push(`cm."cariId" = $${paramIndex}`)
+      conditions.push('cm."cariId" = $' + paramIndex)
       values.push(accountId)
       paramIndex++
     }
     
     if (type && ['BORC', 'ALACAK'].includes(type)) {
-      conditions.push(`cm.type = $${paramIndex}`)
+      conditions.push('cm.type = $' + paramIndex)
       values.push(type)
       paramIndex++
     }
     
     if (startDate) {
-      conditions.push(`cm.date >= $${paramIndex}`)
+      conditions.push('cm.date >= $' + paramIndex)
       values.push(new Date(startDate))
       paramIndex++
     }
     
     if (endDate) {
-      conditions.push(`cm.date <= $${paramIndex}`)
+      conditions.push('cm.date <= $' + paramIndex)
       values.push(new Date(endDate))
       paramIndex++
     }
     
     if (search) {
-      conditions.push(`(
-        cm.description ILIKE $${paramIndex} OR 
-        cm.reference ILIKE $${paramIndex} OR
-        c.name ILIKE $${paramIndex} OR
-        c.code ILIKE $${paramIndex}
-      )`)
-      values.push(`%${search}%`)
+      const p = '$' + paramIndex
+      conditions.push('(cm.description ILIKE ' + p + ' OR cm.reference ILIKE ' + p + ' OR c.name ILIKE ' + p + ' OR c.code ILIKE ' + p + ')')
+      values.push('%' + search + '%')
       paramIndex++
     }
     
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    const whereClause = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : ''
+    
+    // Whitelist sortBy columns
+    const allowedSortColumns: Record<string, string> = {
+      'date': 'cm."date"',
+      'amount': 'cm.amount',
+      'type': 'cm.type',
+      'createdAt': 'cm."createdAt"',
+      'description': 'cm.description',
+    }
+    const sortColumn = allowedSortColumns[sortBy] || 'cm."date"'
+    const sortDir = sortOrder.toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
+    
+    // Save param count before adding LIMIT/OFFSET
+    const filterParamCount = values.length
     
     // Get total count
-    const countQuery = `
-      SELECT COUNT(*) as count 
-      FROM cari_movements cm
-      LEFT JOIN cariler c ON cm."cariId" = c.id
-      ${whereClause}
-    `
-    const countResult = await client.query(countQuery, values)
+    const countQuery = 'SELECT COUNT(*) as count FROM cari_movements cm LEFT JOIN cariler c ON cm."cariId" = c.id ' + whereClause
+    const countResult = await client.query(countQuery, values.slice(0, filterParamCount))
     const total = parseInt(countResult.rows[0].count)
     
-    // Fetch movements
-    const movementsQuery = `
-      SELECT cm.* 
-      FROM cari_movements cm
-      LEFT JOIN cariler c ON cm."cariId" = c.id
-      ${whereClause}
-      ORDER BY cm."${sortBy}" ${sortOrder.toUpperCase()}
-      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
-    `
+    // Fetch movements with LIMIT/OFFSET
+    const limitParam = '$' + paramIndex
+    const offsetParam = '$' + (paramIndex + 1)
     values.push(limit, (page - 1) * limit)
+    
+    const movementsQuery = 'SELECT cm.* FROM cari_movements cm LEFT JOIN cariler c ON cm."cariId" = c.id ' + whereClause + ' ORDER BY ' + sortColumn + ' ' + sortDir + ' LIMIT ' + limitParam + ' OFFSET ' + offsetParam
     
     const movementsResult = await client.query(movementsQuery, values)
     const movements = movementsResult.rows
     
-    // Calculate running balance for each movement
-    const movementsWithBalance = movements.map((movement, index) => {
-      let balance = 0
-      for (let i = 0; i <= index; i++) {
-        const m = movements[i]
-        balance += m.type === 'ALACAK' ? m.amount : -m.amount
-      }
-      return {
-        ...movement,
-        balance
-      }
-    })
-    
     // Calculate summary statistics
-    const statsQuery = `
-      SELECT 
-        COUNT(*) as total,
-        COALESCE(SUM(CASE WHEN type = 'BORC' THEN amount ELSE 0 END), 0) as "totalDebit",
-        COALESCE(SUM(CASE WHEN type = 'ALACAK' THEN amount ELSE 0 END), 0) as "totalCredit",
-        COUNT(CASE WHEN type = 'BORC' THEN 1 END) as "debitCount",
-        COUNT(CASE WHEN type = 'ALACAK' THEN 1 END) as "creditCount"
-      FROM cari_movements cm
-      LEFT JOIN cariler c ON cm."cariId" = c.id
-      ${whereClause}
-    `
-    const statsResult = await client.query(statsQuery, values.slice(0, paramIndex - 2))
+    const statsQuery = 'SELECT COUNT(*) as total, COALESCE(SUM(CASE WHEN type = \'BORC\' THEN amount ELSE 0 END), 0) as "totalDebit", COALESCE(SUM(CASE WHEN type = \'ALACAK\' THEN amount ELSE 0 END), 0) as "totalCredit", COUNT(CASE WHEN type = \'BORC\' THEN 1 END) as "debitCount", COUNT(CASE WHEN type = \'ALACAK\' THEN 1 END) as "creditCount" FROM cari_movements cm LEFT JOIN cariler c ON cm."cariId" = c.id ' + whereClause
+    const statsResult = await client.query(statsQuery, values.slice(0, filterParamCount))
     const stats = statsResult.rows[0]
     
     await client.end()
     
     // Transform data to match frontend expectations
-    const transformedMovements = movementsWithBalance.map(movement => ({
+    const transformedMovements = movements.map((movement: any) => ({
       id: movement.id,
       currentAccountId: movement.cariId,
       type: movement.type === 'BORC' ? 'DEBIT' : 'CREDIT',
       amount: movement.amount,
       date: movement.date,
+      dueDate: movement.dueDate,
       description: movement.description,
+      documentType: movement.documentType,
+      documentNumber: movement.documentNumber,
       reference: movement.reference,
-      runningBalance: movement.balance,
+      paymentMethod: movement.paymentMethod,
+      category: movement.category,
+      notes: movement.notes,
+      isPaid: movement.isPaid || false,
+      isOverdue: movement.isOverdue || false,
+      runningBalance: movement.runningBalance || 0,
       createdAt: movement.createdAt,
-      // Default values for fields not in cari_movements schema
-      dueDate: null,
-      documentType: null,
-      documentNumber: null,
-      paymentMethod: null,
-      category: null,
-      notes: null,
-      isPaid: false,
-      isOverdue: false,
-      updatedAt: movement.createdAt,
+      updatedAt: movement.updatedAt || movement.createdAt,
       account: undefined
     }))
 
@@ -180,7 +157,7 @@ export async function POST(request: NextRequest) {
       if (!body[field]) {
         await client.end()
         return NextResponse.json(
-          { success: false, error: `${field} is required` },
+          { success: false, error: field + ' is required' },
           { status: 400 }
         )
       }
@@ -196,13 +173,8 @@ export async function POST(request: NextRequest) {
     }
     
     // Create movement
-    const movementId = `mov_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-    const insertQuery = `
-      INSERT INTO cari_movements (
-        id, "cariId", type, amount, date, description, reference, "createdAt"
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-      RETURNING *
-    `
+    const movementId = 'mov_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9)
+    const insertQuery = 'INSERT INTO cari_movements (id, "cariId", type, amount, date, description, reference, "createdAt") VALUES ($1, $2, $3, $4, $5, $6, $7, NOW()) RETURNING *'
     
     const result = await client.query(insertQuery, [
       movementId,
@@ -216,13 +188,13 @@ export async function POST(request: NextRequest) {
     
     const movement = result.rows[0]
     
-    // Update cari debt balance
+    // Update cari balance
     const balanceChange = body.type === 'BORC' 
       ? parseFloat(body.amount) 
       : -parseFloat(body.amount)
     
     await client.query(
-      'UPDATE cariler SET "currentDebt" = "currentDebt" + $1 WHERE id = $2',
+      'UPDATE cariler SET "currentBalance" = COALESCE("currentBalance", 0) + $1 WHERE id = $2',
       [balanceChange, body.cariId]
     )
     
@@ -278,39 +250,42 @@ export async function PUT(request: NextRequest) {
     let paramIndex = 1
     
     if (body.type !== undefined) {
-      updateFields.push(`type = $${paramIndex}`)
+      updateFields.push('type = $' + paramIndex)
       updateValues.push(body.type)
       paramIndex++
     }
     if (body.amount !== undefined) {
-      updateFields.push(`amount = $${paramIndex}`)
+      updateFields.push('amount = $' + paramIndex)
       updateValues.push(parseFloat(body.amount))
       paramIndex++
     }
     if (body.date !== undefined) {
-      updateFields.push(`date = $${paramIndex}`)
+      updateFields.push('"date" = $' + paramIndex)
       updateValues.push(new Date(body.date))
       paramIndex++
     }
     if (body.description !== undefined) {
-      updateFields.push(`description = $${paramIndex}`)
+      updateFields.push('description = $' + paramIndex)
       updateValues.push(body.description)
       paramIndex++
     }
     if (body.reference !== undefined) {
-      updateFields.push(`reference = $${paramIndex}`)
+      updateFields.push('reference = $' + paramIndex)
       updateValues.push(body.reference)
       paramIndex++
     }
     
+    if (updateFields.length === 0) {
+      await client.end()
+      return NextResponse.json(
+        { success: false, error: 'No fields to update' },
+        { status: 400 }
+      )
+    }
+    
     updateValues.push(body.id)
     
-    const updateQuery = `
-      UPDATE cari_movements 
-      SET ${updateFields.join(', ')}
-      WHERE id = $${paramIndex}
-      RETURNING *
-    `
+    const updateQuery = 'UPDATE cari_movements SET ' + updateFields.join(', ') + ' WHERE id = $' + paramIndex + ' RETURNING *'
     
     const updateResult = await client.query(updateQuery, updateValues)
     const updatedMovement = updateResult.rows[0]
@@ -329,7 +304,7 @@ export async function PUT(request: NextRequest) {
       
       if (balanceDiff !== 0) {
         await client.query(
-          'UPDATE cariler SET "currentDebt" = "currentDebt" + $1 WHERE id = $2',
+          'UPDATE cariler SET "currentBalance" = COALESCE("currentBalance", 0) + $1 WHERE id = $2',
           [balanceDiff, existingMovement.cariId]
         )
       }
@@ -391,7 +366,7 @@ export async function DELETE(request: NextRequest) {
       : movement.amount
     
     await client.query(
-      'UPDATE cariler SET "currentDebt" = "currentDebt" + $1 WHERE id = $2',
+      'UPDATE cariler SET "currentBalance" = COALESCE("currentBalance", 0) + $1 WHERE id = $2',
       [balanceChange, movement.cariId]
     )
     
