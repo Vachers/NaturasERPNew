@@ -235,8 +235,6 @@ export default function NewMovementModalGeneric({
       setIsLoading(false);
     }
   };
-    }
-  };
 
   const handleCancel = () => {
     resetForm();
