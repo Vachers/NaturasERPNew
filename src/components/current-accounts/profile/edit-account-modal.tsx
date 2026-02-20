@@ -173,15 +173,37 @@ export default function EditAccountModal({
   };
 
   const handleSave = async () => {
-    const updatedAccount = unflattenAccountData(formData, account);
-    if (onSave) {
-      onSave(updatedAccount);
+    try {
+      const updatedAccount = unflattenAccountData(formData, account);
+      
+      const response = await fetch('/api/current-accounts/' + account.id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedAccount),
+      });
+      
+      const result = await response.json();
+      
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Güncelleme başarısız');
+      }
+      
+      if (onSave) {
+        onSave(result.data || updatedAccount);
+      }
+      toast({
+        title: 'Başarılı!',
+        description: 'Cari hesap bilgileri başarıyla güncellendi.',
+      });
+      onClose();
+    } catch (error: any) {
+      console.error('Error updating account:', error);
+      toast({
+        title: 'Hata',
+        description: error.message || 'Cari hesap güncellenirken bir hata oluştu.',
+        variant: 'destructive',
+      });
     }
-    toast({
-      title: 'Başarılı!',
-      description: 'Cari hesap bilgileri başarıyla güncellendi.',
-    });
-    onClose();
   };
 
   const handleSaveDraft = () => {
