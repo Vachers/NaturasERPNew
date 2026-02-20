@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -613,143 +612,133 @@ export default function MovementsPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Statistics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Toplam Hareket</CardTitle>
-            <FileText className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.totalMovements.toLocaleString('tr-TR')}</div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Toplam Borç</CardTitle>
-            <TrendingDown className="h-4 w-4 text-red-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-600">{formatCurrency(stats.totalDebit)}</div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Toplam Alacak</CardTitle>
-            <TrendingUp className="h-4 w-4 text-green-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-600">{formatCurrency(stats.totalCredit)}</div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Net Bakiye</CardTitle>
-            <TrendingUp className={`h-4 w-4 ${stats.netBalance >= 0 ? 'text-green-500' : 'text-red-500'}`} />
-          </CardHeader>
-          <CardContent>
-            <div className={`text-2xl font-bold ${stats.netBalance >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-              {formatCurrency(stats.netBalance)}
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-blue-600">Toplam Hareket</p>
+              <p className="text-lg font-bold text-blue-700">{stats.totalMovements.toLocaleString('tr-TR')}</p>
             </div>
-          </CardContent>
-        </Card>
+            <FileText className="h-8 w-8 text-blue-600" />
+          </div>
+        </div>
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-red-600">Toplam Borç</p>
+              <p className="text-lg font-bold text-red-700">{formatCurrency(stats.totalDebit)}</p>
+            </div>
+            <TrendingDown className="h-8 w-8 text-red-600" />
+          </div>
+        </div>
+        <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-green-600">Toplam Alacak</p>
+              <p className="text-lg font-bold text-green-700">{formatCurrency(stats.totalCredit)}</p>
+            </div>
+            <TrendingUp className="h-8 w-8 text-green-600" />
+          </div>
+        </div>
+        <div className={`${stats.netBalance >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-orange-50 border-orange-200'} border rounded-lg p-4`}>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className={`text-sm ${stats.netBalance >= 0 ? 'text-emerald-600' : 'text-orange-600'}`}>Net Bakiye</p>
+              <p className={`text-lg font-bold ${stats.netBalance >= 0 ? 'text-emerald-700' : 'text-orange-700'}`}>{formatCurrency(stats.netBalance)}</p>
+            </div>
+            <TrendingUp className={`h-8 w-8 ${stats.netBalance >= 0 ? 'text-emerald-600' : 'text-orange-600'}`} />
+          </div>
+        </div>
       </div>
 
       {/* Filters */}
       <Card>
-        <CardHeader>
-          <CardTitle>Filtreler</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="search">Arama</Label>
-              <div className="relative">
-                <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="search"
-                  placeholder="Açıklama, belge no, referans..."
-                  value={filters.search || ''}
-                  onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                  className="pl-8"
-                />
-              </div>
+        <CardContent className="pt-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Açıklama, belge no, cari hesap..."
+                value={filters.search || ''}
+                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                className="pl-9"
+              />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="documentType">Belge Türü</Label>
-              <Select
-                value={filters.documentType || 'ALL'}
-                onValueChange={(value) => setFilters({ ...filters, documentType: value === 'ALL' ? undefined : value as DocumentType })}
+            <Select
+              value={filters.documentType || 'ALL'}
+              onValueChange={(value) => setFilters({ ...filters, documentType: value === 'ALL' ? undefined : value as DocumentType })}
+            >
+              <SelectTrigger className="w-[150px]">
+                <SelectValue placeholder="Belge Türü" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Tüm Belgeler</SelectItem>
+                {Object.entries(documentTypeLabels).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={filters.paymentMethod || 'ALL'}
+              onValueChange={(value) => setFilters({ ...filters, paymentMethod: value === 'ALL' ? undefined : value as PaymentMethod })}
+            >
+              <SelectTrigger className="w-[160px]">
+                <SelectValue placeholder="Ödeme Yöntemi" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Tüm Yöntemler</SelectItem>
+                {Object.entries(paymentMethodLabels).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={filters.status || 'ALL'}
+              onValueChange={(value) => setFilters({ ...filters, status: value === 'ALL' ? undefined : value as any })}
+            >
+              <SelectTrigger className="w-[140px]">
+                <SelectValue placeholder="Durum" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Tüm Durumlar</SelectItem>
+                <SelectItem value="paid">Ödendi</SelectItem>
+                <SelectItem value="unpaid">Bekliyor</SelectItem>
+                <SelectItem value="overdue">Vadesi Geçti</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <div className="flex items-center gap-2">
+              <Input
+                type="number"
+                placeholder="Min ₺"
+                value={filters.amountMin || ''}
+                onChange={(e) => setFilters({ ...filters, amountMin: Number(e.target.value) || undefined })}
+                className="w-[100px]"
+              />
+              <span className="text-muted-foreground text-sm">-</span>
+              <Input
+                type="number"
+                placeholder="Max ₺"
+                value={filters.amountMax || ''}
+                onChange={(e) => setFilters({ ...filters, amountMax: Number(e.target.value) || undefined })}
+                className="w-[100px]"
+              />
+            </div>
+
+            {(filters.search || filters.documentType || filters.paymentMethod || filters.status || filters.amountMin || filters.amountMax) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setFilters({})}
+                className="text-muted-foreground hover:text-foreground"
               >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">Tümü</SelectItem>
-                  {Object.entries(documentTypeLabels).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>{label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="paymentMethod">Ödeme Yöntemi</Label>
-              <Select
-                value={filters.paymentMethod || 'ALL'}
-                onValueChange={(value) => setFilters({ ...filters, paymentMethod: value === 'ALL' ? undefined : value as PaymentMethod })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">Tümü</SelectItem>
-                  {Object.entries(paymentMethodLabels).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>{label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="status">Durum</Label>
-              <Select
-                value={filters.status || 'ALL'}
-                onValueChange={(value) => setFilters({ ...filters, status: value === 'ALL' ? undefined : value as any })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">Tümü</SelectItem>
-                  <SelectItem value="paid">Ödendi</SelectItem>
-                  <SelectItem value="unpaid">Bekliyor</SelectItem>
-                  <SelectItem value="overdue">Vadesi Geçti</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="amountRange">Tutar Aralığı</Label>
-              <div className="flex space-x-2">
-                <Input
-                  type="number"
-                  placeholder="Min"
-                  value={filters.amountMin || ''}
-                  onChange={(e) => setFilters({ ...filters, amountMin: Number(e.target.value) || undefined })}
-                />
-                <Input
-                  type="number"
-                  placeholder="Max"
-                  value={filters.amountMax || ''}
-                  onChange={(e) => setFilters({ ...filters, amountMax: Number(e.target.value) || undefined })}
-                />
-              </div>
-            </div>
+                Temizle
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>
