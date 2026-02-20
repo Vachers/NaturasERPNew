@@ -6,34 +6,17 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import {
-  Search,
-  Truck,
-  Package,
-  MapPin,
-  Calendar,
-  Loader2,
-  Eye,
-  ArrowRight,
-  TrendingUp,
-  CheckCircle,
-  Clock,
-  XCircle,
-  AlertCircle,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  Search, Truck, Package, MapPin, ArrowRight, Loader2, Eye,
+  MoreHorizontal, CheckCircle, Clock, XCircle, AlertCircle, Weight, DollarSign,
 } from 'lucide-react';
 
 interface Shipment {
@@ -71,11 +54,11 @@ interface AccountShipmentsTabProps {
   onCountChange?: (count: number) => void;
 }
 
-const STATUS_MAP: Record<string, { label: string; color: string; icon: typeof CheckCircle }> = {
-  DELIVERED: { label: 'Teslim Edildi', color: 'bg-green-100 text-green-800', icon: CheckCircle },
-  IN_TRANSIT: { label: 'Yolda', color: 'bg-blue-100 text-blue-800', icon: Truck },
-  PLANNED: { label: 'Planlandı', color: 'bg-yellow-100 text-yellow-800', icon: Clock },
-  CANCELLED: { label: 'İptal', color: 'bg-red-100 text-red-800', icon: XCircle },
+const STATUS_MAP: Record<string, { label: string; variant: string }> = {
+  DELIVERED: { label: 'Teslim Edildi', variant: 'default' },
+  IN_TRANSIT: { label: 'Yolda', variant: 'secondary' },
+  PLANNED: { label: 'Planlandi', variant: 'outline' },
+  CANCELLED: { label: 'Iptal', variant: 'destructive' },
 };
 
 const TYPE_MAP: Record<string, string> = {
@@ -83,12 +66,12 @@ const TYPE_MAP: Record<string, string> = {
   GELEN: 'Gelen',
 };
 
-const PRIORITY_MAP: Record<string, { label: string; color: string }> = {
-  LOW: { label: 'Düşük', color: 'bg-gray-100 text-gray-700' },
-  NORMAL: { label: 'Normal', color: 'bg-blue-50 text-blue-700' },
-  HIGH: { label: 'Yüksek', color: 'bg-orange-100 text-orange-700' },
-  URGENT: { label: 'Acil', color: 'bg-red-100 text-red-700' },
-  CRITICAL: { label: 'Kritik', color: 'bg-red-200 text-red-800' },
+const PRIORITY_MAP: Record<string, string> = {
+  LOW: 'Dusuk',
+  NORMAL: 'Normal',
+  HIGH: 'Yuksek',
+  URGENT: 'Acil',
+  CRITICAL: 'Kritik',
 };
 
 export default function AccountShipmentsTab({ accountId, onCountChange }: AccountShipmentsTabProps) {
@@ -97,8 +80,8 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [typeFilter, setTypeFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [typeFilter, setTypeFilter] = useState('ALL');
 
   useEffect(() => {
     const fetchShipments = async () => {
@@ -108,13 +91,11 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
         const response = await fetch('/api/current-accounts/' + accountId + '/shipments');
         const data = await response.json();
         if (!response.ok || !data.success) {
-          throw new Error(data.error || 'Sevkiyatlar alınamadı');
+          throw new Error(data.error || 'Sevkiyatlar alinamadi');
         }
         setShipments(data.data || []);
         setSummary(data.summary || null);
-        if (onCountChange) {
-          onCountChange(data.summary?.total || 0);
-        }
+        if (onCountChange) onCountChange(data.summary?.total || 0);
       } catch (err) {
         console.error('Error fetching shipments:', err);
         setError(err instanceof Error ? err.message : 'Bilinmeyen hata');
@@ -131,10 +112,9 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
       const matchesSearch = !searchTerm ||
         s.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
         s.origin.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        s.destination.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        s.notes?.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesStatus = statusFilter === 'all' || s.status === statusFilter;
-      const matchesType = typeFilter === 'all' || s.type === typeFilter;
+        s.destination.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesStatus = statusFilter === 'ALL' || s.status === statusFilter;
+      const matchesType = typeFilter === 'ALL' || s.type === typeFilter;
       return matchesSearch && matchesStatus && matchesType;
     });
   }, [shipments, searchTerm, statusFilter, typeFilter]);
@@ -148,154 +128,140 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
   };
 
   const formatWeight = (weight: number) => {
-    return weight >= 1000
-      ? new Intl.NumberFormat('tr-TR').format(weight) + ' kg'
-      : weight + ' kg';
+    return new Intl.NumberFormat('tr-TR').format(weight) + ' kg';
   };
 
-  if (loading) {
-    return (
-      <Card>
-        <CardContent className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin mr-2" />
-          <span>Sevkiyatlar yükleniyor...</span>
-        </CardContent>
-      </Card>
-    );
-  }
+  const delivered = summary?.delivered || 0;
+  const inTransit = summary?.inTransit || 0;
+  const planned = summary?.planned || 0;
+  const totalWeight = summary?.totalWeight || 0;
 
   return (
-    <div className="space-y-4">
-      {/* Summary Cards */}
-      {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-          <Card>
-            <CardContent className="pt-4 pb-3 text-center">
-              <div className="text-2xl font-bold">{summary.total}</div>
-              <div className="text-xs text-muted-foreground">Toplam</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4 pb-3 text-center">
-              <div className="text-2xl font-bold text-green-600">{summary.delivered}</div>
-              <div className="text-xs text-muted-foreground">Teslim</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4 pb-3 text-center">
-              <div className="text-2xl font-bold text-blue-600">{summary.inTransit}</div>
-              <div className="text-xs text-muted-foreground">Yolda</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4 pb-3 text-center">
-              <div className="text-2xl font-bold text-yellow-600">{summary.planned}</div>
-              <div className="text-xs text-muted-foreground">Planlanan</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4 pb-3 text-center">
-              <div className="text-2xl font-bold text-red-600">{summary.cancelled}</div>
-              <div className="text-xs text-muted-foreground">İptal</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4 pb-3 text-center">
-              <div className="text-2xl font-bold">{formatWeight(summary.totalWeight)}</div>
-              <div className="text-xs text-muted-foreground">Toplam Ağırlık</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4 pb-3 text-center">
-              <div className="text-2xl font-bold">{formatCurrency(summary.totalCost)}</div>
-              <div className="text-xs text-muted-foreground">Toplam Maliyet</div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* Filters */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center space-x-2 text-lg">
+    <Card>
+      <CardHeader>
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <CardTitle className="flex items-center gap-2">
             <Truck className="h-5 w-5" />
-            <span>Sevkiyat Raporları</span>
+            Sevkiyat Raporlari ({filteredShipments.length})
           </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap gap-2 mb-4">
-            <div className="relative">
-              <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Sevkiyat ara..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-48 pl-8"
-              />
-            </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-36">
-                <SelectValue placeholder="Durum" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Tüm Durumlar</SelectItem>
-                <SelectItem value="PLANNED">Planlandı</SelectItem>
-                <SelectItem value="IN_TRANSIT">Yolda</SelectItem>
-                <SelectItem value="DELIVERED">Teslim Edildi</SelectItem>
-                <SelectItem value="CANCELLED">İptal</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
-              <SelectTrigger className="w-32">
-                <SelectValue placeholder="Tür" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Tümü</SelectItem>
-                <SelectItem value="GIDEN">Giden</SelectItem>
-                <SelectItem value="GELEN">Gelen</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+        </div>
 
-          {/* Table */}
-          {filteredShipments.length === 0 ? (
-            <div className="text-center py-12">
-              <Package className="h-12 w-12 mx-auto mb-4 text-muted-foreground opacity-50" />
-              <p className="text-muted-foreground">
-                {searchTerm || statusFilter !== 'all' || typeFilter !== 'all'
-                  ? 'Kriterlere uygun sevkiyat bulunamadı'
-                  : 'Bu cari hesaba ait sevkiyat kaydı bulunmuyor'}
-              </p>
+        {/* Summary Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-4">
+          <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-green-600">Teslim Edildi</p>
+                <p className="text-lg font-bold text-green-700">{delivered}</p>
+              </div>
+              <CheckCircle className="h-8 w-8 text-green-600" />
             </div>
-          ) : (
-            <div className="border rounded-lg overflow-hidden">
-              <Table>
-                <TableHeader>
+          </div>
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-blue-600">Yolda</p>
+                <p className="text-lg font-bold text-blue-700">{inTransit}</p>
+              </div>
+              <Truck className="h-8 w-8 text-blue-600" />
+            </div>
+          </div>
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-yellow-600">Planlanan</p>
+                <p className="text-lg font-bold text-yellow-700">{planned}</p>
+              </div>
+              <Clock className="h-8 w-8 text-yellow-600" />
+            </div>
+          </div>
+          <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-purple-600">Toplam Agirlik</p>
+                <p className="text-lg font-bold text-purple-700">{formatWeight(totalWeight)}</p>
+              </div>
+              <Package className="h-8 w-8 text-purple-600" />
+            </div>
+          </div>
+        </div>
+
+        {/* Filters */}
+        <div className="flex flex-wrap items-center gap-4 mt-4">
+          <div className="flex items-center space-x-2">
+            <Search className="h-4 w-4 text-muted-foreground" />
+            <Input placeholder="Sevkiyat ara..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-64" />
+          </div>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-36"><SelectValue placeholder="Durum" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Tum Durumlar</SelectItem>
+              <SelectItem value="PLANNED">Planlandi</SelectItem>
+              <SelectItem value="IN_TRANSIT">Yolda</SelectItem>
+              <SelectItem value="DELIVERED">Teslim Edildi</SelectItem>
+              <SelectItem value="CANCELLED">Iptal</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={typeFilter} onValueChange={setTypeFilter}>
+            <SelectTrigger className="w-32"><SelectValue placeholder="Tur" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Tumunu</SelectItem>
+              <SelectItem value="GIDEN">Giden</SelectItem>
+              <SelectItem value="GELEN">Gelen</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </CardHeader>
+
+      <CardContent>
+        {loading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin mr-2" />
+            <span>Sevkiyatlar yukleniyor...</span>
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center py-8 space-y-4">
+            <AlertCircle className="h-8 w-8 text-red-600" />
+            <div className="text-center">
+              <p className="text-red-600 font-medium">Hata Olustu</p>
+              <p className="text-muted-foreground text-sm">{error}</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Tekrar Dene</Button>
+          </div>
+        ) : (
+          <div className="rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Kod</TableHead>
+                  <TableHead>Tur</TableHead>
+                  <TableHead>Guzergah</TableHead>
+                  <TableHead>Cikis Tarihi</TableHead>
+                  <TableHead>Varis Tarihi</TableHead>
+                  <TableHead>Durum</TableHead>
+                  <TableHead>Oncelik</TableHead>
+                  <TableHead className="text-right">Agirlik</TableHead>
+                  <TableHead className="text-right">Maliyet</TableHead>
+                  <TableHead className="w-12"></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredShipments.length === 0 ? (
                   <TableRow>
-                    <TableHead>Kod</TableHead>
-                    <TableHead>Tür</TableHead>
-                    <TableHead>Güzergah</TableHead>
-                    <TableHead>Çıkış Tarihi</TableHead>
-                    <TableHead>Varış Tarihi</TableHead>
-                    <TableHead>Durum</TableHead>
-                    <TableHead>Öncelik</TableHead>
-                    <TableHead className="text-right">Ağırlık</TableHead>
-                    <TableHead className="text-right">Maliyet</TableHead>
+                    <TableCell colSpan={10} className="h-24 text-center">
+                      <div className="flex flex-col items-center gap-2">
+                        <Package className="h-8 w-8 text-muted-foreground" />
+                        <p className="text-muted-foreground">Sevkiyat bulunamadi</p>
+                      </div>
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredShipments.map((shipment) => {
+                ) : (
+                  filteredShipments.map((shipment) => {
                     const statusInfo = STATUS_MAP[shipment.status] || STATUS_MAP.PLANNED;
-                    const priorityInfo = PRIORITY_MAP[shipment.priority] || PRIORITY_MAP.NORMAL;
-                    const StatusIcon = statusInfo.icon;
                     return (
                       <TableRow key={shipment.id}>
                         <TableCell className="font-medium">{shipment.code}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline">
-                            {TYPE_MAP[shipment.type] || shipment.type}
-                          </Badge>
-                        </TableCell>
+                        <TableCell><Badge variant="outline">{TYPE_MAP[shipment.type] || shipment.type}</Badge></TableCell>
                         <TableCell>
                           <div className="flex items-center space-x-1 text-sm">
                             <MapPin className="h-3 w-3 text-muted-foreground" />
@@ -304,38 +270,31 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
                             <span>{shipment.destination}</span>
                           </div>
                         </TableCell>
-                        <TableCell className="text-sm">
-                          {formatDate(shipment.departureDate)}
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          {shipment.arrivalDate ? formatDate(shipment.arrivalDate) : '-'}
-                        </TableCell>
+                        <TableCell>{formatDate(shipment.departureDate)}</TableCell>
+                        <TableCell>{shipment.arrivalDate ? formatDate(shipment.arrivalDate) : '-'}</TableCell>
+                        <TableCell><Badge variant={statusInfo.variant as any}>{statusInfo.label}</Badge></TableCell>
+                        <TableCell><Badge variant="outline">{PRIORITY_MAP[shipment.priority] || shipment.priority}</Badge></TableCell>
+                        <TableCell className="text-right">{shipment.weight ? formatWeight(shipment.weight) : '-'}</TableCell>
+                        <TableCell className="text-right">{shipment.cost ? formatCurrency(shipment.cost) : '-'}</TableCell>
                         <TableCell>
-                          <Badge className={statusInfo.color}>
-                            <StatusIcon className="h-3 w-3 mr-1" />
-                            {statusInfo.label}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className={priorityInfo.color}>
-                            {priorityInfo.label}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right text-sm">
-                          {shipment.weight ? formatWeight(shipment.weight) : '-'}
-                        </TableCell>
-                        <TableCell className="text-right text-sm">
-                          {shipment.cost ? formatCurrency(shipment.cost) : '-'}
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" className="h-8 w-8 p-0"><MoreHorizontal className="h-4 w-4" /></Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem><Eye className="h-4 w-4 mr-2" />Goruntule</DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </TableCell>
                       </TableRow>
                     );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
