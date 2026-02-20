@@ -78,8 +78,8 @@ export async function GET(request: NextRequest) {
         json_build_object(
           'id', p4.id, 'code', p4.code, 'name', p4.name, 'unit', p4.unit
         ) as "bunker4Product",
-        (SELECT COUNT(*) FROM "AutomationBatch" WHERE "productionId" = ap.id) as "batchCount"
-      FROM "AutomationProduction" ap
+        (SELECT COUNT(*) FROM automation_batches WHERE "productionId" = ap.id) as "batchCount"
+      FROM automation_productions ap
       LEFT JOIN products p1 ON ap."bunker1ProductId" = p1.id
       LEFT JOIN products p2 ON ap."bunker2ProductId" = p2.id
       LEFT JOIN products p3 ON ap."bunker3ProductId" = p3.id
@@ -99,7 +99,7 @@ export async function GET(request: NextRequest) {
       const batchesQuery = `
         SELECT 
           id, "productionId", "rowNumber", date, "totalAmount", "totalProtein"
-        FROM "AutomationBatch"
+        FROM automation_batches
         WHERE "productionId" = ANY($1)
         ORDER BY "rowNumber" ASC
       `
@@ -121,7 +121,7 @@ export async function GET(request: NextRequest) {
     // Get total count
     const countQuery = `
       SELECT COUNT(*) as count
-      FROM "AutomationProduction" ap
+      FROM automation_productions ap
       ${whereClause}
     `
     const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3))
@@ -160,7 +160,7 @@ export async function POST(request: NextRequest) {
 
     // Generate unique code
     const lastProductionResult = await client.query(
-      `SELECT code FROM "AutomationProduction" ORDER BY "createdAt" DESC LIMIT 1`
+      `SELECT code FROM automation_productions ORDER BY "createdAt" DESC LIMIT 1`
     )
 
     let nextNumber = 1
@@ -175,11 +175,11 @@ export async function POST(request: NextRequest) {
 
     // Create production
     const productionResult = await client.query(
-      `INSERT INTO "AutomationProduction" (
-        code, "batchNumber", date, "bunker1ProductId", "bunker2ProductId",
+      `INSERT INTO automation_productions (
+        id, code, "batchNumber", date, status, "bunker1ProductId", "bunker2ProductId",
         "bunker3ProductId", "bunker4ProductId", notes, "createdBy",
         "createdAt", "updatedAt"
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
+      ) VALUES (gen_random_uuid(), $1, $2, $3, 'PLANNING', $4, $5, $6, $7, $8, $9, NOW(), NOW())
       RETURNING *`,
       [
         code,

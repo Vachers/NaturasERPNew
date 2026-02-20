@@ -25,10 +25,10 @@ export async function GET(request: NextRequest) {
     const productionId = searchParams.get('productionId')
     if (!productionId) { await client.end(); return NextResponse.json({ success: false, error: 'Production ID gerekli' }, { status: 400 }) }
 
-    const prodRes = await client.query('SELECT id FROM "AutomationProduction" WHERE id=$1', [productionId])
+    const prodRes = await client.query('SELECT id FROM automation_productions WHERE id=$1', [productionId])
     if (prodRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Otomasyon üretimi bulunamadı' }, { status: 404 }) }
 
-    const res = await client.query('SELECT * FROM "BunkerAnalysisData" WHERE "productionId"=$1 ORDER BY "bunkerNumber" ASC', [productionId])
+    const res = await client.query('SELECT * FROM bunker_analysis_data WHERE "productionId"=$1 ORDER BY "bunkerNumber" ASC', [productionId])
 
     const completeData = Array.from({ length: 4 }, (_, index) => {
       const bn = index + 1
@@ -47,21 +47,21 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const validatedData = bunkerAnalysisSchema.parse(body)
 
-    const prodRes = await client.query('SELECT id FROM "AutomationProduction" WHERE id=$1', [validatedData.productionId])
+    const prodRes = await client.query('SELECT id FROM automation_productions WHERE id=$1', [validatedData.productionId])
     if (prodRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Otomasyon üretimi bulunamadı' }, { status: 404 }) }
 
     const savedData: any[] = []
     for (const bd of validatedData.bunkerData) {
-      const existRes = await client.query('SELECT id FROM "BunkerAnalysisData" WHERE "productionId"=$1 AND "bunkerNumber"=$2', [validatedData.productionId, bd.bunkerNumber])
+      const existRes = await client.query('SELECT id FROM bunker_analysis_data WHERE "productionId"=$1 AND "bunkerNumber"=$2', [validatedData.productionId, bd.bunkerNumber])
       let res;
       if (existRes.rows.length > 0) {
         res = await client.query(
-          'UPDATE "BunkerAnalysisData" SET protein=$1, fat=$2, ash=$3, moisture=$4, digestibility=$5, ffa=$6, peroxide=$7, tvbn=$8, "createdBy"=$9, "updatedAt"=NOW() WHERE id=$10 RETURNING *',
+          'UPDATE bunker_analysis_data SET protein=$1, fat=$2, ash=$3, moisture=$4, digestibility=$5, ffa=$6, peroxide=$7, tvbn=$8, "createdBy"=$9, "updatedAt"=NOW() WHERE id=$10 RETURNING *',
           [bd.protein??0, bd.fat??0, bd.ash??0, bd.moisture??0, bd.digestibility??0, bd.ffa??0, bd.peroxide??0, bd.tvbn??0, validatedData.createdBy||null, existRes.rows[0].id]
         )
       } else {
         res = await client.query(
-          'INSERT INTO "BunkerAnalysisData" (id,"productionId","bunkerNumber",protein,fat,ash,moisture,digestibility,ffa,peroxide,tvbn,"createdBy","createdAt","updatedAt") VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),NOW()) RETURNING *',
+          'INSERT INTO bunker_analysis_data (id,"productionId","bunkerNumber",protein,fat,ash,moisture,digestibility,ffa,peroxide,tvbn,"createdBy","createdAt","updatedAt") VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),NOW()) RETURNING *',
           [validatedData.productionId, bd.bunkerNumber, bd.protein??0, bd.fat??0, bd.ash??0, bd.moisture??0, bd.digestibility??0, bd.ffa??0, bd.peroxide??0, bd.tvbn??0, validatedData.createdBy||null]
         )
       }
@@ -88,9 +88,9 @@ export async function DELETE(request: NextRequest) {
     if (!productionId) { await client.end(); return NextResponse.json({ success: false, error: 'Production ID gerekli' }, { status: 400 }) }
 
     if (bunkerNumber) {
-      await client.query('DELETE FROM "BunkerAnalysisData" WHERE "productionId"=$1 AND "bunkerNumber"=$2', [productionId, parseInt(bunkerNumber)])
+      await client.query('DELETE FROM bunker_analysis_data WHERE "productionId"=$1 AND "bunkerNumber"=$2', [productionId, parseInt(bunkerNumber)])
     } else {
-      await client.query('DELETE FROM "BunkerAnalysisData" WHERE "productionId"=$1', [productionId])
+      await client.query('DELETE FROM bunker_analysis_data WHERE "productionId"=$1', [productionId])
     }
 
     await recalculateBatchProteins(client, productionId)
@@ -101,8 +101,8 @@ export async function DELETE(request: NextRequest) {
 
 async function recalculateBatchProteins(client: any, productionId: string) {
   try {
-    const bunkerData = (await client.query('SELECT * FROM "BunkerAnalysisData" WHERE "productionId"=$1', [productionId])).rows
-    const batches = (await client.query('SELECT * FROM "AutomationBatch" WHERE "productionId"=$1', [productionId])).rows
+    const bunkerData = (await client.query('SELECT * FROM bunker_analysis_data WHERE "productionId"=$1', [productionId])).rows
+    const batches = (await client.query('SELECT * FROM automation_batches WHERE "productionId"=$1', [productionId])).rows
 
     for (const batch of batches) {
       const b1 = batch.bunker1Amount ?? 0, b2 = batch.bunker2Amount ?? 0, b3 = batch.bunker3Amount ?? 0, b4 = batch.bunker4Amount ?? 0
@@ -115,7 +115,7 @@ async function recalculateBatchProteins(client: any, productionId: string) {
         const bd4 = bunkerData.find((b: any) => b.bunkerNumber === 4)
         totalProtein = (b1*(bd1?.protein||0) + b2*(bd2?.protein||0) + b3*(bd3?.protein||0) + b4*(bd4?.protein||0)) / total
       }
-      await client.query('UPDATE "AutomationBatch" SET "totalProtein"=$1 WHERE id=$2', [Math.round(totalProtein*100)/100, batch.id])
+      await client.query('UPDATE automation_batches SET "totalProtein"=$1 WHERE id=$2', [Math.round(totalProtein*100)/100, batch.id])
     }
   } catch (error) { console.error('Error recalculating batch proteins:', error) }
 }

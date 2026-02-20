@@ -37,7 +37,7 @@ async function calculateBatchValues(client: any, b1: number, b2: number, b3: num
   const s3 = b3 > 0 && sd > 0 ? (b3-mean)/sd : 0
   const s4 = b4 > 0 && sd > 0 ? (b4-mean)/sd : 0
 
-  const bdRes = await client.query('SELECT * FROM "BunkerAnalysisData" WHERE "productionId"=$1', [productionId])
+  const bdRes = await client.query('SELECT * FROM bunker_analysis_data WHERE "productionId"=$1', [productionId])
   let totalProtein = 0
   if (bdRes.rows.length > 0) {
     const bd1 = bdRes.rows.find((b: any) => b.bunkerNumber === 1)
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
     const productionId = searchParams.get('productionId')
     if (!productionId) { await client.end(); return NextResponse.json({ success: false, error: 'Production ID gerekli' }, { status: 400 }) }
 
-    const res = await client.query('SELECT * FROM "AutomationBatch" WHERE "productionId"=$1 ORDER BY "rowNumber" ASC', [productionId])
+    const res = await client.query('SELECT * FROM automation_batches WHERE "productionId"=$1 ORDER BY "rowNumber" ASC', [productionId])
     await client.end()
     return NextResponse.json({ success: true, data: res.rows })
   } catch (error) { await client.end(); console.error('Error:', error); return NextResponse.json({ success: false, error: 'Batch verileri alınamadı' }, { status: 500 }) }
@@ -70,16 +70,16 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const d = createBatchSchema.parse(body)
 
-    const prodRes = await client.query('SELECT id FROM "AutomationProduction" WHERE id=$1', [d.productionId])
+    const prodRes = await client.query('SELECT id FROM automation_productions WHERE id=$1', [d.productionId])
     if (prodRes.rows.length === 0) { await client.end(); return NextResponse.json({ success: false, error: 'Otomasyon üretimi bulunamadı' }, { status: 404 }) }
 
-    const existRes = await client.query('SELECT id FROM "AutomationBatch" WHERE "productionId"=$1 AND "rowNumber"=$2', [d.productionId, d.rowNumber])
+    const existRes = await client.query('SELECT id FROM automation_batches WHERE "productionId"=$1 AND "rowNumber"=$2', [d.productionId, d.rowNumber])
     if (existRes.rows.length > 0) { await client.end(); return NextResponse.json({ success: false, error: 'Bu satır numarası zaten mevcut' }, { status: 400 }) }
 
     const calc = await calculateBatchValues(client, d.bunker1Amount||0, d.bunker2Amount||0, d.bunker3Amount||0, d.bunker4Amount||0, d.productionId)
 
     const res = await client.query(
-      'INSERT INTO "AutomationBatch" (id,"productionId","rowNumber",date,"bunker1Amount","bunker2Amount","bunker3Amount","bunker4Amount","bunker1Percentage","bunker2Percentage","bunker3Percentage","bunker4Percentage","bunker1Sigma","bunker2Sigma","bunker3Sigma","bunker4Sigma","totalAmount","totalProtein","createdAt","updatedAt") VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,NOW(),NOW()) RETURNING *',
+      'INSERT INTO automation_batches (id,"productionId","rowNumber",date,"bunker1Amount","bunker2Amount","bunker3Amount","bunker4Amount","bunker1Percentage","bunker2Percentage","bunker3Percentage","bunker4Percentage","bunker1Sigma","bunker2Sigma","bunker3Sigma","bunker4Sigma","totalAmount","totalProtein","createdAt","updatedAt") VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,NOW(),NOW()) RETURNING *',
       [d.productionId, d.rowNumber, new Date(d.date), d.bunker1Amount||0, d.bunker2Amount||0, d.bunker3Amount||0, d.bunker4Amount||0,
        calc.bunker1Percentage, calc.bunker2Percentage, calc.bunker3Percentage, calc.bunker4Percentage,
        calc.bunker1Sigma, calc.bunker2Sigma, calc.bunker3Sigma, calc.bunker4Sigma, calc.totalAmount, calc.totalProtein]
@@ -103,7 +103,7 @@ export async function PUT(request: NextRequest) {
     const updatedBatches: any[] = []
 
     for (const bd of validatedData.batches) {
-      const existRes = await client.query('SELECT *, (SELECT id FROM "AutomationProduction" WHERE id="productionId") as prod_id FROM "AutomationBatch" WHERE id=$1', [bd.id])
+      const existRes = await client.query('SELECT *, (SELECT id FROM automation_productions WHERE id="productionId") as prod_id FROM automation_batches WHERE id=$1', [bd.id])
       if (existRes.rows.length === 0) continue
       const existing = existRes.rows[0]
 
@@ -125,7 +125,7 @@ export async function PUT(request: NextRequest) {
       for (const [k, v] of Object.entries(calc)) { sets.push('"' + k + '"=$' + idx); vals.push(v); idx++ }
 
       vals.push(bd.id)
-      const res = await client.query('UPDATE "AutomationBatch" SET ' + sets.join(',') + ' WHERE id=$' + idx + ' RETURNING *', vals)
+      const res = await client.query('UPDATE automation_batches SET ' + sets.join(',') + ' WHERE id=$' + idx + ' RETURNING *', vals)
       if (res.rows.length > 0) updatedBatches.push(res.rows[0])
     }
 

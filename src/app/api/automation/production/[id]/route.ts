@@ -40,7 +40,7 @@ export async function GET(
         json_build_object(
           'id', p4.id, 'code', p4.code, 'name', p4.name, 'unit', p4.unit
         ) as "bunker4Product"
-      FROM "AutomationProduction" ap
+      FROM automation_productions ap
       LEFT JOIN products p1 ON ap."bunker1ProductId" = p1.id
       LEFT JOIN products p2 ON ap."bunker2ProductId" = p2.id
       LEFT JOIN products p3 ON ap."bunker3ProductId" = p3.id
@@ -67,7 +67,7 @@ export async function GET(
         "bunker3Percentage", "bunker4Percentage", "bunker1Sigma", "bunker2Sigma",
         "bunker3Sigma", "bunker4Sigma", "totalAmount", "totalProtein",
         "createdAt", "updatedAt"
-      FROM "AutomationBatch"
+      FROM automation_batches
       WHERE "productionId" = $1
       ORDER BY "rowNumber" ASC
     `
@@ -79,7 +79,7 @@ export async function GET(
       SELECT 
         id, "bunkerNumber", protein, fat, ash, moisture,
         digestibility, ffa, peroxide, tvbn, "createdAt", "updatedAt"
-      FROM "AutomationBunkerData"
+      FROM bunker_analysis_data
       WHERE "productionId" = $1
       ORDER BY "bunkerNumber" ASC
     `
@@ -123,7 +123,7 @@ export async function PUT(
 
     // Check if production exists
     const existingResult = await client.query(
-      'SELECT id FROM "AutomationProduction" WHERE id = $1',
+      'SELECT id FROM automation_productions WHERE id = $1',
       [id]
     )
 
@@ -185,7 +185,7 @@ export async function PUT(
     updateValues.push(id)
 
     const updateQuery = `
-      UPDATE "AutomationProduction"
+      UPDATE automation_productions
       SET ${updateFields.join(', ')}
       WHERE id = $${paramIndex}
       RETURNING *
@@ -221,7 +221,7 @@ export async function PUT(
 
     // Get batch count
     const countResult = await client.query(
-      'SELECT COUNT(*) as count FROM "AutomationBatch" WHERE "productionId" = $1',
+      'SELECT COUNT(*) as count FROM automation_batches WHERE "productionId" = $1',
       [id]
     )
     production._count = { batches: parseInt(countResult.rows[0].count) }
@@ -270,8 +270,8 @@ export async function DELETE(
     const existingResult = await client.query(
       `SELECT 
         ap.id,
-        (SELECT COUNT(*) FROM "AutomationBatch" WHERE "productionId" = ap.id) as "batchCount"
-      FROM "AutomationProduction" ap
+        (SELECT COUNT(*) FROM automation_batches WHERE "productionId" = ap.id) as "batchCount"
+      FROM automation_productions ap
       WHERE ap.id = $1`,
       [id]
     )
@@ -298,7 +298,7 @@ export async function DELETE(
     }
 
     // Delete production (cascade will handle related records)
-    await client.query('DELETE FROM "AutomationProduction" WHERE id = $1', [id])
+    await client.query('DELETE FROM automation_productions WHERE id = $1', [id])
     await client.end()
 
     return NextResponse.json({
