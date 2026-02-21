@@ -1,0 +1,10 @@
+# Ensure all text files use LF line endings
+* text=auto eol=lf
+
+# Force TSX/TS files to be treated as text with LF
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.md text eol=lf
