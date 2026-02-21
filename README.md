@@ -1,6 +1,6 @@
 # 🏢 Naturas Feed ERP - Yem Üretim ve Yönetim Sistemi
 
-> **V.1.2.4** | Son Güncelleme: 21 Şubat 2026
+> **V.1.2.5** | Son Güncelleme: 22 Şubat 2026
 
 Naturas Feed için geliştirilen kapsamlı ERP sistemi. Tüm ana modüller gerçek PostgreSQL veritabanı ile çalışmaktadır.
 
@@ -10,7 +10,7 @@ Naturas Feed için geliştirilen kapsamlı ERP sistemi. Tüm ana modüller gerç
 
 | Durum | Detay |
 |-------|-------|
-| Versiyon | **V.1.2.4** |
+| Versiyon | **V.1.2.5** |
 | Veritabanı | PostgreSQL (Neon) - Gerçek veri |
 | Ana Modüller | 15+ modül aktif |
 | API Endpoint | 40+ RESTful endpoint |
@@ -163,6 +163,16 @@ ParetoERP/
 ---
 
 ## 📋 Versiyon Geçmişi
+
+### V.1.2.5 (22 Şubat 2026)
+- Vercel build UTF-8 encoding hatası düzeltildi (users/list/page.tsx Node.js ile temiz UTF-8 olarak yeniden yazıldı)
+- Cari kart detay sayfası "Genel" sekmesi profesyonel metro tasarımla yeniden yazıldı:
+  - Card bileşenleri yerine temiz `bg-white rounded-xl border` paneller
+  - Kompakt InfoRow yapısı ile düzenli bilgi gösterimi
+  - SectionHeader ile temiz bölüm başlıkları
+  - Finansal özet kartları daha kompakt ve renkli
+  - Risk kartı arka plan rengi ile görsel vurgu
+  - Kredi limiti progress bar renk kodlaması
 
 ### V.1.2.4 (21 Şubat 2026)
 - Tüm popup/modal pencereleri profesyonel olarak yeniden tasarlandı:
