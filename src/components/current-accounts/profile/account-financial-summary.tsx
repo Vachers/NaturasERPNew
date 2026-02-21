@@ -1,200 +1,117 @@
-'use client';
+"use client";
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
+import { Badge } from "@/components/ui/badge";
 import {
-  TrendingUp,
-  TrendingDown,
-  AlertTriangle,
-  CreditCard,
-  DollarSign,
-  Target,
-  AlertCircle,
-  CheckCircle
-} from 'lucide-react';
-import { CurrentAccount, RiskLevel } from '@/types/current-accounts';
-import { cn } from '@/lib/utils';
+  TrendingUp, TrendingDown, CreditCard, DollarSign,
+  Target, AlertTriangle, CheckCircle, AlertCircle
+} from "lucide-react";
+import { CurrentAccount, RiskLevel } from "@/types/current-accounts";
+import { cn } from "@/lib/utils";
 
 interface AccountFinancialSummaryProps {
   account: CurrentAccount;
 }
 
+const fmt = (amount: number) =>
+  new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", minimumFractionDigits: 2 }).format(amount);
+
 export default function AccountFinancialSummary({ account }: AccountFinancialSummaryProps) {
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('tr-TR', {
-      style: 'currency',
-      currency: 'TRY',
-      minimumFractionDigits: 2,
-    }).format(amount);
-  };
-
-  const getBalanceColor = (balance: number) => {
-    if (balance > 0) return 'text-green-600';
-    if (balance < 0) return 'text-red-600';
-    return 'text-gray-600';
-  };
-
-  const getBalanceIcon = (balance: number) => {
-    if (balance > 0) return <TrendingUp className="h-5 w-5" />;
-    if (balance < 0) return <TrendingDown className="h-5 w-5" />;
-    return <DollarSign className="h-5 w-5" />;
-  };
-
-  const getRiskLevelColor = (riskLevel: RiskLevel) => {
-    switch (riskLevel) {
-      case RiskLevel.LOW:
-        return 'bg-green-500';
-      case RiskLevel.MEDIUM:
-        return 'bg-yellow-500';
-      case RiskLevel.HIGH:
-        return 'bg-orange-500';
-      case RiskLevel.CRITICAL:
-        return 'bg-red-500';
-      default:
-        return 'bg-gray-500';
-    }
-  };
-
-  const getRiskLevelLabel = (riskLevel: RiskLevel) => {
-    switch (riskLevel) {
-      case RiskLevel.LOW:
-        return 'Düşük';
-      case RiskLevel.MEDIUM:
-        return 'Orta';
-      case RiskLevel.HIGH:
-        return 'Yüksek';
-      case RiskLevel.CRITICAL:
-        return 'Kritik';
-      default:
-        return 'Bilinmeyen';
-    }
-  };
-
-  const getRiskIcon = (riskLevel: RiskLevel) => {
-    switch (riskLevel) {
-      case RiskLevel.LOW:
-        return <CheckCircle className="h-4 w-4" />;
-      case RiskLevel.MEDIUM:
-        return <AlertCircle className="h-4 w-4" />;
-      case RiskLevel.HIGH:
-      case RiskLevel.CRITICAL:
-        return <AlertTriangle className="h-4 w-4" />;
-      default:
-        return <AlertCircle className="h-4 w-4" />;
-    }
-  };
-
+  const balance = account.currentBalance;
   const creditLimit = account.creditLimit || 0;
-  const currentBalance = Math.abs(account.currentBalance);
-  const availableLimit = Math.max(0, creditLimit - currentBalance);
-  const utilizationPercentage = creditLimit > 0 ? (currentBalance / creditLimit) * 100 : 0;
+  const currentUsed = Math.abs(balance);
+  const available = Math.max(0, creditLimit - currentUsed);
+  const utilPct = creditLimit > 0 ? Math.min(100, (currentUsed / creditLimit) * 100) : 0;
+
+  const riskColor = {
+    LOW: "text-green-600", MEDIUM: "text-yellow-600",
+    HIGH: "text-orange-600", CRITICAL: "text-red-600",
+  }[account.riskLevel] || "text-gray-600";
+
+  const riskBg = {
+    LOW: "bg-green-50", MEDIUM: "bg-yellow-50",
+    HIGH: "bg-orange-50", CRITICAL: "bg-red-50",
+  }[account.riskLevel] || "bg-gray-50";
+
+  const riskLabel = {
+    LOW: "D\u00fc\u015f\u00fck", MEDIUM: "Orta",
+    HIGH: "Y\u00fcksek", CRITICAL: "Kritik",
+  }[account.riskLevel] || "?";
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      {/* Güncel Bakiye */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Güncel Bakiye</CardTitle>
-          <div className={cn("text-sm", getBalanceColor(account.currentBalance))}>
-            {getBalanceIcon(account.currentBalance)}
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className={cn("text-2xl font-bold", getBalanceColor(account.currentBalance))}>
-            {formatCurrency(account.currentBalance)}
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            {account.currentBalance >= 0 ? 'Alacak Durumu' : 'Borç Durumu'}
-          </p>
-        </CardContent>
-      </Card>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Bakiye */}
+      <div className="bg-white rounded-xl border p-4">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs text-muted-foreground font-medium">G\u00fcncel Bakiye</span>
+          {balance >= 0 ? (
+            <TrendingUp className="h-4 w-4 text-green-500" />
+          ) : (
+            <TrendingDown className="h-4 w-4 text-red-500" />
+          )}
+        </div>
+        <p className={cn("text-xl font-bold", balance >= 0 ? "text-green-600" : "text-red-600")}>
+          {fmt(balance)}
+        </p>
+        <p className="text-[11px] text-muted-foreground mt-1">
+          {balance >= 0 ? "Alacak Durumu" : "Bor\u00e7 Durumu"}
+        </p>
+      </div>
 
-      {/* Toplam Borç/Alacak */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Borç/Alacak Toplamı</CardTitle>
-          <Target className="h-4 w-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2">
-            <div className="flex justify-between items-center text-sm">
-              <span className="text-red-600">Borç:</span>
-              <span className="font-medium text-red-600">
-                {formatCurrency(account.totalDebitAmount || 0)}
-              </span>
-            </div>
-            <div className="flex justify-between items-center text-sm">
-              <span className="text-green-600">Alacak:</span>
-              <span className="font-medium text-green-600">
-                {formatCurrency(account.totalCreditAmount || 0)}
-              </span>
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground mt-2">
-            {account.movementCount || 0} hareket
-          </p>
-        </CardContent>
-      </Card>
+      {/* Bor\u00e7/Alacak */}
+      <div className="bg-white rounded-xl border p-4">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs text-muted-foreground font-medium">Bor\u00e7 / Alacak</span>
+          <Target className="h-4 w-4 text-muted-foreground/50" />
+        </div>
+        <div className="flex items-baseline gap-2">
+          <span className="text-red-600 text-sm font-semibold">{fmt(account.totalDebitAmount || 0)}</span>
+          <span className="text-muted-foreground text-xs">/</span>
+          <span className="text-green-600 text-sm font-semibold">{fmt(account.totalCreditAmount || 0)}</span>
+        </div>
+        <p className="text-[11px] text-muted-foreground mt-1">
+          {account.movementCount || 0} hareket
+        </p>
+      </div>
 
-      {/* Risk Skoru */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Risk Değerlendirmesi</CardTitle>
-          {getRiskIcon(account.riskLevel)}
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center space-x-2">
-            <div className="text-2xl font-bold">
-              {Math.round(account.riskScore || 0)}
-            </div>
-            <Badge 
-              variant="secondary" 
-              className={cn("text-white", getRiskLevelColor(account.riskLevel))}
-            >
-              {getRiskLevelLabel(account.riskLevel)}
-            </Badge>
-          </div>
-          <Progress 
-            value={account.riskScore || 0} 
-            className="mt-2"
-            // Apply color to the progress bar based on risk level
-          />
-          <p className="text-xs text-muted-foreground mt-1">
-            Risk skoru (0-100)
-          </p>
-        </CardContent>
-      </Card>
+      {/* Risk */}
+      <div className={cn("rounded-xl border p-4", riskBg)}>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs text-muted-foreground font-medium">Risk</span>
+          {account.riskLevel === "LOW" || account.riskLevel === RiskLevel.LOW ? (
+            <CheckCircle className="h-4 w-4 text-green-500" />
+          ) : account.riskLevel === "CRITICAL" || account.riskLevel === RiskLevel.CRITICAL ? (
+            <AlertTriangle className="h-4 w-4 text-red-500" />
+          ) : (
+            <AlertCircle className="h-4 w-4 text-yellow-500" />
+          )}
+        </div>
+        <div className="flex items-baseline gap-2">
+          <span className={cn("text-xl font-bold", riskColor)}>{Math.round(account.riskScore || 0)}</span>
+          <span className="text-xs text-muted-foreground">/ 100</span>
+        </div>
+        <p className={cn("text-[11px] font-medium mt-1", riskColor)}>{riskLabel} Risk</p>
+      </div>
 
       {/* Kredi Limiti */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Kredi Limiti</CardTitle>
-          <CreditCard className="h-4 w-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold">
-            {formatCurrency(creditLimit)}
+      <div className="bg-white rounded-xl border p-4">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs text-muted-foreground font-medium">Kredi Limiti</span>
+          <CreditCard className="h-4 w-4 text-muted-foreground/50" />
+        </div>
+        <p className="text-xl font-bold">{fmt(creditLimit)}</p>
+        <div className="mt-2">
+          <div className="w-full bg-gray-100 rounded-full h-1.5">
+            <div
+              className={cn("h-1.5 rounded-full transition-all", utilPct > 80 ? "bg-red-500" : utilPct > 50 ? "bg-yellow-500" : "bg-green-500")}
+              style={{ width: `${Math.min(100, utilPct)}%` }}
+            />
           </div>
-          <div className="mt-2 space-y-1">
-            <div className="flex justify-between text-xs">
-              <span>Kullanılan:</span>
-              <span>{formatCurrency(currentBalance)}</span>
-            </div>
-            <div className="flex justify-between text-xs text-green-600">
-              <span>Kalan Limit:</span>
-              <span className="font-medium">{formatCurrency(availableLimit)}</span>
-            </div>
+          <div className="flex justify-between mt-1">
+            <span className="text-[11px] text-muted-foreground">%{Math.round(utilPct)} kullan\u0131m</span>
+            <span className="text-[11px] text-green-600 font-medium">{fmt(available)} kalan</span>
           </div>
-          <Progress 
-            value={utilizationPercentage} 
-            className="mt-2" 
-          />
-          <p className="text-xs text-muted-foreground mt-1">
-            %{Math.round(utilizationPercentage)} kullanım oranı
-          </p>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }

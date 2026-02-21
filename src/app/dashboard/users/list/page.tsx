@@ -1,207 +1,442 @@
-'use client'
-import React, { useState, useEffect, useMemo } from 'react'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { Users, Search, RefreshCw, UserPlus, Pencil, Lock, Unlock, Key, Eye, EyeOff, Trash2 } from 'lucide-react'
-import { useToast } from '@/hooks/use-toast'
+"use client";
+import React, { useState, useEffect, useMemo } from "react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Users, Search, RefreshCw, UserPlus, Pencil, Lock, Unlock, Key, Eye, EyeOff, Trash2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
-const fmtDate = (d: string | null) => !d ? '—' : new Date(d).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const fmtDate = (d: string | null) => {
+  if (!d) return "â€”";
+  return new Date(d).toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+};
+
 const roleMap: Record<string, { label: string; color: string }> = {
-  ADMIN: { label: 'Yönetici', color: 'bg-red-100 text-red-700 border-red-200' },
-  MANAGER: { label: 'Müdür', color: 'bg-purple-100 text-purple-700 border-purple-200' },
-  USER: { label: 'Kullanýcý', color: 'bg-blue-100 text-blue-700 border-blue-200' },
-  VIEWER: { label: 'Görüntüleyici', color: 'bg-gray-100 text-gray-600 border-gray-200' },
-}
+  ADMIN: { label: "YÃ¶netici", color: "bg-red-100 text-red-700 border-red-200" },
+  MANAGER: { label: "MÃ¼dÃ¼r", color: "bg-purple-100 text-purple-700 border-purple-200" },
+  USER: { label: "KullanÄ±cÄ±", color: "bg-blue-100 text-blue-700 border-blue-200" },
+  VIEWER: { label: "GÃ¶rÃ¼ntÃ¼leyici", color: "bg-gray-100 text-gray-600 border-gray-200" },
+};
+
 const RoleBadge = ({ role }: { role: string }) => {
-  const r = roleMap[role] || { label: role, color: 'bg-gray-100 text-gray-600' }
-  return <Badge variant="outline" className={'text-xs font-medium ' + r.color}>{r.label}</Badge>
-}
-const emptyForm = { name: '', email: '', password: '', role: 'USER', department: '', phone: '' }
+  const r = roleMap[role] || { label: role, color: "bg-gray-100 text-gray-600" };
+  return <Badge variant="outline" className={"text-xs font-medium " + r.color}>{r.label}</Badge>;
+};
+
+const emptyForm = { name: "", email: "", password: "", role: "USER", department: "", phone: "" };
 
 export default function UsersListPage() {
-  const [users, setUsers] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-  const [search, setSearch] = useState('')
-  const [roleFilter, setRoleFilter] = useState('all')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [showModal, setShowModal] = useState(false)
-  const [editUser, setEditUser] = useState<any>(null)
-  const [form, setForm] = useState(emptyForm)
-  const [showPw, setShowPw] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [showResetModal, setShowResetModal] = useState(false)
-  const [resetTarget, setResetTarget] = useState<any>(null)
-  const [newPassword, setNewPassword] = useState('')
-  const { toast } = useToast()
+  const [users, setUsers] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [showModal, setShowModal] = useState(false);
+  const [editUser, setEditUser] = useState<any>(null);
+  const [form, setForm] = useState(emptyForm);
+  const [showPw, setShowPw] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetTarget, setResetTarget] = useState<any>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const { toast } = useToast();
 
   const loadData = async () => {
-    try { setLoading(true); const res = await fetch('/api/users'); const json = await res.json(); if (json.success) setUsers(json.data || []) }
-    catch { toast({ title: 'Hata', description: 'Veriler yüklenemedi', variant: 'destructive' }) }
-    finally { setLoading(false) }
-  }
-  useEffect(() => { loadData() }, [])
-
+    try {
+      setLoading(true);
+      const res = await fetch("/api/users");
+      const json = await res.json();
+      if (json.success) setUsers(json.data || []);
+    } catch {
+      toast({ title: "Hata", description: "Veriler yÃ¼klenemedi", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => { loadData(); }, []);
   const filtered = useMemo(() => {
-    let list = [...users]
-    if (search) { const s = search.toLowerCase(); list = list.filter(u => (u.name||'').toLowerCase().includes(s) || (u.email||'').toLowerCase().includes(s) || (u.department||'').toLowerCase().includes(s)) }
-    if (roleFilter !== 'all') list = list.filter(u => u.role === roleFilter)
-    if (statusFilter !== 'all') list = list.filter(u => statusFilter === 'active' ? u.isActive : !u.isActive)
-    return list
-  }, [users, search, roleFilter, statusFilter])
+    let list = [...users];
+    if (search) {
+      const s = search.toLowerCase();
+      list = list.filter(u => (u.name || "").toLowerCase().includes(s) || (u.email || "").toLowerCase().includes(s) || (u.department || "").toLowerCase().includes(s));
+    }
+    if (roleFilter !== "all") list = list.filter(u => u.role === roleFilter);
+    if (statusFilter !== "all") list = list.filter(u => statusFilter === "active" ? u.isActive : !u.isActive);
+    return list;
+  }, [users, search, roleFilter, statusFilter]);
 
   const stats = useMemo(() => ({
-    total: users.length, active: users.filter(u => u.isActive).length,
+    total: users.length,
+    active: users.filter(u => u.isActive).length,
     inactive: users.filter(u => !u.isActive).length,
     locked: users.filter(u => u.lockedUntil && new Date(u.lockedUntil) > new Date()).length,
-  }), [users])
+  }), [users]);
 
-  const openCreate = () => { setEditUser(null); setForm(emptyForm); setShowPw(false); setShowModal(true) }
-  const openEdit = (u: any) => { setEditUser(u); setForm({ name: u.name||'', email: u.email||'', password: '', role: u.role||'USER', department: u.department||'', phone: u.phone||'' }); setShowPw(false); setShowModal(true) }
+  const openCreate = () => { setEditUser(null); setForm(emptyForm); setShowPw(false); setShowModal(true); };
+  const openEdit = (u: any) => {
+    setEditUser(u);
+    setForm({ name: u.name || "", email: u.email || "", password: "", role: u.role || "USER", department: u.department || "", phone: u.phone || "" });
+    setShowPw(false);
+    setShowModal(true);
+  };
 
   const handleSave = async () => {
-    if (!form.name.trim() || !form.email.trim()) { toast({ title: 'Hata', description: 'Ad ve email zorunludur', variant: 'destructive' }); return }
-    if (!editUser && (!form.password || form.password.length < 6)) { toast({ title: 'Hata', description: 'Þifre en az 6 karakter olmalý', variant: 'destructive' }); return }
-    setSaving(true)
+    if (!form.name.trim() || !form.email.trim()) {
+      toast({ title: "Hata", description: "Ad ve email zorunludur", variant: "destructive" });
+      return;
+    }
+    if (!editUser && (!form.password || form.password.length < 6)) {
+      toast({ title: "Hata", description: "Åžifre en az 6 karakter olmalÄ±", variant: "destructive" });
+      return;
+    }
+    setSaving(true);
     try {
-      const url = editUser ? '/api/users/' + editUser.id : '/api/users'
-      const body: any = { name: form.name.trim(), email: form.email.trim(), role: form.role, department: form.department || null, phone: form.phone || null }
-      if (form.password) body.password = form.password
-      const res = await fetch(url, { method: editUser ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      const json = await res.json()
-      if (json.success) { toast({ title: 'Baþarýlý', description: editUser ? 'Güncellendi' : 'Oluþturuldu' }); setShowModal(false); loadData() }
-      else toast({ title: 'Hata', description: json.error || 'Ýþlem baþarýsýz', variant: 'destructive' })
-    } catch { toast({ title: 'Hata', description: 'Baðlantý hatasý', variant: 'destructive' }) }
-    finally { setSaving(false) }
-  }
+      const url = editUser ? "/api/users/" + editUser.id : "/api/users";
+      const body: any = { name: form.name.trim(), email: form.email.trim(), role: form.role, department: form.department || null, phone: form.phone || null };
+      if (form.password) body.password = form.password;
+      const res = await fetch(url, { method: editUser ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const json = await res.json();
+      if (json.success) {
+        toast({ title: "BaÅŸarÄ±lÄ±", description: editUser ? "GÃ¼ncellendi" : "OluÅŸturuldu" });
+        setShowModal(false);
+        loadData();
+      } else {
+        toast({ title: "Hata", description: json.error || "Ä°ÅŸlem baÅŸarÄ±sÄ±z", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Hata", description: "BaÄŸlantÄ± hatasÄ±", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleToggleActive = async (u: any) => {
     try {
-      const res = await fetch('/api/users/' + u.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isActive: !u.isActive }) })
-      const json = await res.json()
-      if (json.success) { toast({ title: 'Baþarýlý', description: u.isActive ? 'Devre dýþý býrakýldý' : 'Aktif edildi' }); loadData() }
-      else toast({ title: 'Hata', description: json.error, variant: 'destructive' })
-    } catch { toast({ title: 'Hata', description: 'Ýþlem baþarýsýz', variant: 'destructive' }) }
-  }
+      const res = await fetch("/api/users/" + u.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ isActive: !u.isActive }) });
+      const json = await res.json();
+      if (json.success) {
+        toast({ title: "BaÅŸarÄ±lÄ±", description: u.isActive ? "Devre dÄ±ÅŸÄ± bÄ±rakÄ±ldÄ±" : "Aktif edildi" });
+        loadData();
+      } else {
+        toast({ title: "Hata", description: json.error, variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Hata", description: "Ä°ÅŸlem baÅŸarÄ±sÄ±z", variant: "destructive" });
+    }
+  };
 
   const handleResetPassword = async () => {
-    if (!newPassword || newPassword.length < 6) { toast({ title: 'Hata', description: 'Þifre en az 6 karakter olmalý', variant: 'destructive' }); return }
-    setSaving(true)
+    if (!newPassword || newPassword.length < 6) {
+      toast({ title: "Hata", description: "Åžifre en az 6 karakter olmalÄ±", variant: "destructive" });
+      return;
+    }
+    setSaving(true);
     try {
-      const res = await fetch('/api/users/' + resetTarget.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: newPassword }) })
-      const json = await res.json()
-      if (json.success) { toast({ title: 'Baþarýlý', description: 'Þifre sýfýrlandý' }); setShowResetModal(false); setNewPassword('') }
-      else toast({ title: 'Hata', description: json.error, variant: 'destructive' })
-    } catch { toast({ title: 'Hata', description: 'Ýþlem baþarýsýz', variant: 'destructive' }) }
-    finally { setSaving(false) }
-  }
+      const res = await fetch("/api/users/" + resetTarget.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: newPassword }) });
+      const json = await res.json();
+      if (json.success) {
+        toast({ title: "BaÅŸarÄ±lÄ±", description: "Åžifre sÄ±fÄ±rlandÄ±" });
+        setShowResetModal(false);
+        setNewPassword("");
+      } else {
+        toast({ title: "Hata", description: json.error, variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Hata", description: "Ä°ÅŸlem baÅŸarÄ±sÄ±z", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleDelete = async (u: any) => {
-    if (!confirm(u.name + ' kullanýcýsýný silmek istediðinize emin misiniz?')) return
+    if (!confirm(u.name + " kullanÄ±cÄ±sÄ±nÄ± silmek istediÄŸinize emin misiniz?")) return;
     try {
-      const res = await fetch('/api/users/' + u.id, { method: 'DELETE' })
-      const json = await res.json()
-      if (json.success) { toast({ title: 'Baþarýlý', description: 'Kullanýcý silindi' }); loadData() }
-      else toast({ title: 'Hata', description: json.error, variant: 'destructive' })
-    } catch { toast({ title: 'Hata', description: 'Ýþlem baþarýsýz', variant: 'destructive' }) }
-  }
-
+      const res = await fetch("/api/users/" + u.id, { method: "DELETE" });
+      const json = await res.json();
+      if (json.success) {
+        toast({ title: "BaÅŸarÄ±lÄ±", description: "KullanÄ±cÄ± silindi" });
+        loadData();
+      } else {
+        toast({ title: "Hata", description: json.error, variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Hata", description: "Ä°ÅŸlem baÅŸarÄ±sÄ±z", variant: "destructive" });
+    }
+  };
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div><h1 className="text-xl font-semibold tracking-tight">Kullanýcý Yönetimi</h1><p className="text-sm text-muted-foreground">Sistem kullanýcýlarýný yönetin</p></div>
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">KullanÄ±cÄ± YÃ¶netimi</h1>
+          <p className="text-sm text-muted-foreground">Sistem kullanÄ±cÄ±larÄ±nÄ± yÃ¶netin</p>
+        </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={loadData} disabled={loading}><RefreshCw className={'h-3.5 w-3.5 mr-1.5' + (loading ? ' animate-spin' : '')} /> Yenile</Button>
-          <Button size="sm" onClick={openCreate} className="bg-green-600 hover:bg-green-700"><UserPlus className="h-3.5 w-3.5 mr-1.5" /> Yeni Kullanýcý</Button>
+          <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
+            <RefreshCw className={"h-3.5 w-3.5 mr-1.5" + (loading ? " animate-spin" : "")} /> Yenile
+          </Button>
+          <Button size="sm" onClick={openCreate} className="bg-green-600 hover:bg-green-700">
+            <UserPlus className="h-3.5 w-3.5 mr-1.5" /> Yeni KullanÄ±cÄ±
+          </Button>
         </div>
       </div>
+
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="border-l-4 border-l-blue-500"><CardContent className="p-3"><div className="flex items-center justify-between"><div><p className="text-xs text-muted-foreground">Toplam</p><p className="text-xl font-bold">{stats.total}</p></div><Users className="h-8 w-8 text-blue-500/20" /></div></CardContent></Card>
-        <Card className="border-l-4 border-l-green-500"><CardContent className="p-3"><div className="flex items-center justify-between"><div><p className="text-xs text-muted-foreground">Aktif</p><p className="text-xl font-bold text-green-600">{stats.active}</p></div><div className="h-2.5 w-2.5 rounded-full bg-green-500 animate-pulse" /></div></CardContent></Card>
-        <Card className="border-l-4 border-l-orange-500"><CardContent className="p-3"><div className="flex items-center justify-between"><div><p className="text-xs text-muted-foreground">Pasif</p><p className="text-xl font-bold text-orange-600">{stats.inactive}</p></div><div className="h-2.5 w-2.5 rounded-full bg-orange-400" /></div></CardContent></Card>
-        <Card className="border-l-4 border-l-red-500"><CardContent className="p-3"><div className="flex items-center justify-between"><div><p className="text-xs text-muted-foreground">Kilitli</p><p className="text-xl font-bold text-red-600">{stats.locked}</p></div><Lock className="h-8 w-8 text-red-500/20" /></div></CardContent></Card>
+        <Card className="border-l-4 border-l-blue-500">
+          <CardContent className="p-3">
+            <div className="flex items-center justify-between">
+              <div><p className="text-xs text-muted-foreground">Toplam</p><p className="text-xl font-bold">{stats.total}</p></div>
+              <Users className="h-8 w-8 text-blue-500/20" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-green-500">
+          <CardContent className="p-3">
+            <div className="flex items-center justify-between">
+              <div><p className="text-xs text-muted-foreground">Aktif</p><p className="text-xl font-bold text-green-600">{stats.active}</p></div>
+              <div className="h-2.5 w-2.5 rounded-full bg-green-500 animate-pulse" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-orange-500">
+          <CardContent className="p-3">
+            <div className="flex items-center justify-between">
+              <div><p className="text-xs text-muted-foreground">Pasif</p><p className="text-xl font-bold text-orange-600">{stats.inactive}</p></div>
+              <div className="h-2.5 w-2.5 rounded-full bg-orange-400" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-red-500">
+          <CardContent className="p-3">
+            <div className="flex items-center justify-between">
+              <div><p className="text-xs text-muted-foreground">Kilitli</p><p className="text-xl font-bold text-red-600">{stats.locked}</p></div>
+              <Lock className="h-8 w-8 text-red-500/20" />
+            </div>
+          </CardContent>
+        </Card>
       </div>
+
       <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-col md:flex-row md:items-center gap-3">
-            <div className="relative flex-1 max-w-sm"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" /><Input placeholder="Ad, email, departman ara..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-9" /></div>
-            <Select value={roleFilter} onValueChange={setRoleFilter}><SelectTrigger className="w-[150px] h-9"><SelectValue placeholder="Rol" /></SelectTrigger><SelectContent><SelectItem value="all">Tüm Roller</SelectItem><SelectItem value="ADMIN">Yönetici</SelectItem><SelectItem value="MANAGER">Müdür</SelectItem><SelectItem value="USER">Kullanýcý</SelectItem><SelectItem value="VIEWER">Görüntüleyici</SelectItem></SelectContent></Select>
-            <Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger className="w-[130px] h-9"><SelectValue placeholder="Durum" /></SelectTrigger><SelectContent><SelectItem value="all">Tüm Durumlar</SelectItem><SelectItem value="active">Aktif</SelectItem><SelectItem value="inactive">Pasif</SelectItem></SelectContent></Select>
-            <div className="ml-auto text-xs text-muted-foreground">{filtered.length} kullanýcý</div>
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input placeholder="Ad, email, departman ara..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-9" />
+            </div>
+            <Select value={roleFilter} onValueChange={setRoleFilter}>
+              <SelectTrigger className="w-[150px] h-9"><SelectValue placeholder="Rol" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">TÃ¼m Roller</SelectItem>
+                <SelectItem value="ADMIN">YÃ¶netici</SelectItem>
+                <SelectItem value="MANAGER">MÃ¼dÃ¼r</SelectItem>
+                <SelectItem value="USER">KullanÄ±cÄ±</SelectItem>
+                <SelectItem value="VIEWER">GÃ¶rÃ¼ntÃ¼leyici</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-[130px] h-9"><SelectValue placeholder="Durum" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">TÃ¼m Durumlar</SelectItem>
+                <SelectItem value="active">Aktif</SelectItem>
+                <SelectItem value="inactive">Pasif</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="ml-auto text-xs text-muted-foreground">{filtered.length} kullanÄ±cÄ±</div>
           </div>
         </CardHeader>
-        <CardContent className="p-0"><div className="overflow-x-auto">
-          <Table><TableHeader><TableRow className="bg-muted/50">
-            <TableHead className="text-xs font-semibold">Kullanýcý</TableHead>
-            <TableHead className="text-xs font-semibold">Email</TableHead>
-            <TableHead className="text-xs font-semibold">Departman</TableHead>
-            <TableHead className="text-xs font-semibold">Rol</TableHead>
-            <TableHead className="text-xs font-semibold text-center">Durum</TableHead>
-            <TableHead className="text-xs font-semibold">Son Giriþ</TableHead>
-            <TableHead className="text-xs font-semibold text-center">Ýþlemler</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {loading ? Array.from({length:5}).map((_,i) => <TableRow key={i}>{Array.from({length:7}).map((_,j) => <TableCell key={j}><div className="h-4 bg-muted animate-pulse rounded w-full" /></TableCell>)}</TableRow>)
-            : filtered.length === 0 ? <TableRow><TableCell colSpan={7} className="text-center py-12"><Users className="h-10 w-10 mx-auto mb-2 text-muted-foreground/30" /><p className="text-sm text-muted-foreground">Kullanýcý bulunamadý</p></TableCell></TableRow>
-            : filtered.map(u => {
-              const isLocked = u.lockedUntil && new Date(u.lockedUntil) > new Date()
-              return (
-                <TableRow key={u.id} className="hover:bg-muted/50 transition-colors">
-                  <TableCell><div className="flex items-center gap-2.5"><div className="h-8 w-8 rounded-full bg-gradient-to-br from-green-100 to-emerald-100 flex items-center justify-center text-xs font-semibold text-green-700 flex-shrink-0">{(u.name||'?').charAt(0).toUpperCase()}</div><div><p className="font-medium text-sm leading-tight">{u.name||'—'}</p>{u.phone && <p className="text-[11px] text-muted-foreground">{u.phone}</p>}</div></div></TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{u.email}</TableCell>
-                  <TableCell className="text-sm">{u.department||'—'}</TableCell>
-                  <TableCell><RoleBadge role={u.role} /></TableCell>
-                  <TableCell className="text-center">{isLocked ? <Badge variant="outline" className="bg-red-50 text-red-600 border-red-200 text-xs">Kilitli</Badge> : <Badge variant="outline" className={u.isActive ? 'bg-green-50 text-green-600 border-green-200 text-xs' : 'bg-gray-50 text-gray-500 border-gray-200 text-xs'}>{u.isActive ? 'Aktif' : 'Pasif'}</Badge>}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{fmtDate(u.lastLogin)}</TableCell>
-                  <TableCell>
-                    <TooltipProvider delayDuration={0}><div className="flex items-center justify-center gap-0.5">
-                      <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => openEdit(u)}><Pencil className="h-3.5 w-3.5" /></Button></TooltipTrigger><TooltipContent className="text-xs">Düzenle</TooltipContent></Tooltip>
-                      <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7 text-amber-600 hover:text-amber-700 hover:bg-amber-50" onClick={() => { setResetTarget(u); setNewPassword(''); setShowResetModal(true) }}><Key className="h-3.5 w-3.5" /></Button></TooltipTrigger><TooltipContent className="text-xs">Þifre Sýfýrla</TooltipContent></Tooltip>
-                      <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className={'h-7 w-7 ' + (u.isActive ? 'text-orange-600 hover:text-orange-700 hover:bg-orange-50' : 'text-green-600 hover:text-green-700 hover:bg-green-50')} onClick={() => handleToggleActive(u)}>{u.isActive ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}</Button></TooltipTrigger><TooltipContent className="text-xs">{u.isActive ? 'Devre Dýþý Býrak' : 'Aktifleþtir'}</TooltipContent></Tooltip>
-                      <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50" onClick={() => handleDelete(u)}><Trash2 className="h-3.5 w-3.5" /></Button></TooltipTrigger><TooltipContent className="text-xs">Sil</TooltipContent></Tooltip>
-                    </div></TooltipProvider>
-                  </TableCell>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/50">
+                  <TableHead className="text-xs font-semibold">KullanÄ±cÄ±</TableHead>
+                  <TableHead className="text-xs font-semibold">Email</TableHead>
+                  <TableHead className="text-xs font-semibold hidden sm:table-cell">Departman</TableHead>
+                  <TableHead className="text-xs font-semibold">Rol</TableHead>
+                  <TableHead className="text-xs font-semibold text-center">Durum</TableHead>
+                  <TableHead className="text-xs font-semibold hidden md:table-cell">Son GiriÅŸ</TableHead>
+                  <TableHead className="text-xs font-semibold text-center">Ä°ÅŸlemler</TableHead>
                 </TableRow>
-              )
-            })}
-          </TableBody></Table>
-        </div></CardContent>
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <TableRow key={i}>
+                      {Array.from({ length: 7 }).map((_, j) => (
+                        <TableCell key={j}><div className="h-4 bg-muted animate-pulse rounded w-full" /></TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                ) : filtered.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-12">
+                      <Users className="h-10 w-10 mx-auto mb-2 text-muted-foreground/30" />
+                      <p className="text-sm text-muted-foreground">KullanÄ±cÄ± bulunamadÄ±</p>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filtered.map(u => {
+                    const isLocked = u.lockedUntil && new Date(u.lockedUntil) > new Date();
+                    return (
+                      <TableRow key={u.id} className="hover:bg-muted/50 transition-colors">
+                        <TableCell>
+                          <div className="flex items-center gap-2.5">
+                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-green-100 to-emerald-100 flex items-center justify-center text-xs font-semibold text-green-700 flex-shrink-0">
+                              {(u.name || "?").charAt(0).toUpperCase()}
+                            </div>
+                            <div>
+                              <p className="font-medium text-sm leading-tight">{u.name || "â€”"}</p>
+                              {u.phone && <p className="text-[11px] text-muted-foreground">{u.phone}</p>}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">{u.email}</TableCell>
+                        <TableCell className="text-sm hidden sm:table-cell">{u.department || "â€”"}</TableCell>
+                        <TableCell><RoleBadge role={u.role} /></TableCell>
+                        <TableCell className="text-center">
+                          {isLocked ? (
+                            <Badge variant="outline" className="bg-red-50 text-red-600 border-red-200 text-xs">Kilitli</Badge>
+                          ) : (
+                            <Badge variant="outline" className={u.isActive ? "bg-green-50 text-green-600 border-green-200 text-xs" : "bg-gray-50 text-gray-500 border-gray-200 text-xs"}>
+                              {u.isActive ? "Aktif" : "Pasif"}
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground hidden md:table-cell">{fmtDate(u.lastLogin)}</TableCell>
+                        <TableCell>
+                          <TooltipProvider delayDuration={0}>
+                            <div className="flex items-center justify-center gap-0.5">
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="h-7 w-7 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => openEdit(u)}>
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent className="text-xs">DÃ¼zenle</TooltipContent>
+                              </Tooltip>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="h-7 w-7 text-amber-600 hover:text-amber-700 hover:bg-amber-50" onClick={() => { setResetTarget(u); setNewPassword(""); setShowResetModal(true); }}>
+                                    <Key className="h-3.5 w-3.5" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent className="text-xs">Åžifre SÄ±fÄ±rla</TooltipContent>
+                              </Tooltip>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button variant="ghost" size="icon" className={"h-7 w-7 " + (u.isActive ? "text-orange-600 hover:text-orange-700 hover:bg-orange-50" : "text-green-600 hover:text-green-700 hover:bg-green-50")} onClick={() => handleToggleActive(u)}>
+                                    {u.isActive ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent className="text-xs">{u.isActive ? "Devre DÄ±ÅŸÄ± BÄ±rak" : "AktifleÅŸtir"}</TooltipContent>
+                              </Tooltip>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50" onClick={() => handleDelete(u)}>
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent className="text-xs">Sil</TooltipContent>
+                              </Tooltip>
+                            </div>
+                          </TooltipProvider>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
       </Card>
-
+      {/* Create/Edit Modal */}
       <Dialog open={showModal} onOpenChange={setShowModal}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader><DialogTitle>{editUser ? 'Kullanýcý Düzenle' : 'Yeni Kullanýcý'}</DialogTitle><DialogDescription>{editUser ? 'Kullanýcý bilgilerini güncelleyin' : 'Sisteme yeni kullanýcý ekleyin'}</DialogDescription></DialogHeader>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editUser ? "KullanÄ±cÄ± DÃ¼zenle" : "Yeni KullanÄ±cÄ±"}</DialogTitle>
+            <DialogDescription>{editUser ? "KullanÄ±cÄ± bilgilerini gÃ¼ncelleyin" : "Sisteme yeni kullanÄ±cÄ± ekleyin"}</DialogDescription>
+          </DialogHeader>
           <div className="grid gap-4 py-2">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5"><Label className="text-xs">Ad Soyad *</Label><Input value={form.name} onChange={e => setForm({...form, name: e.target.value})} placeholder="Ad Soyad" className="h-9" /></div>
-              <div className="space-y-1.5"><Label className="text-xs">Email *</Label><Input type="email" value={form.email} onChange={e => setForm({...form, email: e.target.value})} placeholder="email@firma.com" className="h-9" /></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Ad Soyad *</Label>
+                <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ad Soyad" className="h-9" />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Email *</Label>
+                <Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="email@firma.com" className="h-9" />
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5"><Label className="text-xs">Rol</Label><Select value={form.role} onValueChange={v => setForm({...form, role: v})}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ADMIN">Yönetici</SelectItem><SelectItem value="MANAGER">Müdür</SelectItem><SelectItem value="USER">Kullanýcý</SelectItem><SelectItem value="VIEWER">Görüntüleyici</SelectItem></SelectContent></Select></div>
-              <div className="space-y-1.5"><Label className="text-xs">Departman</Label><Input value={form.department} onChange={e => setForm({...form, department: e.target.value})} placeholder="Departman" className="h-9" /></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Rol</Label>
+                <Select value={form.role} onValueChange={v => setForm({ ...form, role: v })}>
+                  <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ADMIN">YÃ¶netici</SelectItem>
+                    <SelectItem value="MANAGER">MÃ¼dÃ¼r</SelectItem>
+                    <SelectItem value="USER">KullanÄ±cÄ±</SelectItem>
+                    <SelectItem value="VIEWER">GÃ¶rÃ¼ntÃ¼leyici</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Departman</Label>
+                <Input value={form.department} onChange={e => setForm({ ...form, department: e.target.value })} placeholder="Departman" className="h-9" />
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5"><Label className="text-xs">Telefon</Label><Input value={form.phone} onChange={e => setForm({...form, phone: e.target.value})} placeholder="05xx xxx xx xx" className="h-9" /></div>
-              <div className="space-y-1.5"><Label className="text-xs">{editUser ? 'Yeni Þifre (opsiyonel)' : 'Þifre *'}</Label><div className="relative"><Input type={showPw ? 'text' : 'password'} value={form.password} onChange={e => setForm({...form, password: e.target.value})} placeholder={editUser ? 'Boþ = deðiþmez' : 'Min. 6 karakter'} className="h-9 pr-9" /><button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">{showPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button></div></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Telefon</Label>
+                <Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="05xx xxx xx xx" className="h-9" />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">{editUser ? "Yeni Åžifre (opsiyonel)" : "Åžifre *"}</Label>
+                <div className="relative">
+                  <Input type={showPw ? "text" : "password"} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder={editUser ? "BoÅŸ = deÄŸiÅŸmez" : "Min. 6 karakter"} className="h-9 pr-9" />
+                  <button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                    {showPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-          <DialogFooter><Button variant="outline" onClick={() => setShowModal(false)} disabled={saving}>Ýptal</Button><Button onClick={handleSave} disabled={saving} className="bg-green-600 hover:bg-green-700">{saving ? 'Kaydediliyor...' : editUser ? 'Güncelle' : 'Oluþtur'}</Button></DialogFooter>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowModal(false)} disabled={saving}>Ä°ptal</Button>
+            <Button onClick={handleSave} disabled={saving} className="bg-green-600 hover:bg-green-700">
+              {saving ? "Kaydediliyor..." : editUser ? "GÃ¼ncelle" : "OluÅŸtur"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
+      {/* Reset Password Modal */}
       <Dialog open={showResetModal} onOpenChange={setShowResetModal}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Þifre Sýfýrla</DialogTitle><DialogDescription>{resetTarget?.name} için yeni þifre belirleyin</DialogDescription></DialogHeader>
-          <div className="space-y-3 py-2"><div className="space-y-1.5"><Label className="text-xs">Yeni Þifre</Label><Input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Min. 6 karakter" className="h-9" autoFocus /></div></div>
-          <DialogFooter><Button variant="outline" onClick={() => setShowResetModal(false)} disabled={saving}>Ýptal</Button><Button onClick={handleResetPassword} disabled={saving} className="bg-red-600 hover:bg-red-700">{saving ? 'Sýfýrlanýyor...' : 'Þifreyi Sýfýrla'}</Button></DialogFooter>
+          <DialogHeader>
+            <DialogTitle>Åžifre SÄ±fÄ±rla</DialogTitle>
+            <DialogDescription>{resetTarget?.name} iÃ§in yeni ÅŸifre belirleyin</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Yeni Åžifre</Label>
+              <Input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Min. 6 karakter" className="h-9" autoFocus />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowResetModal(false)} disabled={saving}>Ä°ptal</Button>
+            <Button onClick={handleResetPassword} disabled={saving} className="bg-red-600 hover:bg-red-700">
+              {saving ? "SÄ±fÄ±rlanÄ±yor..." : "Åžifreyi SÄ±fÄ±rla"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
-  )
+  );
 }
