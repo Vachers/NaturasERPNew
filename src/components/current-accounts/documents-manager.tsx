@@ -331,7 +331,7 @@ export default function DocumentsManager({
 
       {/* Upload Dialog */}
       <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Belge Yükle</DialogTitle>
             <DialogDescription>{account.name} hesabına belge yükleyin.</DialogDescription>

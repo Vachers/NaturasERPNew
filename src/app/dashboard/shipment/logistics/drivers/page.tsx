@@ -266,7 +266,7 @@ export default function LogisticDriversPage() {
               Yeni Şoför
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>Yeni Şoför Ekle</DialogTitle>
               <DialogDescription>
@@ -656,7 +656,7 @@ export default function LogisticDriversPage() {
 
       {/* View Driver Modal */}
       <Dialog open={isViewModalOpen} onOpenChange={setIsViewModalOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>Şoför Detayları: {selectedDriver && getDriverFullName(selectedDriver)}</DialogTitle>
             <DialogDescription>

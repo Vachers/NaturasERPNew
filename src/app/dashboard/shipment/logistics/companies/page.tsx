@@ -268,7 +268,7 @@ export default function LogisticCompaniesPage() {
               Yeni Şirket
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>Yeni Lojistik Şirket Ekle</DialogTitle>
               <DialogDescription>
@@ -662,7 +662,7 @@ export default function LogisticCompaniesPage() {
 
       {/* View Company Modal */}
       <Dialog open={isViewModalOpen} onOpenChange={setIsViewModalOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>Şirket Detayları: {selectedCompany?.name}</DialogTitle>
             <DialogDescription>

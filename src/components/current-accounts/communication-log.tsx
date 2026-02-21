@@ -439,7 +439,7 @@ export function CommunicationLog({
 
       {/* Add/Edit Dialog */}
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editingLog ? 'Iletisim Kaydini Duzenle' : 'Yeni Iletisim Kaydi'}</DialogTitle>
             <DialogDescription>Iletisim bilgilerini girin.</DialogDescription>

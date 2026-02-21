@@ -89,7 +89,7 @@ export default function EditAccountModal({ account, isOpen, onClose, onSave }: E
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-3xl w-[90vw] max-h-[85vh] flex flex-col p-0">
+      <DialogContent className="sm:max-w-3xl flex flex-col p-0">
         <DialogHeader className="px-6 pt-5 pb-0">
           <DialogTitle className="text-base">Düzenle: {account.name}</DialogTitle>
           <DialogDescription className="text-xs">Hesap bilgilerini güncelleyin</DialogDescription>

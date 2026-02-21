@@ -753,7 +753,7 @@ function BulkOvertimeEntryModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-6xl">
         <DialogHeader>
           <DialogTitle>Toplu Mesai Girişi</DialogTitle>
         </DialogHeader>

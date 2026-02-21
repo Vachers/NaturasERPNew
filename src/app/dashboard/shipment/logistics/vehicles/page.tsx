@@ -313,7 +313,7 @@ export default function LogisticVehiclesPage() {
               Yeni Araç
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>Yeni Araç Ekle</DialogTitle>
               <DialogDescription>
@@ -765,7 +765,7 @@ export default function LogisticVehiclesPage() {
 
       {/* View Vehicle Modal */}
       <Dialog open={isViewModalOpen} onOpenChange={setIsViewModalOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>Araç Detayları: {selectedVehicle?.plateNumber}</DialogTitle>
             <DialogDescription>

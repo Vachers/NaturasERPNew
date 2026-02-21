@@ -545,7 +545,7 @@ export default function ShipmentTrackingPage() {
 
       {/* View Tracking Modal */}
       <Dialog open={isViewModalOpen} onOpenChange={setIsViewModalOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>GPS Takip Detayları: {selectedTracking?.shipment.code}</DialogTitle>
             <DialogDescription>

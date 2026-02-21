@@ -1218,7 +1218,7 @@ export default function DocumentWorkflowPage() {
 
       {/* Workflow Detail Dialog */}
       <Dialog open={isWorkflowDialogOpen} onOpenChange={setIsWorkflowDialogOpen}>
-        <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-6xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Workflow className="h-5 w-5" />
@@ -1354,7 +1354,7 @@ export default function DocumentWorkflowPage() {
 
       {/* Instance Detail Dialog */}
       <Dialog open={isInstanceDialogOpen} onOpenChange={setIsInstanceDialogOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5" />

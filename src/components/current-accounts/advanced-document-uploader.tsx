@@ -846,7 +846,7 @@ export function AdvancedDocumentUploader({
 
       {/* Upload Dialog */}
       <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Dosya Yükle</DialogTitle>
             <DialogDescription>

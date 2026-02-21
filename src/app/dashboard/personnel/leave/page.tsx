@@ -482,7 +482,7 @@ export default function LeavePage() {
                 Yeni İzin Talebi
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-3xl">
               <DialogHeader>
                 <DialogTitle>Yeni İzin Talebi</DialogTitle>
                 <DialogDescription>

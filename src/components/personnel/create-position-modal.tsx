@@ -151,7 +151,7 @@ const CreatePositionModal: React.FC<CreatePositionModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center">
             <Plus className="mr-2 h-5 w-5" />
