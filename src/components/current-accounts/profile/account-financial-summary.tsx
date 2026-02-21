@@ -22,20 +22,21 @@ export default function AccountFinancialSummary({ account }: AccountFinancialSum
   const available = Math.max(0, creditLimit - currentUsed);
   const utilPct = creditLimit > 0 ? Math.min(100, (currentUsed / creditLimit) * 100) : 0;
 
-  const riskColor = {
-    LOW: "text-green-600", MEDIUM: "text-yellow-600",
-    HIGH: "text-orange-600", CRITICAL: "text-red-600",
-  }[account.riskLevel] || "text-gray-600";
-
-  const riskBg = {
-    LOW: "bg-green-50", MEDIUM: "bg-yellow-50",
-    HIGH: "bg-orange-50", CRITICAL: "bg-red-50",
-  }[account.riskLevel] || "bg-gray-50";
-
-  const riskLabel = {
-    LOW: "D\u00fc\u015f\u00fck", MEDIUM: "Orta",
-    HIGH: "Y\u00fcksek", CRITICAL: "Kritik",
-  }[account.riskLevel] || "?";
+  const riskColorMap: Record<string, string> = {
+    [RiskLevel.LOW]: "text-green-600", [RiskLevel.MEDIUM]: "text-yellow-600",
+    [RiskLevel.HIGH]: "text-orange-600", [RiskLevel.CRITICAL]: "text-red-600",
+  };
+  const riskBgMap: Record<string, string> = {
+    [RiskLevel.LOW]: "bg-green-50", [RiskLevel.MEDIUM]: "bg-yellow-50",
+    [RiskLevel.HIGH]: "bg-orange-50", [RiskLevel.CRITICAL]: "bg-red-50",
+  };
+  const riskLabelMap: Record<string, string> = {
+    [RiskLevel.LOW]: "D\u00fc\u015f\u00fck", [RiskLevel.MEDIUM]: "Orta",
+    [RiskLevel.HIGH]: "Y\u00fcksek", [RiskLevel.CRITICAL]: "Kritik",
+  };
+  const riskColor = riskColorMap[account.riskLevel] || "text-gray-600";
+  const riskBg = riskBgMap[account.riskLevel] || "bg-gray-50";
+  const riskLabel = riskLabelMap[account.riskLevel] || "?";
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -77,9 +78,9 @@ export default function AccountFinancialSummary({ account }: AccountFinancialSum
       <div className={cn("rounded-xl border p-4", riskBg)}>
         <div className="flex items-center justify-between mb-2">
           <span className="text-xs text-muted-foreground font-medium">Risk</span>
-          {account.riskLevel === "LOW" || account.riskLevel === RiskLevel.LOW ? (
+          {account.riskLevel === RiskLevel.LOW ? (
             <CheckCircle className="h-4 w-4 text-green-500" />
-          ) : account.riskLevel === "CRITICAL" || account.riskLevel === RiskLevel.CRITICAL ? (
+          ) : account.riskLevel === RiskLevel.CRITICAL ? (
             <AlertTriangle className="h-4 w-4 text-red-500" />
           ) : (
             <AlertCircle className="h-4 w-4 text-yellow-500" />

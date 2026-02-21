@@ -30,16 +30,16 @@ const typeLabels: Record<string, string> = {
 };
 
 const statusLabels: Record<string, string> = {
-  ACTIVE: "Aktif", INACTIVE: "Pasif", SUSPENDED: "Ask\u0131da", CLOSED: "Kapal\u0131",
+  AKTIF: "Aktif", PASIF: "Pasif", ASKIDA: "Ask\u0131da", KAPALI: "Kapal\u0131",
 };
 
 const riskLabels: Record<string, string> = {
-  LOW: "D\u00fc\u015f\u00fck", MEDIUM: "Orta", HIGH: "Y\u00fcksek", CRITICAL: "Kritik",
+  DUSUK: "D\u00fc\u015f\u00fck", ORTA: "Orta", YUKSEK: "Y\u00fcksek", KRITIK: "Kritik",
 };
 
 const riskColors: Record<string, string> = {
-  LOW: "bg-green-100 text-green-700", MEDIUM: "bg-yellow-100 text-yellow-700",
-  HIGH: "bg-orange-100 text-orange-700", CRITICAL: "bg-red-100 text-red-700",
+  DUSUK: "bg-green-100 text-green-700", ORTA: "bg-yellow-100 text-yellow-700",
+  YUKSEK: "bg-orange-100 text-orange-700", KRITIK: "bg-red-100 text-red-700",
 };
 
 // Info row component - clean, no card wrapper
