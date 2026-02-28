@@ -60,10 +60,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Ürün adı zorunludur' }, { status: 400 })
     }
 
+    // Generate code if not provided
+    const productCode = code || `PRD-${Date.now()}`
+
     const result = await client.query(
       `INSERT INTO products (name, code, category, "categoryId", "typeId", unit, description, brand, "isActive", "createdAt", "updatedAt")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, NOW(), NOW()) RETURNING *`,
-      [name, code || null, category || null, categoryId || null, typeId || null,
+      [name, productCode, category || null, categoryId || null, typeId || null,
        unit || 'KG', description || null, brand || null]
     )
     await client.end()
