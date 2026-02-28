@@ -31,8 +31,8 @@ export default function AccountFinancialSummary({ account }: AccountFinancialSum
     [RiskLevel.HIGH]: "bg-orange-50", [RiskLevel.CRITICAL]: "bg-red-50",
   };
   const riskLabelMap: Record<string, string> = {
-    [RiskLevel.LOW]: "D\u00fc\u015f\u00fck", [RiskLevel.MEDIUM]: "Orta",
-    [RiskLevel.HIGH]: "Y\u00fcksek", [RiskLevel.CRITICAL]: "Kritik",
+    [RiskLevel.LOW]: "Düşük", [RiskLevel.MEDIUM]: "Orta",
+    [RiskLevel.HIGH]: "Yüksek", [RiskLevel.CRITICAL]: "Kritik",
   };
   const riskColor = riskColorMap[account.riskLevel] || "text-gray-600";
   const riskBg = riskBgMap[account.riskLevel] || "bg-gray-50";
@@ -43,7 +43,7 @@ export default function AccountFinancialSummary({ account }: AccountFinancialSum
       {/* Bakiye */}
       <div className="bg-white rounded-xl border p-4">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-xs text-muted-foreground font-medium">G\u00fcncel Bakiye</span>
+          <span className="text-xs text-muted-foreground font-medium">Güncel Bakiye</span>
           {balance >= 0 ? (
             <TrendingUp className="h-4 w-4 text-green-500" />
           ) : (
@@ -54,14 +54,14 @@ export default function AccountFinancialSummary({ account }: AccountFinancialSum
           {fmt(balance)}
         </p>
         <p className="text-[11px] text-muted-foreground mt-1">
-          {balance >= 0 ? "Alacak Durumu" : "Bor\u00e7 Durumu"}
+          {balance >= 0 ? "Alacak Durumu" : "Borç Durumu"}
         </p>
       </div>
 
-      {/* Bor\u00e7/Alacak */}
+      {/* Borç/Alacak */}
       <div className="bg-white rounded-xl border p-4">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-xs text-muted-foreground font-medium">Bor\u00e7 / Alacak</span>
+          <span className="text-xs text-muted-foreground font-medium">Borç / Alacak</span>
           <Target className="h-4 w-4 text-muted-foreground/50" />
         </div>
         <div className="flex items-baseline gap-2">
@@ -108,7 +108,7 @@ export default function AccountFinancialSummary({ account }: AccountFinancialSum
             />
           </div>
           <div className="flex justify-between mt-1">
-            <span className="text-[11px] text-muted-foreground">%{Math.round(utilPct)} kullan\u0131m</span>
+            <span className="text-[11px] text-muted-foreground">%{Math.round(utilPct)} kullanım</span>
             <span className="text-[11px] text-green-600 font-medium">{fmt(available)} kalan</span>
           </div>
         </div>
