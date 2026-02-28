@@ -37,8 +37,13 @@ export async function POST(request: NextRequest) {
     await client.end()
     return NextResponse.json({ success: true, data: result.rows[0] })
   } catch (error: any) {
+    console.error('Warehouse POST error:', error)
     await client.end()
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+    return NextResponse.json({ 
+      success: false, 
+      error: error.message,
+      details: error.stack 
+    }, { status: 500 })
   }
 }
 
