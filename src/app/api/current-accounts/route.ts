@@ -110,8 +110,27 @@ export async function POST(req: NextRequest) {
     const body = await req.json()
     console.log("Creating account with data:", body)
     
-    // Generate code if not provided
-    const code = body.code || `ACC${Date.now().toString().slice(-6)}`
+    // Generate sequential code if not provided
+    let code = body.code
+    if (!code) {
+      // Get the highest existing code number
+      const maxCodeResult = await client.query(`
+        SELECT code FROM cariler 
+        WHERE code ~ '^[0-9]+$'
+        ORDER BY CAST(code AS INTEGER) DESC 
+        LIMIT 1
+      `)
+      
+      let nextNumber = 1
+      if (maxCodeResult.rows.length > 0) {
+        const maxCode = maxCodeResult.rows[0].code
+        nextNumber = parseInt(maxCode) + 1
+      }
+      
+      // Format as 5-digit number with leading zeros
+      code = nextNumber.toString().padStart(5, '0')
+      console.log('Generated sequential code:', code)
+    }
     
     // Check if code already exists
     const existingResult = await client.query(
