@@ -28,7 +28,7 @@ interface DashboardData {
   stock: {
     totalItems: number; totalQuantity: number; lowStockCount: number; outOfStockCount: number;
     totalValue: number; warehouseCount: number; productCount: number;
-    byCategory: { category: string; count: string; totalQuantity: string; totalValue: string }[];
+    byCategory: { category: string; count: string; totalQuantity: string }[];
     topMovedProducts: { code: string; name: string; movementCount: string; totalIn: string; totalOut: string }[];
   };
   shipment: { total: number; planned: number; inTransit: number; delivered: number; cancelled: number; outgoing: number; incoming: number };
@@ -94,7 +94,7 @@ export default function DashboardPage() {
   });
 
   const categoryData = (data?.stock.byCategory || []).slice(0, 6).map((c, i) => ({
-    name: c.category, value: parseFloat(c.totalValue), color: COLORS[i % COLORS.length],
+    name: c.category, value: parseFloat(c.totalQuantity), color: COLORS[i % COLORS.length],
   }));
 
   const cariTypeData = (data?.cari.byType || []).map((t, i) => ({
