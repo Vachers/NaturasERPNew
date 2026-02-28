@@ -3,11 +3,11 @@ import { getDbClient } from '@/lib/db-direct'
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const client = await getDbClient()
   try {
-    const warehouseId = params.id
+    const { id: warehouseId } = await params
 
     // Get warehouse stocks with product details
     const result = await client.query(

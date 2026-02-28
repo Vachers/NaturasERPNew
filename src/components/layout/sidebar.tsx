@@ -55,8 +55,6 @@ const sidebarItems: MenuItem[] = [
     title: "Stok", href: "/dashboard/inventory", icon: Warehouse,
     children: [
       { title: "Stok Durumu", href: "/dashboard/inventory" },
-      { title: "Depolar", href: "/dashboard/definitions/warehouses" },
-      { title: "Ürünler", href: "/dashboard/definitions/products" },
     ],
   },
   {
