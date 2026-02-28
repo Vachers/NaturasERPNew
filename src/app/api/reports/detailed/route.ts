@@ -40,11 +40,10 @@ export async function GET(req: NextRequest) {
       const warehouseSummary = await client.query(
         'SELECT w.id, w.name, w.code, ' +
         'COUNT(s.id) as "itemCount", ' +
-        'COALESCE(SUM(s.quantity), 0) as "totalQuantity", ' +
-        'COALESCE(SUM(s.quantity * COALESCE(p.price, 0)), 0) as "totalValue" ' +
+        'COALESCE(SUM(s.quantity), 0) as "totalQuantity" ' +
         'FROM warehouses w LEFT JOIN stocks s ON s."warehouseId" = w.id ' +
         'LEFT JOIN products p ON s."productId" = p.id ' +
-        'WHERE w."isActive" = true GROUP BY w.id, w.name, w.code ORDER BY "totalValue" DESC'
+        'WHERE w."isActive" = true GROUP BY w.id, w.name, w.code ORDER BY "totalQuantity" DESC'
       );
       const monthlyStockMovements = await client.query(
         'SELECT TO_CHAR(date_trunc(\'month\', sm."createdAt"), \'YYYY-MM\') as month, ' +

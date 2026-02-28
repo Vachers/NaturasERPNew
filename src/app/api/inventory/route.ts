@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
     values.push(pageSize, (page - 1) * pageSize);
 
     const query = 'SELECT s.*, ' +
-      'json_build_object(\'code\', p.code, \'name\', p.name, \'category\', p.category, \'unit\', p.unit, \'price\', p.price) as product, ' +
+      'json_build_object(\'code\', p.code, \'name\', p.name, \'category\', p.category, \'unit\', p.unit) as product, ' +
       'json_build_object(\'code\', w.code, \'name\', w.name) as warehouse ' +
       'FROM stocks s ' +
       'LEFT JOIN products p ON s."productId" = p.id ' +
