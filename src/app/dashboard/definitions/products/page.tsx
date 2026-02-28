@@ -14,8 +14,7 @@ import { toast } from "sonner"
 
 interface Product {
   id: string; name: string; code: string; category: string; categoryId: string; typeId: string
-  unit: string; price: number; cost: number; description: string; barcode: string; brand: string
-  weight: number; minStock: number; maxStock: number; isActive: boolean; totalStock: number
+  unit: string; description: string; brand: string; isActive: boolean; totalStock: number
   category_info?: { id: string; name: string }; type_info?: { id: string; name: string }
 }
 interface Cat { id: string; name: string }
@@ -31,7 +30,7 @@ export default function ProductsPage() {
   const [editItem, setEditItem] = useState<Product | null>(null)
   const [form, setForm] = useState({
     name: "", code: "", category: "", categoryId: "", typeId: "",
-    unit: "KG", price: "", cost: "", description: "", barcode: "", brand: "", weight: "", minStock: "", maxStock: ""
+    unit: "KG", description: "", brand: ""
   })
 
   const fetchData = useCallback(async () => {
@@ -59,16 +58,14 @@ export default function ProductsPage() {
 
   const openCreate = () => {
     setEditItem(null)
-    setForm({ name: "", code: "", category: "", categoryId: "", typeId: "", unit: "KG", price: "", cost: "", description: "", barcode: "", brand: "", weight: "", minStock: "", maxStock: "" })
+    setForm({ name: "", code: "", category: "", categoryId: "", typeId: "", unit: "KG", description: "", brand: "" })
     setDialogOpen(true)
   }
   const openEdit = (p: Product) => {
     setEditItem(p)
     setForm({
       name: p.name, code: p.code || "", category: p.category || "", categoryId: p.categoryId || "", typeId: p.typeId || "",
-      unit: p.unit || "KG", price: p.price ? String(p.price) : "", cost: p.cost ? String(p.cost) : "",
-      description: p.description || "", barcode: p.barcode || "", brand: p.brand || "",
-      weight: p.weight ? String(p.weight) : "", minStock: p.minStock ? String(p.minStock) : "", maxStock: p.maxStock ? String(p.maxStock) : ""
+      unit: p.unit || "KG", description: p.description || "", brand: p.brand || ""
     })
     setDialogOpen(true)
   }
@@ -78,11 +75,6 @@ export default function ProductsPage() {
     const method = editItem ? "PUT" : "POST"
     const body = {
       ...form,
-      price: form.price ? parseFloat(form.price) : 0,
-      cost: form.cost ? parseFloat(form.cost) : 0,
-      weight: form.weight ? parseFloat(form.weight) : null,
-      minStock: form.minStock ? parseFloat(form.minStock) : 0,
-      maxStock: form.maxStock ? parseFloat(form.maxStock) : 0,
       ...(editItem ? { id: editItem.id } : {})
     }
     try {
@@ -120,7 +112,7 @@ export default function ProductsPage() {
             <Table>
               <TableHeader><TableRow>
                 <TableHead>Ürün</TableHead><TableHead>Kod</TableHead><TableHead>Kategori</TableHead><TableHead>Tip</TableHead>
-                <TableHead>Birim</TableHead><TableHead>Fiyat</TableHead><TableHead>Stok</TableHead><TableHead>Durum</TableHead><TableHead className="w-[80px]">İşlem</TableHead>
+                <TableHead>Birim</TableHead><TableHead>Stok</TableHead><TableHead>Durum</TableHead><TableHead className="w-[80px]">İşlem</TableHead>
               </TableRow></TableHeader>
               <TableBody>
                 {products.map(p => (
@@ -133,9 +125,8 @@ export default function ProductsPage() {
                     <TableCell><Badge variant="outline">{p.category_info?.name || p.category || "-"}</Badge></TableCell>
                     <TableCell className="text-sm">{p.type_info?.name || "-"}</TableCell>
                     <TableCell className="text-sm">{p.unit}</TableCell>
-                    <TableCell className="text-sm font-medium">{p.price ? Number(p.price).toLocaleString("tr-TR", { minimumFractionDigits: 2 }) + " ₺" : "-"}</TableCell>
                     <TableCell>
-                      <span className={Number(p.totalStock) <= Number(p.minStock || 0) ? "text-red-600 font-bold" : "font-medium"}>
+                      <span className="font-medium">
                         {Number(p.totalStock || 0).toLocaleString("tr-TR")}
                       </span>
                     </TableCell>
@@ -191,12 +182,6 @@ export default function ProductsPage() {
               </Select>
             </div>
             <div className="space-y-2"><Label>Marka</Label><Input value={form.brand} onChange={e => setForm(f => ({ ...f, brand: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Barkod</Label><Input value={form.barcode} onChange={e => setForm(f => ({ ...f, barcode: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Ağırlık (KG)</Label><Input type="number" value={form.weight} onChange={e => setForm(f => ({ ...f, weight: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Satış Fiyatı (₺)</Label><Input type="number" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Maliyet (₺)</Label><Input type="number" value={form.cost} onChange={e => setForm(f => ({ ...f, cost: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Min Stok</Label><Input type="number" value={form.minStock} onChange={e => setForm(f => ({ ...f, minStock: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Max Stok</Label><Input type="number" value={form.maxStock} onChange={e => setForm(f => ({ ...f, maxStock: e.target.value }))} /></div>
             <div className="space-y-2 col-span-2"><Label>Açıklama</Label><Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></div>
           </div>
           <DialogFooter>

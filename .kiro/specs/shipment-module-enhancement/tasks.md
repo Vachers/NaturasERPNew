@@ -1,0 +1,430 @@
+# Uygulama Planı: Sevkiyat Modülü Geliştirme
+
+## Genel Bakış
+
+Mevcut sevkiyat modülünü katmanlı servis mimarisi ile genişleterek; veritabanı şeması güncellemesi, 7 servis katmanı, 5 adımlı wizard, detay sayfası, dashboard, takvim, raporlama ve çapraz modül entegrasyonlarını kapsayan uygulama planı.
+
+## Görevler
+
+- [x] 1. Veritabanı Şeması ve Temel Tipleri Güncelle
+  - [x] 1.1 Prisma şemasına yeni enum'ları ve model genişletmelerini ekle
+    - `ShipmentStatus` enum'una `DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `DELAYED`, `INTEGRATION_ERROR` durumlarını ekle
+    - `IntegrationStatus`, `NotificationType`, `ShipmentDocumentType` enum'larını oluştur
+    - `Shipment` modeline `templateId`, `productionId`, `rejectionReason`, `expectedDeliveryDate`, `actualDeliveryDate`, `createdBy` alanlarını ekle
+    - _Gereksinimler: 1.6, 3.1, 5.4, 13.1, 14.1_
+  - [x] 1.2 Yeni veritabanı modellerini oluştur
+    - `ShipmentTemplate` modeli (shipment_templates tablosu)
+    - `IntegrationLog` modeli (integration_logs tablosu)
+    - `NotificationLog` modeli (notification_logs tablosu)
+    - `ShipmentAuditLog` modeli (shipment_audit_logs tablosu)
+    - `ShipmentDocument` modeli (shipment_documents tablosu)
+    - İlişkileri ve index'leri tanımla
+    - _Gereksinimler: 2.7, 4.5, 11.1, 12.4, 15.3_
+  - [x] 1.3 TypeScript tip tanımlamalarını oluştur (`src/types/shipment.ts`)
+    - Tüm servis arayüzleri için input/output tipleri
+    - `CreateShipmentInput`, `UpdateShipmentInput`, `ShipmentFilters`, `ShipmentDetail`
+    - `CostSummary`, `CostDeviation`, `DashboardStats`, `CalendarEvent`, `BulkOperationResult`
+    - `StockAvailability`, `IntegrationResult`, `ReportData` tipleri
+    - Durum geçiş kuralları (`VALID_TRANSITIONS`) sabit tanımı
+    - _Gereksinimler: 1.1, 6.2, 7.1, 9.1, 10.3_
+  - [x] 1.4 Veritabanı migration'ını çalıştır ve doğrula
+    - `npx prisma migrate dev` ile migration oluştur
+    - Migration'ın mevcut verileri bozmadığını doğrula
+    - _Gereksinimler: 15.1_
+
+- [ ] 2. Temel Servis Katmanını Oluştur — ShipmentService
+  - [x] 2.1 `src/lib/services/shipment-service.ts` dosyasını oluştur
+    - `generateShipmentCode()` fonksiyonu: `SEV-YYYYMMDD-XXXX` formatında benzersiz kod üretimi
+    - `createShipment()`: Transaction içinde sevkiyat oluşturma, zorunlu alan doğrulama, sevkiyat kodu üretimi
+    - `updateShipment()`: Mevcut sevkiyatı güncelleme, durum kontrolü
+    - `deleteShipment()`: Aktif sevkiyat silme engeli (IN_TRANSIT, DELIVERED durumlarında silme reddi)
+    - `getShipment()`: Detaylı sevkiyat bilgisi (ilişkili verilerle birlikte)
+    - `listShipments()`: Filtrelenmiş ve sayfalanmış sevkiyat listesi
+    - _Gereksinimler: 1.5, 1.6, 15.1, 15.4_
+  - [x] 2.2 Property test: Sevkiyat kodu benzersizliği ve format doğruluğu
+    - **Property 1: Sevkiyat kodu benzersizliği ve format doğruluğu**
+    - **Doğrular: Gereksinim 1.6**
+  - [x] 2.3 Property test: Zorunlu alan doğrulaması
+    - **Property 3: Zorunlu alan doğrulaması**
+    - **Doğrular: Gereksinim 1.5**
+  - [x] 2.4 Property test: Aktif sevkiyat silme engeli
+    - **Property 33: Aktif sevkiyat silme engeli**
+    - **Doğrular: Gereksinim 15.4**
+  - [-] 2.5 Durum geçiş yönetimini uygula
+    - `changeStatus()`: Geçerli durum geçişi kontrolü, zaman çizelgesi kaydı, event tetikleme
+    - `VALID_TRANSITIONS` kurallarına göre geçersiz geçişleri engelle
+    - Her durum değişikliğinde `shipment_trackings` tablosuna kayıt ekle
+    - _Gereksinimler: 5.3, 5.4, 15.3_
+  - [ ] 2.6 Property test: Zaman çizelgesi tutarlılığı
+    - **Property 14: Zaman çizelgesi tutarlılığı**
+    - **Doğrular: Gereksinim 5.3, 5.4**
+  - [ ] 2.7 Property test: Transaction rollback tutarlılığı
+    - **Property 31: Transaction rollback tutarlılığı**
+    - **Doğrular: Gereksinim 15.1, 15.5**
+  - [ ] 2.8 Property test: Denetim log kaydı
+    - **Property 32: Denetim log kaydı**
+    - **Doğrular: Gereksinim 15.3**
+
+- [ ] 3. Checkpoint — Temel servis katmanı doğrulaması
+  - Tüm testlerin geçtiğinden emin ol, sorular varsa kullanıcıya sor.
+
+- [ ] 4. StokMotoru Servisini Oluştur
+  - [ ] 4.1 `src/lib/services/stock-engine.ts` dosyasını oluştur
+    - `checkStockSufficiency()`: Ürün listesi için stok yeterliliği kontrolü
+    - `getAvailableStock()`: Mevcut stok, rezerve stok, kullanılabilir stok hesaplama
+    - `createReservation()`: Planlanan giden mal sevkiyatları için stok rezervasyonu oluşturma
+    - `releaseReservation()`: İptal edilen sevkiyatlar için rezervasyon serbest bırakma
+    - `convertReservationToMovement()`: Teslim edilen sevkiyatlar için rezervasyonu gerçek stok hareketine dönüştürme
+    - _Gereksinimler: 1.3, 14.1, 14.2, 14.3, 14.4_
+  - [ ] 4.2 Property test: Giden mal stok yeterliliği doğrulaması
+    - **Property 2: Giden mal stok yeterliliği doğrulaması**
+    - **Doğrular: Gereksinim 1.3**
+  - [ ] 4.3 Property test: Stok rezervasyonu round-trip
+    - **Property 29: Stok rezervasyonu round-trip**
+    - **Doğrular: Gereksinim 14.1, 14.2**
+  - [ ] 4.4 Property test: Kullanılabilir stok hesaplama
+    - **Property 30: Kullanılabilir stok hesaplama**
+    - **Doğrular: Gereksinim 14.4**
+
+- [ ] 5. EntegrasyonServisi'ni Oluştur
+  - [ ] 5.1 `src/lib/services/integration-service.ts` dosyasını oluştur
+    - `processStockMovement()`: Stok modülüne otomatik stok hareketi oluşturma (gelen=giriş, giden=çıkış)
+    - `processCariMovement()`: Cari hesaplar modülüne borç/alacak hareketi oluşturma
+    - `updateProductionStatus()`: Üretim modülündeki üretim emri sevkiyat durumunu güncelleme
+    - `createLabTestRequest()`: Kalite kontrol gerektiren ürünler için laboratuvar test talebi oluşturma
+    - `updateVehicleStatus()`: Araç durumunu "Görevde" olarak güncelleme
+    - `updateDriverHistory()`: Sürücü görev geçmişine kayıt ekleme
+    - `processAllIntegrations()`: Durum değişikliğinde tüm entegrasyonları sırayla çalıştırma
+    - Her entegrasyon işlemini bağımsız try-catch ile sarmalama ve `integration_logs` tablosuna kayıt ekleme
+    - Yeniden deneme mekanizması (max 3 deneme, artan bekleme: 1s, 5s, 15s)
+    - _Gereksinimler: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 15.2, 15.5_
+  - [ ] 5.2 Property test: Teslimde stok hareketi ve cari hareket oluşturma
+    - **Property 4: Teslimde stok hareketi ve cari hareket oluşturma**
+    - **Doğrular: Gereksinim 2.1, 2.2, 14.3**
+  - [ ] 5.3 Property test: Üretim emri bağlantısında durum güncelleme
+    - **Property 5: Üretim emri bağlantısında durum güncelleme**
+    - **Doğrular: Gereksinim 2.3**
+  - [ ] 5.4 Property test: Kalite kontrol gerektiren gelen mal tesliminde lab talebi
+    - **Property 6: Kalite kontrol gerektiren gelen mal tesliminde lab talebi**
+    - **Doğrular: Gereksinim 2.4**
+  - [ ] 5.5 Property test: Araç atandığında durum güncelleme
+    - **Property 7: Araç atandığında durum güncelleme**
+    - **Doğrular: Gereksinim 2.5**
+  - [ ] 5.6 Property test: Entegrasyon log kaydı
+    - **Property 8: Entegrasyon log kaydı**
+    - **Doğrular: Gereksinim 2.7, 15.2**
+
+- [ ] 6. OnayServisi'ni Oluştur
+  - [ ] 6.1 `src/lib/services/approval-service.ts` dosyasını oluştur
+    - `checkApprovalRequired()`: Toplam tutar eşik kontrolü ve öncelik seviyesi kontrolü
+    - `requestApproval()`: Onay talebi oluşturma ve yetkili kullanıcıya bildirim tetikleme
+    - `approve()`: Sevkiyatı onaylama, durum güncelleme, onay tarihi/kullanıcı kaydı
+    - `reject()`: Sevkiyatı reddetme, red nedeni kaydetme, oluşturan kullanıcıya bildirim
+    - `checkEscalation()`: 24 saat içinde onaylanmayan sevkiyatlar için eskalasyon kontrolü
+    - _Gereksinimler: 3.1, 3.2, 3.3, 3.4, 3.5_
+  - [ ] 6.2 Property test: Onay gereksinimi kontrolü
+    - **Property 9: Onay gereksinimi kontrolü**
+    - **Doğrular: Gereksinim 3.1, 3.2**
+  - [ ] 6.3 Property test: Onay/Red durum geçişi
+    - **Property 10: Onay/Red durum geçişi**
+    - **Doğrular: Gereksinim 3.3, 3.4**
+
+- [ ] 7. Checkpoint — Servis katmanı entegrasyon doğrulaması
+  - Tüm testlerin geçtiğinden emin ol, sorular varsa kullanıcıya sor.
+
+- [ ] 8. BelgeUretici Servisini Oluştur
+  - [ ] 8.1 `src/lib/services/document-generator.ts` dosyasını oluştur
+    - `generateWaybill()`: İrsaliye belgesi oluşturma (gelen=giriş irsaliyesi, giden=çıkış irsaliyesi), waybills ve waybill_items tablolarına kayıt
+    - `generateDeliveryReceipt()`: Teslimat makbuzu oluşturma
+    - `generateDocumentNumber()`: Benzersiz belge numarası üretimi
+    - `generatePDF()`: Belge ID'sine göre PDF oluşturma (Buffer döndürme)
+    - `getShipmentDocuments()`: Sevkiyata ait tüm belgeleri listeleme
+    - Durum değişikliğinde otomatik belge üretimi tetikleme mantığı
+    - _Gereksinimler: 4.1, 4.2, 4.3, 4.4, 4.5_
+  - [ ] 8.2 Property test: Durum değişikliğinde otomatik belge üretimi
+    - **Property 11: Durum değişikliğinde otomatik belge üretimi**
+    - **Doğrular: Gereksinim 4.1, 4.2**
+  - [ ] 8.3 Property test: Belge numarası benzersizliği
+    - **Property 12: Belge numarası benzersizliği**
+    - **Doğrular: Gereksinim 4.3**
+  - [ ] 8.4 Property test: İrsaliye round-trip
+    - **Property 13: İrsaliye round-trip**
+    - **Doğrular: Gereksinim 4.5**
+
+- [ ] 9. MaliyetHesaplayici Servisini Oluştur
+  - [ ] 9.1 `src/lib/services/cost-calculator.ts` dosyasını oluştur
+    - `addCostItem()`: Maliyet kalemi ekleme (nakliye, yakıt, sigorta, yükleme/boşaltma, diğer)
+    - `calculateTotals()`: Toplam maliyet, birim başına maliyet, kg başına maliyet hesaplama
+    - `calculateDeviation()`: Tahmini vs gerçekleşen maliyet sapma oranı hesaplama
+    - `getCostBreakdown()`: Detaylı maliyet dökümü
+    - _Gereksinimler: 6.1, 6.2, 6.3, 6.4_
+  - [ ] 9.2 Property test: Maliyet hesaplama doğruluğu
+    - **Property 15: Maliyet hesaplama doğruluğu**
+    - **Doğrular: Gereksinim 6.2**
+  - [ ] 9.3 Property test: Maliyet sapma hesaplama
+    - **Property 16: Maliyet sapma hesaplama**
+    - **Doğrular: Gereksinim 6.3**
+
+- [ ] 10. BildirimServisi'ni Oluştur
+  - [ ] 10.1 `src/lib/services/notification-service.ts` dosyasını oluştur
+    - `notifyStatusChange()`: Durum değişikliğinde oluşturan kullanıcı ve sorumluya bildirim
+    - `notifyDelay()`: Gecikme uyarısı gönderme
+    - `notifyApprovalRequired()`: Onay yetkisi olan kullanıcılara bildirim
+    - `notifyRejection()`: Red bildirimi gönderme
+    - `notifyEscalation()`: Eskalasyon bildirimi gönderme
+    - `getNotificationLog()`: Bildirim loglarını listeleme
+    - Tüm bildirimleri `notification_logs` tablosuna kaydetme
+    - _Gereksinimler: 12.1, 12.2, 12.3, 12.4_
+  - [ ] 10.2 Property test: Bildirim gönderimi ve log kaydı
+    - **Property 27: Bildirim gönderimi ve log kaydı**
+    - **Doğrular: Gereksinim 12.1, 12.4**
+
+- [ ] 11. Checkpoint — Tüm servis katmanları tamamlandı
+  - Tüm testlerin geçtiğinden emin ol, sorular varsa kullanıcıya sor.
+
+- [ ] 12. API Route'larını Oluştur
+  - [ ] 12.1 Mevcut `/api/shipments/route.ts` dosyasını servis katmanını kullanacak şekilde refactor et
+    - GET: `ShipmentService.listShipments()` ile filtrelenmiş liste
+    - POST: `ShipmentService.createShipment()` ile yeni sevkiyat oluşturma (wizard verisi)
+    - Mevcut `processShipmentIntegration` fonksiyonunu `EntegrasyonServisi` çağrısına dönüştür
+    - _Gereksinimler: 1.1, 1.5, 1.6, 8.1_
+  - [ ] 12.2 `/api/shipments/[id]/route.ts` oluştur
+    - GET: Sevkiyat detayı (tüm ilişkili verilerle)
+    - PUT: Sevkiyat güncelleme
+    - DELETE: Sevkiyat silme (aktif sevkiyat silme engeli ile)
+    - _Gereksinimler: 5.1, 15.4_
+  - [ ] 12.3 `/api/shipments/[id]/status/route.ts` oluştur
+    - PUT: Durum değiştirme, entegrasyon tetikleme, bildirim gönderme, belge üretimi
+    - Onay gereksinimi kontrolü
+    - _Gereksinimler: 2.1, 2.2, 3.1, 4.1, 5.4, 12.1_
+  - [ ] 12.4 `/api/shipments/[id]/approve/route.ts` oluştur
+    - POST: Onaylama/Reddetme işlemi
+    - _Gereksinimler: 3.3, 3.4_
+  - [ ] 12.5 `/api/shipments/[id]/documents/route.ts` oluştur
+    - GET: Sevkiyata ait belgeleri listeleme
+    - _Gereksinimler: 4.4_
+  - [ ] 12.6 `/api/shipments/[id]/documents/pdf/route.ts` oluştur
+    - GET: PDF indirme
+    - _Gereksinimler: 4.4_
+  - [ ] 12.7 `/api/shipments/[id]/costs/route.ts` oluştur
+    - GET: Maliyet dökümü
+    - POST: Maliyet kalemi ekleme
+    - _Gereksinimler: 6.1, 6.2, 6.3_
+  - [ ] 12.8 `/api/shipments/[id]/timeline/route.ts` oluştur
+    - GET: Zaman çizelgesi verileri
+    - _Gereksinimler: 5.3_
+  - [ ] 12.9 `/api/shipments/[id]/integration-logs/route.ts` oluştur
+    - GET: Entegrasyon logları
+    - _Gereksinimler: 5.5_
+  - [ ] 12.10 `/api/shipments/bulk/route.ts` oluştur
+    - POST: Toplu durum güncelleme (hata toleransı ile)
+    - _Gereksinimler: 10.2, 10.3, 10.4_
+  - [ ] 12.11 Property test: Toplu işlem hata toleransı
+    - **Property 25: Toplu işlem hata toleransı**
+    - **Doğrular: Gereksinim 10.3, 10.4**
+  - [ ] 12.12 `/api/shipments/templates/route.ts` oluştur
+    - GET: Şablon listesi
+    - POST: Şablon olarak kaydetme / şablondan oluşturma
+    - _Gereksinimler: 11.1, 11.2, 11.3_
+  - [ ] 12.13 `/api/shipments/templates/[id]/route.ts` oluştur
+    - PUT: Şablon güncelleme
+    - DELETE: Şablon silme
+    - _Gereksinimler: 11.3_
+  - [ ] 12.14 Property test: Şablon round-trip
+    - **Property 26: Şablon round-trip**
+    - **Doğrular: Gereksinim 11.1, 11.2**
+  - [ ] 12.15 `/api/shipments/dashboard/route.ts` oluştur
+    - GET: Dashboard istatistikleri (bugünkü, yoldaki, geciken sevkiyatlar, haftalık maliyet, aylık teslimat oranı, son 7 gün trend, son 10 hareket)
+    - _Gereksinimler: 9.1, 9.2, 9.3, 9.4_
+  - [ ] 12.16 Property test: Dashboard geciken sevkiyat tespiti
+    - **Property 24: Dashboard geciken sevkiyat tespiti**
+    - **Doğrular: Gereksinim 9.3**
+  - [ ] 12.17 `/api/shipments/calendar/route.ts` oluştur
+    - GET: Takvim verileri (tarih aralığı, araç/sürücü müsaitliği)
+    - _Gereksinimler: 7.1, 7.2, 7.5_
+  - [ ] 12.18 Property test: Takvim tarih filtreleme
+    - **Property 18: Takvim tarih filtreleme**
+    - **Doğrular: Gereksinim 7.2**
+  - [ ] 12.19 Property test: Araç/sürücü müsaitlik kontrolü
+    - **Property 20: Araç/sürücü müsaitlik kontrolü**
+    - **Doğrular: Gereksinim 7.5**
+  - [ ] 12.20 `/api/shipments/reports/account/route.ts` oluştur
+    - GET: Cari hesap bazlı sevkiyat özet raporu
+    - _Gereksinimler: 8.4_
+  - [ ] 12.21 Property test: Cari hesap bazlı rapor doğruluğu
+    - **Property 22: Cari hesap bazlı rapor doğruluğu**
+    - **Doğrular: Gereksinim 8.4**
+  - [ ] 12.22 `/api/shipments/reports/monthly/route.ts` oluştur
+    - GET: Aylık performans raporu
+    - _Gereksinimler: 8.5_
+  - [ ] 12.23 Property test: Aylık performans raporu doğruluğu
+    - **Property 23: Aylık performans raporu doğruluğu**
+    - **Doğrular: Gereksinim 8.5**
+  - [ ] 12.24 `/api/shipments/reports/export/route.ts` oluştur
+    - GET: Filtrelenmiş verileri Excel/PDF olarak dışa aktarma
+    - _Gereksinimler: 8.3_
+
+- [ ] 13. Checkpoint — API katmanı tamamlandı
+  - Tüm testlerin geçtiğinden emin ol, sorular varsa kullanıcıya sor.
+
+- [ ] 14. Wizard (5 Adımlı Sevkiyat Oluşturma) Frontend Bileşenlerini Oluştur
+  - [ ] 14.1 `src/components/shipment/wizard/shipment-wizard.tsx` ana container bileşenini oluştur
+    - Adım yönetimi (ileri/geri navigasyon, adım doğrulama)
+    - Adımlar arası veri paylaşımı (state management)
+    - Son adımda kaydetme işlemi (API çağrısı)
+    - _Gereksinimler: 1.1, 1.5_
+  - [ ] 14.2 `src/components/shipment/wizard/step-type-and-cari.tsx` — Adım 1: Tür ve Cari Seçimi
+    - Sevkiyat türü seçimi (gelen/giden)
+    - Cari hesap arama ve seçimi
+    - Öncelik seviyesi seçimi
+    - Üretim emri bağlantısı (giden mal için)
+    - Tamamlanmamış üretim emri uyarısı
+    - _Gereksinimler: 1.1, 13.1, 13.3_
+  - [ ] 14.3 Property test: Tamamlanmamış üretim emri uyarısı
+    - **Property 28: Tamamlanmamış üretim emri uyarısı**
+    - **Doğrular: Gereksinim 13.3**
+  - [ ] 14.4 `src/components/shipment/wizard/step-products.tsx` — Adım 2: Ürün Ekleme
+    - Ürün arama ve ekleme
+    - Her ürün için güncel stok miktarı, depo konumu, birim fiyat gösterimi
+    - Yetersiz stok uyarısı (kırmızı işaretleme)
+    - Miktar ve birim girişi
+    - _Gereksinimler: 1.2, 1.3_
+  - [ ] 14.5 `src/components/shipment/wizard/step-logistics.tsx` — Adım 3: Lojistik Bilgileri
+    - Çıkış/varış noktası girişi
+    - Araç seçimi (veritabanından)
+    - Sürücü seçimi (veritabanından)
+    - Lojistik şirket seçimi
+    - Sevk tarihi ve beklenen teslimat tarihi
+    - _Gereksinimler: 1.4_
+  - [ ] 14.6 `src/components/shipment/wizard/step-documents-cost.tsx` — Adım 4: Belge ve Maliyet
+    - Maliyet kalemleri girişi (nakliye, yakıt, sigorta, yükleme/boşaltma, diğer)
+    - Otomatik toplam maliyet, birim başına maliyet, kg başına maliyet hesaplama
+    - Ek notlar ve belge bilgileri
+    - _Gereksinimler: 6.1, 6.2_
+  - [ ] 14.7 `src/components/shipment/wizard/step-summary.tsx` — Adım 5: Özet ve Onay
+    - Tüm adımların özet görünümü
+    - Düzenleme için ilgili adıma geri dönme
+    - Kaydet butonu
+    - _Gereksinimler: 1.5_
+  - [ ] 14.8 Mevcut `src/app/dashboard/shipment/new/page.tsx` sayfasını wizard bileşenini kullanacak şekilde güncelle
+    - Wizard bileşenini import et ve render et
+    - _Gereksinimler: 1.1_
+
+- [ ] 15. Sevkiyat Detay Sayfası Frontend Bileşenlerini Oluştur
+  - [ ] 15.1 `src/app/dashboard/shipment/[id]/page.tsx` detay sayfasını oluştur
+    - 7 sekmeli tab yapısı
+    - Sevkiyat verilerini API'den çekme
+    - _Gereksinimler: 5.1, 5.2_
+  - [ ] 15.2 `src/components/shipment/detail/tab-general.tsx` — Genel Bilgiler sekmesi
+    - Sevkiyat temel bilgileri, durum badge'i, cari bilgisi, üretim emri bağlantısı
+    - Durum değiştirme butonu
+    - Onay/Red butonları (onay bekleyen sevkiyatlar için)
+    - _Gereksinimler: 5.2, 3.3, 3.4, 13.2_
+  - [ ] 15.3 `src/components/shipment/detail/tab-products.tsx` — Ürünler sekmesi
+    - Ürün listesi (miktar, birim, fiyat, stok durumu)
+    - Mevcut stok, rezerve stok, kullanılabilir stok bilgileri
+    - _Gereksinimler: 5.2, 14.4_
+  - [ ] 15.4 `src/components/shipment/detail/tab-logistics.tsx` — Lojistik sekmesi
+    - Araç, sürücü, lojistik şirket bilgileri
+    - Çıkış/varış noktaları
+    - _Gereksinimler: 5.2_
+  - [ ] 15.5 `src/components/shipment/detail/tab-documents.tsx` — Belgeler sekmesi
+    - Belge listesi (irsaliye, teslimat makbuzu, sevk notu)
+    - PDF indirme butonu
+    - _Gereksinimler: 4.4, 5.2_
+  - [ ] 15.6 `src/components/shipment/detail/tab-cost.tsx` — Maliyet sekmesi
+    - Maliyet kalemleri listesi
+    - Toplam maliyet, birim başına maliyet, kg başına maliyet
+    - Tahmini vs gerçekleşen maliyet sapma oranı
+    - _Gereksinimler: 5.2, 6.2, 6.3_
+  - [ ] 15.7 `src/components/shipment/detail/tab-timeline.tsx` — Zaman Çizelgesi sekmesi
+    - Kronolojik durum değişiklik listesi
+    - Tarih, saat, kullanıcı, eski/yeni durum bilgileri
+    - _Gereksinimler: 5.3, 5.4_
+  - [ ] 15.8 `src/components/shipment/detail/tab-integration-logs.tsx` — Entegrasyon Logları sekmesi
+    - Modül bazlı entegrasyon durumları (başarılı/hatalı)
+    - Yeniden deneme butonu (hatalı entegrasyonlar için)
+    - _Gereksinimler: 5.5, 15.2_
+
+- [ ] 16. Checkpoint — Wizard ve detay sayfası tamamlandı
+  - Tüm testlerin geçtiğinden emin ol, sorular varsa kullanıcıya sor.
+
+- [ ] 17. Dashboard, Takvim ve Liste Sayfalarını Oluştur
+  - [ ] 17.1 Mevcut `src/app/dashboard/shipment/page.tsx` sayfasını dashboard olarak güncelle
+    - Özet kartları: bugünkü sevkiyatlar, yoldaki, geciken, haftalık maliyet, aylık teslimat oranı
+    - Son 7 gün sevkiyat trend grafiği (gelen vs giden)
+    - Geciken sevkiyatlar bölümü (kırmızı uyarı)
+    - Son 10 sevkiyat hareketi zaman çizelgesi
+    - _Gereksinimler: 9.1, 9.2, 9.3, 9.4_
+  - [ ] 17.2 `src/app/dashboard/shipment/list/page.tsx` sevkiyat listesi sayfasını oluştur
+    - `src/components/shipment/shipment-filters.tsx` gelişmiş filtreleme paneli
+    - Filtreler: tarih aralığı, durum, tür, cari, araç, sürücü, öncelik, maliyet aralığı, depo
+    - Filtrelenmiş sonuç istatistikleri (toplam sevkiyat, ağırlık, maliyet, ortalama teslimat süresi)
+    - Çoklu seçim (checkbox) ve toplu durum güncelleme
+    - Maliyet sütunu ve maliyet bazlı sıralama
+    - Excel/PDF dışa aktarma butonları
+    - _Gereksinimler: 8.1, 8.2, 8.3, 6.4, 10.1, 10.2_
+  - [ ] 17.3 Property test: Filtrelenmiş sonuç istatistikleri
+    - **Property 21: Filtrelenmiş sonuç istatistikleri**
+    - **Doğrular: Gereksinim 8.2**
+  - [ ] 17.4 Property test: Maliyet bazlı sıralama
+    - **Property 17: Maliyet bazlı sıralama**
+    - **Doğrular: Gereksinim 6.4**
+  - [ ] 17.5 `src/app/dashboard/shipment/calendar/page.tsx` takvim sayfasını oluştur
+    - `src/components/shipment/shipment-calendar.tsx` takvim bileşeni
+    - Günlük, haftalık, aylık görünüm
+    - Durum rengine göre sevkiyat gösterimi (planlandı=mavi, yolda=sarı, teslim=yeşil, iptal=kırmızı)
+    - Sürükle-bırak ile tarih güncelleme
+    - Araç/sürücü müsaitlik durumu gösterimi
+    - _Gereksinimler: 7.1, 7.2, 7.3, 7.4, 7.5_
+  - [ ] 17.6 Property test: Durum-renk eşleme tutarlılığı
+    - **Property 19: Durum-renk eşleme tutarlılığı**
+    - **Doğrular: Gereksinim 7.3**
+
+- [ ] 18. Şablon ve Raporlama Sayfalarını Oluştur
+  - [ ] 18.1 `src/app/dashboard/shipment/templates/page.tsx` şablon yönetimi sayfasını oluştur
+    - Şablon listesi
+    - Şablon düzenleme ve silme
+    - Şablondan yeni sevkiyat oluşturma butonu
+    - _Gereksinimler: 11.2, 11.3_
+  - [ ] 18.2 `src/app/dashboard/shipment/reports/page.tsx` raporlama sayfasını oluştur
+    - Cari hesap bazlı sevkiyat özet raporu
+    - Aylık performans raporu (zamanında teslimat oranı, ortalama maliyet, en çok sevkiyat yapılan cariler)
+    - Üretim emri bazlı sevkiyat takip raporu
+    - _Gereksinimler: 8.4, 8.5, 13.4_
+
+- [ ] 19. Sidebar Navigasyonunu Güncelle
+  - [ ] 19.1 `src/components/layout/sidebar.tsx` dosyasında sevkiyat alt menülerini ekle
+    - Dashboard, Liste, Yeni Sevkiyat, Takvim, Şablonlar, Raporlar bağlantıları
+    - _Gereksinimler: 1.1, 7.1, 8.1, 9.1, 11.3_
+
+- [ ] 20. Servisleri Birbirine Bağla ve Uçtan Uca Entegrasyonu Tamamla
+  - [ ] 20.1 ShipmentService içinde durum değişikliği event handler'ını bağla
+    - Durum değişikliğinde `EntegrasyonServisi.processAllIntegrations()` çağrısı
+    - Durum değişikliğinde `BildirimServisi.notifyStatusChange()` çağrısı
+    - Onay gereksinimi kontrolü ve `OnayServisi` çağrısı
+    - Belge üretimi tetikleme (`BelgeUretici`)
+    - Stok rezervasyonu yönetimi (`StokMotoru`)
+    - Denetim log kaydı (`ShipmentAuditLog`)
+    - _Gereksinimler: 2.1, 2.2, 3.1, 4.1, 12.1, 14.1, 15.3_
+  - [ ] 20.2 Wizard'dan sevkiyat oluşturma akışını uçtan uca bağla
+    - Wizard form submit → API POST → ShipmentService.createShipment() → Stok rezervasyonu → Onay kontrolü → Bildirim
+    - _Gereksinimler: 1.1, 1.5, 3.1, 14.1_
+  - [ ] 20.3 Uçtan uca entegrasyon testleri yaz
+    - Sevkiyat oluşturma → durum değişikliği → entegrasyon → belge üretimi akışı
+    - Toplu işlem akışı
+    - Şablon oluşturma ve kullanma akışı
+    - _Gereksinimler: 2.1, 4.1, 10.3, 11.1_
+
+- [ ] 21. Son Checkpoint — Tüm modül tamamlandı
+  - Tüm testlerin geçtiğinden emin ol, sorular varsa kullanıcıya sor.
+
+## Notlar
+
+- `*` ile işaretli görevler opsiyoneldir ve hızlı MVP için atlanabilir
+- Her görev ilgili gereksinimlere referans verir (izlenebilirlik)
+- Checkpoint'ler artımlı doğrulama sağlar
+- Property testleri evrensel doğruluk özelliklerini doğrular
+- Birim testleri belirli örnekleri ve kenar durumları doğrular
+- Mevcut `getDbClient()` + raw SQL pattern'i tüm servis katmanlarında korunacaktır
+- Mevcut Prisma modelleri (ShipmentTracking, ShipmentApproval, ShipmentCost, StockReservation) genişletilerek kullanılacaktır
