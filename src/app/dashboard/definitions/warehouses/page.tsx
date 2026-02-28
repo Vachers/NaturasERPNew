@@ -10,10 +10,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Warehouse, Plus, Edit, Trash2, Loader2, RefreshCw, MapPin, Package } from "lucide-react"
 import { toast } from "sonner"
+import { useRouter } from "next/navigation"
 
 interface WarehouseItem { id: string; name: string; code: string; address: string; capacity: number; description: string; sectionCount: number; totalStock: number }
 
 export default function WarehousesPage() {
+  const router = useRouter()
   const [warehouses, setWarehouses] = useState<WarehouseItem[]>([])
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -92,14 +94,14 @@ export default function WarehousesPage() {
               <TableHeader><TableRow><TableHead>Depo Adı</TableHead><TableHead>Kod</TableHead><TableHead>Adres</TableHead><TableHead>Kapasite</TableHead><TableHead>Bölüm</TableHead><TableHead>Stok</TableHead><TableHead className="w-[80px]">İşlem</TableHead></TableRow></TableHeader>
               <TableBody>
                 {warehouses.map(w => (
-                  <TableRow key={w.id}>
+                  <TableRow key={w.id} className="cursor-pointer hover:bg-muted/50" onClick={() => router.push(`/dashboard/warehouses/${w.id}`)}>
                     <TableCell className="font-medium"><div className="flex items-center gap-2"><Warehouse className="h-4 w-4 text-green-600" />{w.name}</div></TableCell>
                     <TableCell className="text-sm text-gray-500">{w.code || "-"}</TableCell>
                     <TableCell className="text-sm text-gray-500"><div className="flex items-center gap-1"><MapPin className="h-3 w-3" />{w.address || "-"}</div></TableCell>
                     <TableCell className="text-sm">{w.capacity ? Number(w.capacity).toLocaleString("tr-TR") : "-"}</TableCell>
                     <TableCell><Badge variant="outline">{w.sectionCount || 0}</Badge></TableCell>
                     <TableCell className="text-sm font-medium">{Number(w.totalStock || 0).toLocaleString("tr-TR")}</TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <div className="flex gap-1">
                         <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(w)}><Edit className="h-3.5 w-3.5" /></Button>
                         <Button variant="ghost" size="icon" className="h-7 w-7 text-red-600" onClick={() => handleDelete(w.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
