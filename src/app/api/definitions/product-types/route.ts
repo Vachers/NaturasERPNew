@@ -10,8 +10,13 @@ export async function GET() {
     await client.end()
     return NextResponse.json({ success: true, data: result.rows })
   } catch (error: any) {
+    console.error('Product types GET error:', error)
     await client.end()
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+    return NextResponse.json({ 
+      success: false, 
+      error: error.message,
+      details: error.stack 
+    }, { status: 500 })
   }
 }
 
