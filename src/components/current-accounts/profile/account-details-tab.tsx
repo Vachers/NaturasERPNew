@@ -18,23 +18,23 @@ const fmt = (amount?: number) => {
 };
 
 const fmtDate = (date?: Date | string) => {
-  if (!date) return "\u2014";
+  if (!date) return "—";
   return new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
 };
 
 const typeLabels: Record<string, string> = {
-  CUSTOMER: "M\u00fc\u015fteri", SUPPLIER: "Tedarik\u00e7i", BOTH: "M\u00fc\u015fteri/Tedarik\u00e7i",
-  EMPLOYEE: "Personel", BANK: "Banka", OTHER: "Di\u011fer",
-  MUSTERI: "M\u00fc\u015fteri", TEDARIKCI: "Tedarik\u00e7i", MUSTERI_TEDARIKCI: "M\u00fc\u015fteri/Tedarik\u00e7i",
-  PERSONEL: "Personel", BANKA: "Banka", DIGER: "Di\u011fer",
+  CUSTOMER: "Müşteri", SUPPLIER: "Tedarikçi", BOTH: "Müşteri/Tedarikçi",
+  EMPLOYEE: "Personel", BANK: "Banka", OTHER: "Diğer",
+  MUSTERI: "Müşteri", TEDARIKCI: "Tedarikçi", MUSTERI_TEDARIKCI: "Müşteri/Tedarikçi",
+  PERSONEL: "Personel", BANKA: "Banka", DIGER: "Diğer",
 };
 
 const statusLabels: Record<string, string> = {
-  AKTIF: "Aktif", PASIF: "Pasif", ASKIDA: "Ask\u0131da", KAPALI: "Kapal\u0131",
+  AKTIF: "Aktif", PASIF: "Pasif", ASKIDA: "Askıda", KAPALI: "Kapalı",
 };
 
 const riskLabels: Record<string, string> = {
-  DUSUK: "D\u00fc\u015f\u00fck", ORTA: "Orta", YUKSEK: "Y\u00fcksek", KRITIK: "Kritik",
+  DUSUK: "Düşük", ORTA: "Orta", YUKSEK: "Yüksek", KRITIK: "Kritik",
 };
 
 const riskColors: Record<string, string> = {
@@ -48,7 +48,7 @@ function InfoRow({ icon, label, value, mono }: { icon: React.ReactNode; label: s
     <div className="flex items-center gap-3 py-2">
       <div className="text-muted-foreground/60 shrink-0">{icon}</div>
       <span className="text-sm text-muted-foreground w-28 shrink-0">{label}</span>
-      <span className={`text-sm font-medium truncate ${mono ? "font-mono" : ""}`}>{value || "\u2014"}</span>
+      <span className={`text-sm font-medium truncate ${mono ? "font-mono" : ""}`}>{value || "—"}</span>
     </div>
   );
 }
@@ -64,17 +64,54 @@ function SectionHeader({ icon, title }: { icon: React.ReactNode; title: string }
 }
 
 export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
+  const balance = account.currentBalance || 0;
+  const isDebit = balance > 0; // Pozitif = Alacak (bize borçlu)
+  const isCredit = balance < 0; // Negatif = Borç (bize borçluyuz)
+  
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Sol: 2 kolon */}
       <div className="lg:col-span-2 space-y-6">
+        {/* Finansal Durum - Yeni Kart */}
+        <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl border border-blue-100 p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <div className="p-2 bg-white rounded-lg shadow-sm">
+                <Banknote className="h-5 w-5 text-blue-600" />
+              </div>
+              <h3 className="text-sm font-semibold">Finansal Durum</h3>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white rounded-lg p-4 shadow-sm">
+              <p className="text-xs text-muted-foreground mb-1">Mevcut Bakiye</p>
+              <p className={`text-2xl font-bold ${balance === 0 ? 'text-gray-600' : isDebit ? 'text-green-600' : 'text-red-600'}`}>
+                {fmt(Math.abs(balance))}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {balance === 0 ? 'Bakiye sıfır' : isDebit ? 'Alacak (Bize borçlu)' : 'Borç (Bize borçluyuz)'}
+              </p>
+            </div>
+            <div className="bg-white rounded-lg p-4 shadow-sm">
+              <p className="text-xs text-muted-foreground mb-1">Kredi Limiti</p>
+              <p className="text-2xl font-bold text-blue-600">{fmt(account.creditLimit || 0)}</p>
+              <p className="text-xs text-muted-foreground mt-1">Kullanılabilir limit</p>
+            </div>
+            <div className="bg-white rounded-lg p-4 shadow-sm">
+              <p className="text-xs text-muted-foreground mb-1">Risk Limiti</p>
+              <p className="text-2xl font-bold text-orange-600">{fmt(account.riskLimit || 0)}</p>
+              <p className="text-xs text-muted-foreground mt-1">Maksimum risk</p>
+            </div>
+          </div>
+        </div>
+
         {/* Temel Bilgiler */}
         <div className="bg-white rounded-xl border p-5">
           <SectionHeader icon={<Building2 className="h-4 w-4" />} title="Temel Bilgiler" />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8">
             <InfoRow icon={<FileText className="h-3.5 w-3.5" />} label="Cari Kodu" value={account.code} mono />
-            <InfoRow icon={<Building2 className="h-3.5 w-3.5" />} label="Cari Ad\u0131" value={account.name} />
-            <InfoRow icon={<Tag className="h-3.5 w-3.5" />} label="Hesap T\u00fcr\u00fc" value={
+            <InfoRow icon={<Building2 className="h-3.5 w-3.5" />} label="Cari Adı" value={account.name} />
+            <InfoRow icon={<Tag className="h-3.5 w-3.5" />} label="Hesap Türü" value={
               <Badge variant="outline" className="text-xs">{typeLabels[account.type] || account.type}</Badge>
             } />
             <InfoRow icon={<Shield className="h-3.5 w-3.5" />} label="Durum" value={
@@ -103,7 +140,7 @@ export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
             <InfoRow icon={<CreditCard className="h-3.5 w-3.5" />} label="TC Kimlik No" value={account.identityNumber} mono />
             <InfoRow icon={<Banknote className="h-3.5 w-3.5" />} label="Kredi Limiti" value={fmt(account.creditLimit)} />
             <InfoRow icon={<Shield className="h-3.5 w-3.5" />} label="Risk Limiti" value={fmt(account.riskLimit)} />
-            <InfoRow icon={<Clock className="h-3.5 w-3.5" />} label="\u00d6deme Vadesi" value={`${account.paymentTermDays || 0} g\u00fcn`} />
+            <InfoRow icon={<Clock className="h-3.5 w-3.5" />} label="Ödeme Vadesi" value={`${account.paymentTermDays || 0} gün`} />
           </div>
         </div>
 
@@ -127,11 +164,11 @@ export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
         )}
       </div>
 
-      {/* Sa\u011f kolon */}
+      {/* Sağ kolon */}
       <div className="space-y-6">
-        {/* \u0130leti\u015fim */}
+        {/* İletişim */}
         <div className="bg-white rounded-xl border p-5">
-          <SectionHeader icon={<Phone className="h-4 w-4" />} title="\u0130leti\u015fim" />
+          <SectionHeader icon={<Phone className="h-4 w-4" />} title="İletişim" />
           <div className="space-y-0">
             <InfoRow icon={<Phone className="h-3.5 w-3.5" />} label="Telefon" value={account.phone} />
             <InfoRow icon={<Mail className="h-3.5 w-3.5" />} label="E-posta" value={account.email} />
@@ -141,8 +178,8 @@ export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
             <>
               <div className="border-t my-3" />
               <div className="space-y-0">
-                <InfoRow icon={<User className="h-3.5 w-3.5" />} label="\u0130lgili Ki\u015fi" value={`${account.contactPerson}${account.contactTitle ? " (" + account.contactTitle + ")" : ""}`} />
-                <InfoRow icon={<Phone className="h-3.5 w-3.5" />} label="Ki\u015fi Tel" value={account.contactPhone} />
+                <InfoRow icon={<User className="h-3.5 w-3.5" />} label="İlgili Kişi" value={`${account.contactPerson}${account.contactTitle ? " (" + account.contactTitle + ")" : ""}`} />
+                <InfoRow icon={<Phone className="h-3.5 w-3.5" />} label="Kişi Tel" value={account.contactPhone} />
               </div>
             </>
           )}
@@ -157,7 +194,7 @@ export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
               <p className="text-sm">{account.billingFullAddress || [account.billingStreet, account.billingDistrict, account.billingCity].filter(Boolean).join(", ")}</p>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground mt-2">Fatura adresi girilmemi\u015f</p>
+            <p className="text-sm text-muted-foreground mt-2">Fatura adresi girilmemiş</p>
           )}
           {(account.shippingFullAddress || account.shippingCity) && (
             <div className="mt-3 pt-3 border-t">
@@ -171,9 +208,9 @@ export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
         <div className="bg-white rounded-xl border p-5">
           <SectionHeader icon={<Calendar className="h-4 w-4" />} title="Sistem Bilgileri" />
           <div className="space-y-0">
-            <InfoRow icon={<Calendar className="h-3.5 w-3.5" />} label="Olu\u015fturma" value={fmtDate(account.createdAt)} />
-            <InfoRow icon={<Clock className="h-3.5 w-3.5" />} label="G\u00fcncelleme" value={fmtDate(account.updatedAt)} />
-            <InfoRow icon={<User className="h-3.5 w-3.5" />} label="Olu\u015fturan" value={account.createdBy} />
+            <InfoRow icon={<Calendar className="h-3.5 w-3.5" />} label="Oluşturma" value={fmtDate(account.createdAt)} />
+            <InfoRow icon={<Clock className="h-3.5 w-3.5" />} label="Güncelleme" value={fmtDate(account.updatedAt)} />
+            <InfoRow icon={<User className="h-3.5 w-3.5" />} label="Oluşturan" value={account.createdBy} />
             {account.lastMovementDate && (
               <InfoRow icon={<Receipt className="h-3.5 w-3.5" />} label="Son Hareket" value={fmtDate(account.lastMovementDate)} />
             )}
