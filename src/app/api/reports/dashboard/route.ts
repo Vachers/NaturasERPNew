@@ -23,8 +23,7 @@ export async function GET(req: NextRequest) {
       'COUNT(*) as "totalStockItems", ' +
       'COALESCE(SUM(s.quantity), 0) as "totalQuantity", ' +
       'COUNT(CASE WHEN s.quantity <= COALESCE(s."minLevel", 10) THEN 1 END) as "lowStockCount", ' +
-      'COUNT(CASE WHEN s.quantity = 0 THEN 1 END) as "outOfStockCount", ' +
-      'COALESCE(SUM(s.quantity * COALESCE(p.price, 0)), 0) as "totalStockValue" ' +
+      'COUNT(CASE WHEN s.quantity = 0 THEN 1 END) as "outOfStockCount" ' +
       'FROM stocks s LEFT JOIN products p ON s."productId" = p.id'
     );
 
@@ -109,11 +108,10 @@ export async function GET(req: NextRequest) {
     const stockByCategory = await client.query(
       'SELECT COALESCE(p.category, \'Kategorisiz\') as category, ' +
       'COUNT(*) as count, ' +
-      'COALESCE(SUM(s.quantity), 0) as "totalQuantity", ' +
-      'COALESCE(SUM(s.quantity * COALESCE(p.price, 0)), 0) as "totalValue" ' +
+      'COALESCE(SUM(s.quantity), 0) as "totalQuantity" ' +
       'FROM stocks s ' +
       'LEFT JOIN products p ON s."productId" = p.id ' +
-      'GROUP BY p.category ORDER BY "totalValue" DESC LIMIT 10'
+      'GROUP BY p.category ORDER BY "totalQuantity" DESC LIMIT 10'
     );
 
     // 11. En çok hareket gören ürünler
@@ -159,7 +157,7 @@ export async function GET(req: NextRequest) {
           totalQuantity: parseFloat(ss.totalQuantity),
           lowStockCount: parseInt(ss.lowStockCount),
           outOfStockCount: parseInt(ss.outOfStockCount),
-          totalValue: parseFloat(ss.totalStockValue),
+          totalValue: 0,
           warehouseCount: parseInt(warehouseCount.rows[0].count),
           productCount: parseInt(productCount.rows[0].count),
           byCategory: stockByCategory.rows,

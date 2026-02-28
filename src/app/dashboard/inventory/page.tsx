@@ -300,7 +300,7 @@ export default function InventoryPage() {
   };
 
   const totalValue = useMemo(() => {
-    return stocks.reduce((sum, s) => sum + (s.quantity * (s.product?.price || 0)), 0);
+    return 0; // Price column removed from products table
   }, [stocks]);
 
   return (
@@ -484,7 +484,7 @@ export default function InventoryPage() {
                     <TableRow><TableCell colSpan={10} className="text-center py-12"><Package className="h-12 w-12 mx-auto mb-3 text-muted-foreground/40" /><p className="text-muted-foreground">Stok kaydı bulunamadı</p></TableCell></TableRow>
                   ) : sortedStocks.map(s => {
                     const isLow = s.minLevel != null && s.quantity <= s.minLevel;
-                    const value = s.quantity * (s.product?.price || 0);
+                    const value = 0; // Price column removed
                     return (
                       <TableRow key={s.id} className="group hover:bg-muted/50 transition-colors">
                         <TableCell><span className="font-mono text-sm font-medium text-primary">{s.product?.code || '—'}</span></TableCell>
