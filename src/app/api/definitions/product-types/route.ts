@@ -5,11 +5,7 @@ export async function GET() {
   const client = await getDbClient()
   try {
     const result = await client.query(
-      `SELECT pt.*, 
-        json_build_object('id', pc.id, 'name', pc.name) as category
-       FROM product_types pt
-       LEFT JOIN product_categories pc ON pt."categoryId" = pc.id
-       ORDER BY pt.name ASC`
+      'SELECT * FROM product_types ORDER BY name ASC'
     )
     await client.end()
     return NextResponse.json({ success: true, data: result.rows })
@@ -23,7 +19,7 @@ export async function POST(request: NextRequest) {
   const client = await getDbClient()
   try {
     const body = await request.json()
-    const { name, code, description, categoryId } = body
+    const { name, code, description } = body
 
     if (!name) {
       await client.end()
@@ -31,9 +27,9 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await client.query(
-      `INSERT INTO product_types (name, code, description, "categoryId", "createdAt", "updatedAt")
-       VALUES ($1, $2, $3, $4, NOW(), NOW()) RETURNING *`,
-      [name, code || null, description || null, categoryId || null]
+      `INSERT INTO product_types (name, code, description, "isActive", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, true, NOW(), NOW()) RETURNING *`,
+      [name, code || null, description || null]
     )
     await client.end()
     return NextResponse.json({ success: true, data: result.rows[0] })
@@ -47,7 +43,7 @@ export async function PUT(request: NextRequest) {
   const client = await getDbClient()
   try {
     const body = await request.json()
-    const { id, name, code, description, categoryId, isActive } = body
+    const { id, name, code, description, isActive } = body
 
     if (!id) {
       await client.end()
@@ -59,11 +55,10 @@ export async function PUT(request: NextRequest) {
         name = COALESCE($1, name),
         code = COALESCE($2, code),
         description = $3,
-        "categoryId" = $4,
-        "isActive" = COALESCE($5, "isActive"),
+        "isActive" = COALESCE($4, "isActive"),
         "updatedAt" = NOW()
-       WHERE id = $6 RETURNING *`,
-      [name, code, description, categoryId || null, isActive, id]
+       WHERE id = $5 RETURNING *`,
+      [name, code, description, isActive, id]
     )
     await client.end()
     if (result.rows.length === 0) {
