@@ -4,10 +4,11 @@ import { EntegrasyonServisi } from "@/lib/services/integration-service"
 // GET: Get integration logs for a shipment
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const logs = await EntegrasyonServisi.getIntegrationLogs(params.id)
+    const { id } = await params
+    const logs = await EntegrasyonServisi.getIntegrationLogs(id)
     
     return NextResponse.json({
       success: true,

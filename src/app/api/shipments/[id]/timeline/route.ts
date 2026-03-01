@@ -4,8 +4,9 @@ import { getDbClient } from "@/lib/db-direct"
 // GET: Get timeline/tracking history for a shipment
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   const client = await getDbClient()
   try {
     // Get shipment tracking records
@@ -21,7 +22,7 @@ export async function GET(
       LEFT JOIN users u ON st."userId" = u.id
       WHERE st."shipmentId" = $1
       ORDER BY st."createdAt" ASC`,
-      [params.id]
+      [id]
     )
     
     const timeline = trackingResult.rows

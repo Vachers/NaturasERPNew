@@ -49,6 +49,19 @@ interface ShipmentItemData {
 // STOK MODÜLÜ ENTEGRASYONU
 // =====================================================
 
+// Export Turkish class name alias for backward compatibility
+export const EntegrasyonServisi = {
+  processStockMovement,
+  processCariMovement,
+  updateProductionStatus,
+  createLabTestRequest,
+  updateVehicleStatus,
+  updateDriverHistory,
+  processAllIntegrations,
+  getIntegrationLogs,
+  logIntegration
+}
+
 /**
  * Stok modülüne otomatik stok hareketi oluşturur
  * 

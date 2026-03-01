@@ -30,6 +30,14 @@ export interface CostBreakdown {
   itemsByType: Record<string, number>
 }
 
+// Export Turkish class name alias for backward compatibility
+export const MaliyetHesaplayici = {
+  addCostItem,
+  calculateTotals,
+  calculateDeviation,
+  getCostBreakdown
+}
+
 /**
  * Add a cost item to a shipment
  * Requirement 6.1: Maliyet kalemleri ayrı ayrı girilmeli

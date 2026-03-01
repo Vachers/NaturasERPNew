@@ -11,14 +11,15 @@ const changeStatusSchema = z.object({
 // PUT: Change shipment status
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     const body = await request.json()
     const validatedData = changeStatusSchema.parse(body)
 
     const shipment = await ShipmentService.changeStatus(
-      params.id,
+      id,
       validatedData.newStatus,
       validatedData.userId,
       validatedData.notes

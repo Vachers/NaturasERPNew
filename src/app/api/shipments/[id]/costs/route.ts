@@ -12,18 +12,19 @@ const costItemSchema = z.object({
 // GET: Get cost breakdown for a shipment
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     const searchParams = request.nextUrl.searchParams
     const includeDeviation = searchParams.get("includeDeviation") === "true"
     
-    const breakdown = await MaliyetHesaplayici.getCostBreakdown(params.id)
+    const breakdown = await MaliyetHesaplayici.getCostBreakdown(id)
     
     let deviation = null
     if (includeDeviation) {
       try {
-        deviation = await MaliyetHesaplayici.calculateDeviation(params.id)
+        deviation = await MaliyetHesaplayici.calculateDeviation(id)
       } catch (error) {
         // Deviation calculation might fail if no estimated costs exist
         console.log("Could not calculate deviation:", error)
@@ -46,16 +47,17 @@ export async function GET(
 // POST: Add cost item to shipment
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     const body = await request.json()
     const validatedData = costItemSchema.parse(body)
 
-    const costItem = await MaliyetHesaplayici.addCostItem(params.id, validatedData)
+    const costItem = await MaliyetHesaplayici.addCostItem(id, validatedData)
     
     // Get updated totals
-    const totals = await MaliyetHesaplayici.calculateTotals(params.id)
+    const totals = await MaliyetHesaplayici.calculateTotals(id)
     
     return NextResponse.json({ 
       success: true, 

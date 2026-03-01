@@ -4,9 +4,10 @@ import { BelgeUretici } from "@/lib/services/document-generator"
 // GET: Download document as PDF
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    await params // Await params even if not used
     const searchParams = request.nextUrl.searchParams
     const documentId = searchParams.get("documentId")
     

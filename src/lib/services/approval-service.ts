@@ -19,6 +19,16 @@ const APPROVAL_REQUIRED_PRIORITIES: ShipmentPriority[] = ['URGENT', 'CRITICAL']
 // Eskalasyon süresi (saat cinsinden)
 const ESCALATION_HOURS = 24
 
+// Export Turkish class name alias for backward compatibility
+export const OnayServisi = {
+  checkApprovalRequired,
+  requestApproval,
+  approve,
+  reject,
+  getApprovalStatus,
+  checkEscalation
+}
+
 /**
  * Sevkiyatın onay gerektirip gerektirmediğini kontrol eder
  * 

@@ -61,10 +61,11 @@ const updateShipmentSchema = z.object({
 // GET: Fetch shipment details
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const shipment = await ShipmentService.getShipment(params.id)
+    const { id } = await params
+    const shipment = await ShipmentService.getShipment(id)
     
     if (!shipment) {
       return NextResponse.json({ 
@@ -86,9 +87,10 @@ export async function GET(
 // PUT: Update shipment
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params
     const body = await request.json()
     const validatedData = updateShipmentSchema.parse(body)
 
@@ -107,7 +109,7 @@ export async function PUT(
       updateData.actualDeliveryDate = new Date(updateData.actualDeliveryDate)
     }
 
-    const shipment = await ShipmentService.updateShipment(params.id, updateData)
+    const shipment = await ShipmentService.updateShipment(id, updateData)
     
     return NextResponse.json({ 
       success: true, 
@@ -129,10 +131,11 @@ export async function PUT(
 // DELETE: Delete shipment
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    await ShipmentService.deleteShipment(params.id)
+    const { id } = await params
+    await ShipmentService.deleteShipment(id)
     
     return NextResponse.json({ 
       success: true, 

@@ -4,10 +4,11 @@ import { BelgeUretici } from "@/lib/services/document-generator"
 // GET: List all documents for a shipment
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const documents = await BelgeUretici.getShipmentDocuments(params.id)
+    const { id } = await params
+    const documents = await BelgeUretici.getShipmentDocuments(id)
     
     return NextResponse.json({
       success: true,

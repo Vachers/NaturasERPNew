@@ -4,9 +4,10 @@ import { ShipmentService } from "@/lib/services/shipment-service"
 // PUT: Update template (not implemented in service yet, placeholder)
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    await params // Await params even if not used
     // This would require implementing updateTemplate in ShipmentService
     return NextResponse.json({ 
       success: false, 
@@ -21,10 +22,11 @@ export async function PUT(
 // DELETE: Delete template
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    await ShipmentService.deleteTemplate(params.id)
+    const { id } = await params
+    await ShipmentService.deleteTemplate(id)
     
     return NextResponse.json({ 
       success: true, 
