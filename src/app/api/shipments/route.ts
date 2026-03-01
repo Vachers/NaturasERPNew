@@ -27,7 +27,7 @@ const createShipmentSchema = z.object({
   actualCost: z.number().optional().nullable(),
   supplierWaybillNo: z.string().optional().nullable(),
   departureWarehouseId: z.string().optional().nullable(),
-  arrivalWarehouseId: z.string().optional().nullable(),
+  arrivalWarehouseId: z.string().min(1, "Varış deposu seçilmelidir"),
   manufacturerName: z.string().optional().nullable(),
   manufacturerCompany: z.string().optional().nullable(),
   vehicleInfo: z.object({
@@ -57,17 +57,6 @@ const createShipmentSchema = z.object({
     manufacturerCompany: z.string().optional().nullable()
   })).optional()
 }).refine(
-  (data) => {
-    if (!data.arrivalWarehouseId) {
-      return false
-    }
-    return true
-  },
-  {
-    message: "Varış deposu seçilmelidir",
-    path: ["arrivalWarehouseId"]
-  }
-).refine(
   (data) => {
     if (data.paymentType === "paid" && !data.invoiceNumber) {
       return false
