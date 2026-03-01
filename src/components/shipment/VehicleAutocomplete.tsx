@@ -3,16 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react"
 import { Input } from "@/components/ui/input"
 import { Loader2 } from "lucide-react"
-
-interface VehicleRecord {
-  id: string
-  truckPlate: string
-  trailerPlate?: string
-  driverFullName?: string
-  driverIdNumber?: string
-  createdAt?: string
-  updatedAt?: string
-}
+import { VehicleRecord } from "@/types/shipment"
 
 interface VehicleAutocompleteProps {
   field: "truck_plate" | "trailer_plate"
