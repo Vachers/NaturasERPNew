@@ -52,6 +52,7 @@ export async function GET(request: NextRequest) {
     
     const vehiclesResult = await client.query(vehiclesQuery, values)
     const vehicles = vehiclesResult.rows
+
     
     // Get active shipments for each vehicle
     if (vehicles.length > 0) {
@@ -78,7 +79,8 @@ export async function GET(request: NextRequest) {
     
     // Get total count
     const countQuery = `SELECT COUNT(*) as count FROM vehicles v ${whereClause}`
-    const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3))
+    const countValues = search ? [values[0]] : []
+    const countResult = await client.query(countQuery, countValues)
     const total = parseInt(countResult.rows[0].count)
     
     // Get statistics

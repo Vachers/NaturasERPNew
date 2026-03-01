@@ -102,7 +102,7 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
     const fetchLogisticCompanies = async () => {
       setLoadingCompanies(true)
       try {
-        const response = await fetch("/api/current-accounts?type=supplier&limit=100")
+        const response = await fetch("/api/current-accounts?type=TEDARIKCI&limit=100")
         const data = await response.json()
         
         if (data.success && data.data) {
@@ -250,7 +250,6 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
             <SelectValue placeholder={loadingVehicles ? "Yükleniyor..." : "Araç seçin"} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">Araç seçilmedi</SelectItem>
             {vehicles.map((vehicle) => (
               <SelectItem key={vehicle.id} value={vehicle.id}>
                 {vehicle.plate} - {vehicle.type}
@@ -272,7 +271,6 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
             <SelectValue placeholder={loadingDrivers ? "Yükleniyor..." : "Sürücü seçin"} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">Sürücü seçilmedi</SelectItem>
             {drivers.map((driver) => (
               <SelectItem key={driver.id} value={driver.id}>
                 {driver.name} {driver.phone && `(${driver.phone})`}
@@ -294,7 +292,6 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
             <SelectValue placeholder={loadingCompanies ? "Yükleniyor..." : "Lojistik şirketi seçin"} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">Lojistik şirketi seçilmedi</SelectItem>
             {logisticCompanies.map((company) => (
               <SelectItem key={company.id} value={company.id}>
                 {company.name}
