@@ -33,9 +33,16 @@ export async function GET(req: NextRequest) {
     }
 
     if (type) {
-      conditions.push(`c.type = $${paramIndex}`)
-      values.push(type)
-      paramIndex++
+      // Include MUSTERI_TEDARIKCI for both MUSTERI and TEDARIKCI queries
+      if (type === 'MUSTERI' || type === 'TEDARIKCI') {
+        conditions.push(`(c.type = $${paramIndex} OR c.type = 'MUSTERI_TEDARIKCI')`)
+        values.push(type)
+        paramIndex++
+      } else {
+        conditions.push(`c.type = $${paramIndex}`)
+        values.push(type)
+        paramIndex++
+      }
     }
 
     if (status === 'active') {

@@ -37,16 +37,29 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
   const [quantity, setQuantity] = useState("")
   const [searchTerm, setSearchTerm] = useState("")
   const [loadingProducts, setLoadingProducts] = useState(false)
+  const [productsError, setProductsError] = useState<string | null>(null)
+
+  // Component mount log
+  useEffect(() => {
+    console.log('StepProducts component mounted')
+    return () => console.log('StepProducts component unmounted')
+  }, [])
 
   // Fetch products
   useEffect(() => {
     const fetchProducts = async () => {
       setLoadingProducts(true)
+      setProductsError(null)
       try {
+        console.log('Fetching products from API...')
         const response = await fetch("/api/definitions/products?limit=200")
+        console.log('Response status:', response.status)
+        
         const data = await response.json()
+        console.log('API Response:', data)
         
         if (data.success && data.data) {
+          console.log(`Found ${data.data.length} products`)
           setProducts(data.data.map((p: any) => ({
             id: p.id,
             name: p.name,
@@ -56,9 +69,13 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
             warehouseLocation: p.warehouseLocation,
             unitPrice: p.unitPrice || 0,
           })))
+        } else {
+          console.error('API returned error:', data.error)
+          setProductsError(data.error || 'Ürünler yüklenemedi')
         }
       } catch (error) {
         console.error("Failed to fetch products:", error)
+        setProductsError('Ürünler yüklenirken bir hata oluştu')
       } finally {
         setLoadingProducts(false)
       }
@@ -82,7 +99,7 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
       quantity: parseFloat(quantity),
       unit: product.unit,
       weight: 0, // Can be calculated or entered separately
-      unitPrice: product.unitPrice,
+      unitPrice: product.unitPrice || 0, // Default price from product, can be edited
       notes: "",
     }
 
@@ -112,6 +129,17 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
     })
   }
 
+  const handlePriceChange = (itemId: string, newPrice: string) => {
+    const price = parseFloat(newPrice)
+    if (isNaN(price) || price < 0) return
+
+    updateState({
+      items: wizardState.items.map(item =>
+        item.id === itemId ? { ...item, unitPrice: price } : item
+      )
+    })
+  }
+
   const getStockInfo = (productId: string) => {
     const product = products.find(p => p.id === productId)
     return product || null
@@ -133,6 +161,16 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
 
   return (
     <div className="space-y-6">
+      {/* Error Alert */}
+      {productsError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            {productsError}. Lütfen <a href="/dashboard/definitions/products" target="_blank" className="underline">ürün tanımları sayfasını</a> kontrol edin.
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Product Addition Form */}
       <div className="border rounded-lg p-4 space-y-4 bg-gray-50">
         <h3 className="font-semibold flex items-center gap-2">
@@ -159,9 +197,24 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
                 <SelectValue placeholder={loadingProducts ? "Yükleniyor..." : "Ürün seçin"} />
               </SelectTrigger>
               <SelectContent>
-                {filteredProducts.length === 0 ? (
+                {loadingProducts ? (
                   <div className="p-2 text-sm text-gray-500 text-center">
-                    Ürün bulunamadı
+                    Ürünler yükleniyor...
+                  </div>
+                ) : filteredProducts.length === 0 ? (
+                  <div className="p-4 text-sm text-center space-y-2">
+                    <p className="text-gray-500">
+                      {searchTerm ? "Arama sonucu bulunamadı" : "Sistemde ürün bulunamadı"}
+                    </p>
+                    {!searchTerm && (
+                      <a 
+                        href="/dashboard/definitions/products" 
+                        target="_blank"
+                        className="text-blue-600 hover:underline text-xs block"
+                      >
+                        Ürün tanımları sayfasına git →
+                      </a>
+                    )}
                   </div>
                 ) : (
                   filteredProducts.map((product) => (
@@ -204,6 +257,7 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
                   <div>
                     <span className="text-gray-500">Birim Fiyat:</span>
                     <div className="font-semibold">{product.unitPrice.toFixed(2)} ₺</div>
+                    <span className="text-xs text-gray-400">(Varsayılan, düzenlenebilir)</span>
                   </div>
                   <div>
                     <span className="text-gray-500">Depo Konumu:</span>
@@ -282,7 +336,16 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
                           {stockInfo?.currentStock || 0} {item.unit}
                         </span>
                       </TableCell>
-                      <TableCell>{item.unitPrice.toFixed(2)} ₺</TableCell>
+                      <TableCell>
+                        <Input
+                          type="number"
+                          value={item.unitPrice}
+                          onChange={(e) => handlePriceChange(item.id, e.target.value)}
+                          className="w-28"
+                          min="0"
+                          step="0.01"
+                        />
+                      </TableCell>
                       <TableCell className="font-semibold">
                         {(item.quantity * item.unitPrice).toFixed(2)} ₺
                       </TableCell>
