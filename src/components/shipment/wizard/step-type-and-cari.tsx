@@ -48,16 +48,23 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
       try {
         // Map shipment type to cari type
         const type = wizardState.type === "GELEN" ? "TEDARIKCI" : "MUSTERI"
+        console.log(`Fetching cari accounts with type: ${type}`)
+        
         const response = await fetch(`/api/current-accounts?type=${type}`)
         const data = await response.json()
         
+        console.log('Cari API Response:', data)
+        
         if (data.success && data.data) {
+          console.log(`Found ${data.data.length} cari accounts`)
           setCariOptions(data.data)
         } else {
           console.error("Failed to fetch cari accounts:", data.error)
+          setCariOptions([])
         }
       } catch (error) {
         console.error("Failed to fetch cari accounts:", error)
+        setCariOptions([])
       } finally {
         setLoadingCari(false)
       }
@@ -179,8 +186,23 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
           </SelectTrigger>
           <SelectContent>
             {filteredCariOptions.length === 0 ? (
-              <div className="p-2 text-sm text-gray-500 text-center">
-                {loadingCari ? "Yükleniyor..." : "Cari hesap bulunamadı"}
+              <div className="p-4 text-sm text-center space-y-2">
+                {loadingCari ? (
+                  <p className="text-gray-500">Yükleniyor...</p>
+                ) : (
+                  <>
+                    <p className="text-gray-500">
+                      {wizardState.type === "GELEN" ? "Tedarikçi" : "Müşteri"} hesabı bulunamadı
+                    </p>
+                    <a 
+                      href="/dashboard/current-accounts/cards/new" 
+                      target="_blank"
+                      className="text-blue-600 hover:underline text-xs block"
+                    >
+                      Yeni cari hesap ekle →
+                    </a>
+                  </>
+                )}
               </div>
             ) : (
               filteredCariOptions.map((cari) => (
@@ -191,6 +213,15 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
             )}
           </SelectContent>
         </Select>
+        {!loadingCari && filteredCariOptions.length === 0 && (
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Sistemde {wizardState.type === "GELEN" ? "tedarikçi" : "müşteri"} tipinde cari hesap bulunmuyor. 
+              Lütfen önce <a href="/dashboard/current-accounts/cards/new" target="_blank" className="text-blue-600 hover:underline font-medium">cari hesap ekleyin</a>.
+            </AlertDescription>
+          </Alert>
+        )}
       </div>
 
       {/* Priority Selection */}
