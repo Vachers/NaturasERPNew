@@ -21,7 +21,7 @@ export async function GET(
     
     const breakdown = await MaliyetHesaplayici.getCostBreakdown(id)
     
-    let deviation = null
+    let deviation: any = null
     if (includeDeviation) {
       try {
         deviation = await MaliyetHesaplayici.calculateDeviation(id)

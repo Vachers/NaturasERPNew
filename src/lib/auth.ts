@@ -25,7 +25,7 @@ export interface AuthUser {
 
 // Generate JWT token
 export function generateToken(payload: Omit<TokenPayload, 'iat' | 'exp'>, expiresIn: string = '7d'): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn })
+  return jwt.sign(payload, JWT_SECRET as string, { expiresIn } as jwt.SignOptions)
 }
 
 // Verify JWT token

@@ -10,6 +10,8 @@ interface VehicleRecord {
   trailerPlate?: string
   driverFullName?: string
   driverIdNumber?: string
+  createdAt?: string
+  updatedAt?: string
 }
 
 interface VehicleAutocompleteProps {
