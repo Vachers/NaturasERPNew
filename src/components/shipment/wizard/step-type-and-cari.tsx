@@ -46,12 +46,15 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
     const fetchCariAccounts = async () => {
       setLoadingCari(true)
       try {
-        const type = wizardState.type === "GELEN" ? "supplier" : "customer"
-        const response = await fetch(`/api/current-accounts?type=${type}&limit=100`)
+        // Map shipment type to cari type
+        const type = wizardState.type === "GELEN" ? "TEDARIKCI" : "MUSTERI"
+        const response = await fetch(`/api/current-accounts?type=${type}`)
         const data = await response.json()
         
         if (data.success && data.data) {
           setCariOptions(data.data)
+        } else {
+          console.error("Failed to fetch cari accounts:", data.error)
         }
       } catch (error) {
         console.error("Failed to fetch cari accounts:", error)
