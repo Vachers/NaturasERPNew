@@ -17,128 +17,46 @@ interface StepLogisticsProps {
   updateState: (updates: Partial<WizardState>) => void
 }
 
-interface Vehicle {
-  id: string
-  plate: string
-  type: string
-}
-
-interface Driver {
-  id: string
-  name: string
-  phone: string
-}
-
-interface LogisticCompany {
+interface Warehouse {
   id: string
   name: string
 }
 
-/**
- * Step 3: Logistics Information
- * Allows user to enter origin/destination, select vehicle, driver, logistics company, and dates
- * Requirements: 1.4
- */
 export default function StepLogistics({ wizardState, updateState }: StepLogisticsProps) {
-  const [vehicles, setVehicles] = useState<Vehicle[]>([])
-  const [drivers, setDrivers] = useState<Driver[]>([])
-  const [logisticCompanies, setLogisticCompanies] = useState<LogisticCompany[]>([])
-  const [loadingVehicles, setLoadingVehicles] = useState(false)
-  const [loadingDrivers, setLoadingDrivers] = useState(false)
-  const [loadingCompanies, setLoadingCompanies] = useState(false)
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [loadingWarehouses, setLoadingWarehouses] = useState(false)
 
-  // Fetch vehicles
   useEffect(() => {
-    const fetchVehicles = async () => {
-      setLoadingVehicles(true)
+    const fetchWarehouses = async () => {
+      setLoadingWarehouses(true)
       try {
-        const response = await fetch("/api/vehicles?limit=100")
+        const response = await fetch("/api/warehouses?limit=100")
         const data = await response.json()
         
         if (data.success && data.data) {
-          setVehicles(data.data.map((v: any) => ({
-            id: v.id,
-            plate: v.plate || v.truckPlate || "Bilinmiyor",
-            type: v.type || "Araç",
+          setWarehouses(data.data.map((w: any) => ({
+            id: w.id,
+            name: w.name,
           })))
         }
       } catch (error) {
-        console.error("Failed to fetch vehicles:", error)
+        console.error("Failed to fetch warehouses:", error)
       } finally {
-        setLoadingVehicles(false)
+        setLoadingWarehouses(false)
       }
     }
 
-    fetchVehicles()
+    fetchWarehouses()
   }, [])
 
-  // Fetch drivers
-  useEffect(() => {
-    const fetchDrivers = async () => {
-      setLoadingDrivers(true)
-      try {
-        const response = await fetch("/api/drivers?limit=100")
-        const data = await response.json()
-        
-        if (data.success && data.data) {
-          setDrivers(data.data.map((d: any) => ({
-            id: d.id,
-            name: d.name || d.fullName || "Bilinmiyor",
-            phone: d.phone || "",
-          })))
-        }
-      } catch (error) {
-        console.error("Failed to fetch drivers:", error)
-      } finally {
-        setLoadingDrivers(false)
-      }
-    }
-
-    fetchDrivers()
-  }, [])
-
-  // Fetch logistics companies (from current accounts with type supplier/logistics)
-  useEffect(() => {
-    const fetchLogisticCompanies = async () => {
-      setLoadingCompanies(true)
-      try {
-        const response = await fetch("/api/current-accounts?type=TEDARIKCI&limit=100")
-        const data = await response.json()
-        
-        if (data.success && data.data) {
-          setLogisticCompanies(data.data.map((c: any) => ({
-            id: c.id,
-            name: c.name,
-          })))
-        }
-      } catch (error) {
-        console.error("Failed to fetch logistics companies:", error)
-      } finally {
-        setLoadingCompanies(false)
-      }
-    }
-
-    fetchLogisticCompanies()
-  }, [])
-
-  const handleOriginChange = (value: string) => {
-    updateState({ origin: value })
-  }
-
-  const handleDestinationChange = (value: string) => {
-    updateState({ destination: value })
-  }
-
-  const handleVehicleChange = (value: string) => {
-    updateState({ vehicleId: value || undefined })
-  }
-
-  const handleDriverChange = (value: string) => {
-    updateState({ logisticDriverId: value || undefined })
-  }
-
-  const handleLogisticCompanyChange = (value: string) => {
-    updateState({ logisticCompanyId: value || undefined })
+  const handleVehicleInfoChange = (field: keyof NonNullable<WizardState["vehicleInfo"]>, value: string) => {
+    const currentInfo = wizardState.vehicleInfo || { truckPlate: "" }
+    updateState({
+      vehicleInfo: {
+        ...currentInfo,
+        [field]: value || undefined
+      } as WizardState["vehicleInfo"]
+    })
   }
 
   const handleDepartureDateChange = (date: Date | undefined) => {
@@ -165,7 +83,6 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
         <h3 className="font-semibold text-lg">Lojistik Bilgileri</h3>
       </div>
 
-      {/* Origin and Destination */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor="origin">Çıkış Noktası *</Label>
@@ -173,7 +90,7 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
             id="origin"
             placeholder="Örn: İstanbul Deposu"
             value={wizardState.origin}
-            onChange={(e) => handleOriginChange(e.target.value)}
+            onChange={(e) => updateState({ origin: e.target.value })}
           />
         </div>
 
@@ -183,12 +100,31 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
             id="destination"
             placeholder="Örn: Ankara Şubesi"
             value={wizardState.destination}
-            onChange={(e) => handleDestinationChange(e.target.value)}
+            onChange={(e) => updateState({ destination: e.target.value })}
           />
         </div>
       </div>
 
-      {/* Dates */}
+      <div className="space-y-2">
+        <Label htmlFor="warehouse">Varış Deposu *</Label>
+        <Select
+          value={wizardState.arrivalWarehouseId || ""}
+          onValueChange={(value) => updateState({ arrivalWarehouseId: value || undefined })}
+          disabled={loadingWarehouses}
+        >
+          <SelectTrigger>
+            <SelectValue placeholder={loadingWarehouses ? "Yükleniyor..." : "Depo seçin"} />
+          </SelectTrigger>
+          <SelectContent>
+            {warehouses.map((warehouse) => (
+              <SelectItem key={warehouse.id} value={warehouse.id}>
+                {warehouse.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Sevkiyat Tarihi *</Label>
@@ -207,7 +143,6 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
                 mode="single"
                 selected={departureDate}
                 onSelect={handleDepartureDateChange}
-                initialFocus
               />
             </PopoverContent>
           </Popover>
@@ -230,7 +165,6 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
                 mode="single"
                 selected={arrivalDate}
                 onSelect={handleArrivalDateChange}
-                initialFocus
                 disabled={(date) => departureDate ? date < departureDate : false}
               />
             </PopoverContent>
@@ -238,74 +172,80 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
         </div>
       </div>
 
-      {/* Vehicle Selection */}
       <div className="space-y-2">
-        <Label htmlFor="vehicle">Araç (Opsiyonel)</Label>
+        <Label htmlFor="paymentType">Ödeme Tipi *</Label>
         <Select
-          value={wizardState.vehicleId || ""}
-          onValueChange={handleVehicleChange}
-          disabled={loadingVehicles}
+          value={wizardState.paymentType || "cash_on_delivery"}
+          onValueChange={(value) => updateState({ paymentType: value as "paid" | "cash_on_delivery" })}
         >
           <SelectTrigger>
-            <SelectValue placeholder={loadingVehicles ? "Yükleniyor..." : "Araç seçin"} />
+            <SelectValue placeholder="Ödeme tipi seçin" />
           </SelectTrigger>
           <SelectContent>
-            {vehicles.map((vehicle) => (
-              <SelectItem key={vehicle.id} value={vehicle.id}>
-                {vehicle.plate} - {vehicle.type}
-              </SelectItem>
-            ))}
+            <SelectItem value="cash_on_delivery">Karşı Ödemeli</SelectItem>
+            <SelectItem value="paid">Ödemeli</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
-      {/* Driver Selection */}
-      <div className="space-y-2">
-        <Label htmlFor="driver">Sürücü (Opsiyonel)</Label>
-        <Select
-          value={wizardState.logisticDriverId || ""}
-          onValueChange={handleDriverChange}
-          disabled={loadingDrivers}
-        >
-          <SelectTrigger>
-            <SelectValue placeholder={loadingDrivers ? "Yükleniyor..." : "Sürücü seçin"} />
-          </SelectTrigger>
-          <SelectContent>
-            {drivers.map((driver) => (
-              <SelectItem key={driver.id} value={driver.id}>
-                {driver.name} {driver.phone && `(${driver.phone})`}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {wizardState.paymentType === "cash_on_delivery" && (
+        <div className="border rounded-lg p-4 space-y-4 bg-gray-50">
+          <h4 className="font-semibold">Araç Bilgileri</h4>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="truckPlate">Çekici Plaka *</Label>
+              <Input
+                id="truckPlate"
+                placeholder="Örn: 34 ABC 123"
+                value={wizardState.vehicleInfo?.truckPlate || ""}
+                onChange={(e) => handleVehicleInfoChange("truckPlate", e.target.value)}
+              />
+            </div>
 
-      {/* Logistics Company Selection */}
-      <div className="space-y-2">
-        <Label htmlFor="logisticCompany">Lojistik Şirketi (Opsiyonel)</Label>
-        <Select
-          value={wizardState.logisticCompanyId || ""}
-          onValueChange={handleLogisticCompanyChange}
-          disabled={loadingCompanies}
-        >
-          <SelectTrigger>
-            <SelectValue placeholder={loadingCompanies ? "Yükleniyor..." : "Lojistik şirketi seçin"} />
-          </SelectTrigger>
-          <SelectContent>
-            {logisticCompanies.map((company) => (
-              <SelectItem key={company.id} value={company.id}>
-                {company.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+            <div className="space-y-2">
+              <Label htmlFor="trailerPlate">Dorse Plaka (Opsiyonel)</Label>
+              <Input
+                id="trailerPlate"
+                placeholder="Örn: 34 XYZ 456"
+                value={wizardState.vehicleInfo?.trailerPlate || ""}
+                onChange={(e) => handleVehicleInfoChange("trailerPlate", e.target.value)}
+              />
+            </div>
+          </div>
 
-      {/* Info */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="driverFullName">Sürücü Ad Soyad (Opsiyonel)</Label>
+              <Input
+                id="driverFullName"
+                placeholder="Örn: Ahmet Yılmaz"
+                value={wizardState.vehicleInfo?.driverFullName || ""}
+                onChange={(e) => handleVehicleInfoChange("driverFullName", e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="driverIdNumber">Sürücü TC Kimlik No (Opsiyonel)</Label>
+              <Input
+                id="driverIdNumber"
+                placeholder="11 haneli TC kimlik no"
+                maxLength={11}
+                value={wizardState.vehicleInfo?.driverIdNumber || ""}
+                onChange={(e) => {
+                  const value = e.target.value.replace(/\D/g, "")
+                  handleVehicleInfoChange("driverIdNumber", value)
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-900">
         <p>
-          <strong>Not:</strong> Çıkış noktası, varış noktası ve sevkiyat tarihi zorunludur. 
-          Araç, sürücü ve lojistik şirketi bilgileri opsiyoneldir ve daha sonra eklenebilir.
+          <strong>Not:</strong> Çıkış noktası, varış noktası, varış deposu ve sevkiyat tarihi zorunludur. 
+          {wizardState.paymentType === "cash_on_delivery" && " Karşı ödemeli sevkiyatlarda çekici plaka zorunludur."}
         </p>
       </div>
     </div>

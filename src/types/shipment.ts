@@ -68,6 +68,18 @@ export interface CreateShipmentInput {
   departureDate: string | Date
   arrivalDate?: string | Date
   vehicleId?: string
+  vehicleInfo?: {
+    truckPlate: string
+    trailerPlate?: string
+    driverFullName?: string
+    driverIdNumber?: string
+  }
+  paymentType?: "paid" | "cash_on_delivery"
+  invoiceNumber?: string
+  invoiceTitle?: string
+  taxNumber?: string
+  taxOffice?: string
+  shippingCost?: number
   logisticCompanyId?: string
   logisticDriverId?: string
   logisticVehicleId?: string
@@ -78,6 +90,7 @@ export interface CreateShipmentInput {
   weight?: number
   volume?: number
   estimatedCost?: number
+  arrivalWarehouseId?: string
   templateId?: string
   productionId?: string
   expectedDeliveryDate?: string | Date
@@ -86,10 +99,13 @@ export interface CreateShipmentInput {
   costItems?: CostItemInput[]
 }
 
+
 export interface CreateShipmentItemInput {
   productId: string
   quantity: number
   unit: string
+  unitPrice?: number
+  weight?: number
 }
 
 export interface CostItemInput {

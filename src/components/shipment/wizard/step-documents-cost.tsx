@@ -34,6 +34,8 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
   const [costAmount, setCostAmount] = useState("")
   const [costDescription, setCostDescription] = useState("")
 
+  const isPaidByUs = wizardState.paymentType === "paid"
+
   // Calculate totals
   const totalCost = wizardState.costItems.reduce((sum, item) => sum + item.amount, 0)
   const totalQuantity = wizardState.items.reduce((sum, item) => sum + item.quantity, 0)
@@ -95,6 +97,75 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
 
   return (
     <div className="space-y-6">
+      {/* Invoice Information (if paid by us) */}
+      {isPaidByUs && (
+        <div className="space-y-4 border rounded-lg p-4 bg-yellow-50">
+          <div className="flex items-center gap-2">
+            <FileText className="h-5 w-5 text-yellow-600" />
+            <h3 className="font-semibold text-lg">Fatura Bilgileri (Zorunlu)</h3>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="invoiceNumber">Fatura No *</Label>
+              <Input
+                id="invoiceNumber"
+                placeholder="Örn: FT2024001"
+                value={wizardState.invoiceNumber || ""}
+                onChange={(e) => updateState({ invoiceNumber: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="invoiceTitle">Fatura Ünvanı</Label>
+              <Input
+                id="invoiceTitle"
+                placeholder="Örn: ABC Lojistik A.Ş."
+                value={wizardState.invoiceTitle || ""}
+                onChange={(e) => updateState({ invoiceTitle: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="taxNumber">Vergi No</Label>
+              <Input
+                id="taxNumber"
+                placeholder="10 haneli vergi no"
+                value={wizardState.taxNumber || ""}
+                onChange={(e) => updateState({ taxNumber: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="taxOffice">Vergi Dairesi</Label>
+              <Input
+                id="taxOffice"
+                placeholder="Örn: Kadıköy"
+                value={wizardState.taxOffice || ""}
+                onChange={(e) => updateState({ taxOffice: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2 md:col-span-2">
+              <Label htmlFor="shippingCost">Nakliye Bedeli (₺) *</Label>
+              <Input
+                id="shippingCost"
+                type="number"
+                placeholder="0.00"
+                value={wizardState.shippingCost || ""}
+                onChange={(e) => updateState({ shippingCost: parseFloat(e.target.value) || undefined })}
+                min="0"
+                step="0.01"
+              />
+            </div>
+          </div>
+
+          <div className="bg-yellow-100 border border-yellow-300 rounded p-3 text-sm text-yellow-900">
+            <strong>Uyarı:</strong> Nakliye bedelini siz ödeyeceğiniz için fatura numarası ve nakliye bedeli zorunludur.
+          </div>
+        </div>
+      )}
+
       {/* Cost Items Section */}
       <div className="space-y-4">
         <div className="flex items-center gap-2">

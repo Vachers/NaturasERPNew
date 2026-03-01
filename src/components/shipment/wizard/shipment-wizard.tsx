@@ -53,14 +53,23 @@ export interface WizardState {
   destination: string
   departureDate: string
   arrivalDate?: string
-  vehicleId?: string
-  logisticCompanyId?: string
-  logisticDriverId?: string
+  vehicleInfo?: {
+    truckPlate: string
+    trailerPlate?: string
+    driverFullName?: string
+    driverIdNumber?: string
+  }
+  paymentType: "paid" | "cash_on_delivery"
   priority: ShipmentPriority
   
   // Step 4: Documents and Cost
   notes?: string
   estimatedCost?: number
+  invoiceNumber?: string
+  invoiceTitle?: string
+  taxNumber?: string
+  taxOffice?: string
+  shippingCost?: number
   costItems: Array<{
     id: string
     costType: string
@@ -71,6 +80,7 @@ export interface WizardState {
   // Additional fields
   weight?: number
   volume?: number
+  arrivalWarehouseId?: string
 }
 
 interface ShipmentWizardProps {
@@ -91,6 +101,7 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
     origin: "",
     destination: "",
     departureDate: "",
+    paymentType: "cash_on_delivery",
     priority: "NORMAL",
     costItems: [],
   })
@@ -148,18 +159,38 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
         if (!wizardState.departureDate) {
           errors.departureDate = "Sevkiyat tarihi seçilmelidir"
         }
+        if (!wizardState.arrivalWarehouseId) {
+          errors.arrivalWarehouseId = "Varış deposu seçilmelidir"
+        }
+        if (wizardState.paymentType === "cash_on_delivery" && !wizardState.vehicleInfo?.truckPlate) {
+          errors.truckPlate = "Karşı ödemeli sevkiyatlarda çekici plaka zorunludur"
+        }
+        if (wizardState.vehicleInfo?.driverIdNumber && wizardState.vehicleInfo.driverIdNumber.length !== 11) {
+          errors.driverIdNumber = "TC Kimlik No 11 haneli olmalıdır"
+        }
         break
 
       case 4: // Documents and Cost
-        // Optional step - no required fields
+        // If paid by us, invoice info is required
+        if (wizardState.paymentType === "paid") {
+          if (!wizardState.invoiceNumber) {
+            errors.invoiceNumber = "Fatura numarası girilmelidir"
+          }
+          if (!wizardState.shippingCost || wizardState.shippingCost <= 0) {
+            errors.shippingCost = "Nakliye bedeli girilmelidir"
+          }
+        }
         break
 
       case 5: // Summary
         // Final validation - check all required fields
         if (!wizardState.type || !wizardState.cariId || !wizardState.origin || 
             !wizardState.destination || !wizardState.departureDate || 
-            wizardState.items.length === 0) {
+            !wizardState.arrivalWarehouseId || wizardState.items.length === 0) {
           errors.summary = "Tüm zorunlu alanlar doldurulmalıdır"
+        }
+        if (wizardState.paymentType === "cash_on_delivery" && !wizardState.vehicleInfo?.truckPlate) {
+          errors.summary = "Karşı ödemeli sevkiyatlarda çekici plaka zorunludur"
         }
         break
     }
@@ -228,18 +259,25 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
         destination: wizardState.destination,
         departureDate: wizardState.departureDate,
         arrivalDate: wizardState.arrivalDate,
-        vehicleId: wizardState.vehicleId,
-        logisticCompanyId: wizardState.logisticCompanyId,
-        logisticDriverId: wizardState.logisticDriverId,
+        vehicleInfo: wizardState.vehicleInfo,
+        paymentType: wizardState.paymentType,
+        invoiceNumber: wizardState.invoiceNumber,
+        invoiceTitle: wizardState.invoiceTitle,
+        taxNumber: wizardState.taxNumber,
+        taxOffice: wizardState.taxOffice,
+        shippingCost: wizardState.shippingCost,
         priority: wizardState.priority,
         notes: wizardState.notes,
         weight: wizardState.weight,
         volume: wizardState.volume,
         estimatedCost: wizardState.estimatedCost,
+        arrivalWarehouseId: wizardState.arrivalWarehouseId,
         items: wizardState.items.map(item => ({
           productId: item.productId,
           quantity: item.quantity,
           unit: item.unit,
+          unitPrice: item.unitPrice,
+          weight: item.weight,
         })),
         costItems: wizardState.costItems.map(cost => ({
           costType: cost.costType,
