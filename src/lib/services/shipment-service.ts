@@ -913,6 +913,175 @@ export async function getCalendarData(
   }
 }
 
+/**
+ * Get a single shipment by ID
+ */
+export async function getShipment(id: string): Promise<any> {
+  const client = await getDbClient()
+  try {
+    const shipmentResult = await client.query(
+      `SELECT s.*, json_build_object('id', c.id, 'name', c.name, 'code', c.code) as cari
+       FROM shipments s LEFT JOIN cariler c ON s."cariId" = c.id WHERE s.id = $1`,
+      [id]
+    )
+    if (shipmentResult.rows.length === 0) throw new Error('Sevkiyat bulunamadı')
+    const shipment = shipmentResult.rows[0]
+    const itemsResult = await client.query(
+      `SELECT si.*, json_build_object('id', p.id, 'name', p.name, 'code', p.code) as product
+       FROM shipment_items si LEFT JOIN products p ON si."productId" = p.id WHERE si."shipmentId" = $1`,
+      [id]
+    )
+    shipment.items = itemsResult.rows
+    return shipment
+  } finally {
+    await client.end()
+  }
+}
+
+/**
+ * List shipments with filters
+ */
+export async function listShipments(filters: any = {}): Promise<any> {
+  const client = await getDbClient()
+  try {
+    let query = `SELECT s.*, json_build_object('id', c.id, 'name', c.name, 'code', c.code) as cari
+                 FROM shipments s LEFT JOIN cariler c ON s."cariId" = c.id WHERE 1=1`
+    const params: any[] = []
+    let paramIndex = 1
+    if (filters.status) { query += ` AND s.status = $${paramIndex}`; params.push(filters.status); paramIndex++ }
+    if (filters.type) { query += ` AND s.type = $${paramIndex}`; params.push(filters.type); paramIndex++ }
+    if (filters.cariId) { query += ` AND s."cariId" = $${paramIndex}`; params.push(filters.cariId); paramIndex++ }
+    query += ` ORDER BY s."createdAt" DESC`
+    if (filters.limit) { query += ` LIMIT $${paramIndex}`; params.push(filters.limit); paramIndex++ }
+    if (filters.offset) { query += ` OFFSET $${paramIndex}`; params.push(filters.offset) }
+    const result = await client.query(query, params)
+    return { shipments: result.rows, total: result.rows.length }
+  } finally {
+    await client.end()
+  }
+}
+
+/**
+ * Create a new shipment
+ */
+export async function createShipment(data: any): Promise<any> {
+  const client = await getDbClient()
+  try {
+    await client.query('BEGIN')
+    const codeResult = await client.query(`SELECT COUNT(*) as count FROM shipments WHERE "createdAt" >= date_trunc('year', NOW())`)
+    const yearlyCount = parseInt(codeResult.rows[0].count) + 1
+    const code = `SHP-${new Date().getFullYear()}-${yearlyCount.toString().padStart(5, '0')}`
+    const shipmentResult = await client.query(
+      `INSERT INTO shipments (id, code, type, "cariId", "vehicleId", "departureDate", "arrivalDate",
+        origin, destination, status, weight, volume, cost, notes, priority, "createdAt", "updatedAt")
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW()) RETURNING *`,
+      [code, data.type, data.cariId, data.vehicleId || null, data.departureDate, data.arrivalDate || null,
+       data.origin, data.destination, data.status || 'DRAFT', data.weight || null, data.volume || null,
+       data.cost || null, data.notes || null, data.priority || 'NORMAL']
+    )
+    const shipment = shipmentResult.rows[0]
+    if (data.items && data.items.length > 0) {
+      for (const item of data.items) {
+        await client.query(
+          `INSERT INTO shipment_items (id, "shipmentId", "productId", quantity, unit, "unitPrice", weight)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6)`,
+          [shipment.id, item.productId, item.quantity, item.unit, item.unitPrice || null, item.weight || null]
+        )
+      }
+    }
+    await client.query('COMMIT')
+    return shipment
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    await client.end()
+  }
+}
+
+/**
+ * Update a shipment
+ */
+export async function updateShipment(id: string, data: any): Promise<any> {
+  const client = await getDbClient()
+  try {
+    await client.query('BEGIN')
+    const updates: string[] = []
+    const params: any[] = []
+    let paramIndex = 1
+    const allowedFields = ['type', 'cariId', 'vehicleId', 'departureDate', 'arrivalDate', 'origin', 'destination', 'status', 'weight', 'volume', 'cost', 'notes', 'priority', 'estimatedCost', 'actualCost']
+    for (const field of allowedFields) {
+      if (data[field] !== undefined) {
+        updates.push(`"${field}" = $${paramIndex}`)
+        params.push(data[field])
+        paramIndex++
+      }
+    }
+    if (updates.length === 0) throw new Error('No fields to update')
+    updates.push(`"updatedAt" = NOW()`)
+    params.push(id)
+    const query = `UPDATE shipments SET ${updates.join(', ')} WHERE id = $${paramIndex} RETURNING *`
+    const result = await client.query(query, params)
+    if (result.rows.length === 0) throw new Error('Sevkiyat bulunamadı')
+    await client.query('COMMIT')
+    return result.rows[0]
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    await client.end()
+  }
+}
+
+/**
+ * Delete a shipment
+ */
+export async function deleteShipment(id: string): Promise<void> {
+  const client = await getDbClient()
+  try {
+    await client.query('BEGIN')
+    const shipmentResult = await client.query('SELECT status FROM shipments WHERE id = $1', [id])
+    if (shipmentResult.rows.length === 0) throw new Error('Sevkiyat bulunamadı')
+    const status = shipmentResult.rows[0].status
+    if (!['DRAFT', 'CANCELLED'].includes(status)) throw new Error('Sadece taslak veya iptal edilmiş sevkiyatlar silinebilir')
+    await client.query('DELETE FROM shipment_items WHERE "shipmentId" = $1', [id])
+    await client.query('DELETE FROM shipments WHERE id = $1', [id])
+    await client.query('COMMIT')
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    await client.end()
+  }
+}
+
+/**
+ * Get dashboard statistics
+ */
+export async function getDashboardStats(): Promise<any> {
+  const client = await getDbClient()
+  try {
+    const result = await client.query(`
+      SELECT 
+        COUNT(*) FILTER (WHERE status = 'IN_TRANSIT') as in_transit,
+        COUNT(*) FILTER (WHERE status = 'PENDING_APPROVAL') as pending_approval,
+        COUNT(*) FILTER (WHERE status = 'DELIVERED') as delivered_today,
+        COUNT(*) as total
+      FROM shipments WHERE "createdAt" >= date_trunc('day', NOW())
+    `)
+    return result.rows[0]
+  } finally {
+    await client.end()
+  }
+}
+
+/**
+ * Get filtered report
+ */
+export async function getFilteredReport(filters: any): Promise<any> {
+  return listShipments(filters)
+}
+
 // Export as namespace for API route compatibility
 export const ShipmentService = {
   changeStatus,
@@ -923,6 +1092,14 @@ export const ShipmentService = {
   deleteTemplate,
   getAccountReport,
   getMonthlyPerformance,
-  getCalendarData
+  getCalendarData,
+  getShipment,
+  listShipments,
+  createShipment,
+  updateShipment,
+  deleteShipment,
+  getDashboardStats,
+  getFilteredReport
 }
+
 

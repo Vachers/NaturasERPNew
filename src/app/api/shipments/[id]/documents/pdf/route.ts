@@ -20,7 +20,7 @@ export async function GET(
 
     const pdfBuffer = await BelgeUretici.generatePDF(documentId)
     
-    return new NextResponse(pdfBuffer, {
+    return new NextResponse(Buffer.from(pdfBuffer), {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="document-${documentId}.pdf"`

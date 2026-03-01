@@ -3,7 +3,7 @@ import { z } from "zod"
 import { MaliyetHesaplayici } from "@/lib/services/cost-calculator"
 
 const costItemSchema = z.object({
-  type: z.enum(["NAKLIYE", "YAKIT", "SIGORTA", "YUKLEME_BOSALTMA", "DIGER"]),
+  costType: z.enum(["NAKLIYE", "YAKIT", "SIGORTA", "YUKLEME_BOSALTMA", "DIGER"]),
   amount: z.number().positive("Tutar pozitif olmalıdır"),
   description: z.string().optional(),
   isEstimated: z.boolean().default(false)
