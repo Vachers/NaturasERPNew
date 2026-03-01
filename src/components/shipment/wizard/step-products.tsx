@@ -60,7 +60,11 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
         
         if (data.success && data.data) {
           console.log(`Found ${data.data.length} products`)
-          setProducts(data.data.map((p: any) => ({
+          // Filter out products with empty or invalid IDs
+          const validProducts = data.data.filter((p: any) => p.id && p.id.trim() !== '')
+          console.log(`Valid products after filtering: ${validProducts.length}`)
+          
+          setProducts(validProducts.map((p: any) => ({
             id: p.id,
             name: p.name,
             code: p.code || "",
