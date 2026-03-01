@@ -167,20 +167,36 @@ export default function StepSummary({ wizardState, onEditStep }: StepSummaryProp
               <div className="font-medium">{wizardState.arrivalDate || "Belirtilmedi"}</div>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-4 pt-2">
+          <div className="grid grid-cols-2 gap-4 pt-2">
             <div>
-              <span className="text-sm text-gray-500">Araç:</span>
-              <div className="font-medium">{wizardState.vehicleId ? "Seçildi" : "Seçilmedi"}</div>
+              <span className="text-sm text-gray-500">Ödeme Tipi:</span>
+              <div className="font-medium">
+                {wizardState.paymentType === "paid" ? "Ödemeli" : "Karşı Ödemeli"}
+              </div>
             </div>
-            <div>
-              <span className="text-sm text-gray-500">Sürücü:</span>
-              <div className="font-medium">{wizardState.logisticDriverId ? "Seçildi" : "Seçilmedi"}</div>
-            </div>
-            <div>
-              <span className="text-sm text-gray-500">Lojistik Şirketi:</span>
-              <div className="font-medium">{wizardState.logisticCompanyId ? "Seçildi" : "Seçilmedi"}</div>
-            </div>
+            {wizardState.vehicleInfo?.truckPlate && (
+              <div>
+                <span className="text-sm text-gray-500">Çekici Plaka:</span>
+                <div className="font-medium">{wizardState.vehicleInfo.truckPlate}</div>
+              </div>
+            )}
           </div>
+          {wizardState.vehicleInfo && (
+            <div className="grid grid-cols-2 gap-4 pt-2">
+              {wizardState.vehicleInfo.trailerPlate && (
+                <div>
+                  <span className="text-sm text-gray-500">Dorse Plaka:</span>
+                  <div className="font-medium">{wizardState.vehicleInfo.trailerPlate}</div>
+                </div>
+              )}
+              {wizardState.vehicleInfo.driverFullName && (
+                <div>
+                  <span className="text-sm text-gray-500">Sürücü:</span>
+                  <div className="font-medium">{wizardState.vehicleInfo.driverFullName}</div>
+                </div>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 
