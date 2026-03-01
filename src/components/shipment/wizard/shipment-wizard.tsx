@@ -1,0 +1,400 @@
+"use client"
+
+import React, { useState } from "react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Progress } from "@/components/ui/progress"
+import { ChevronLeft, ChevronRight, Save, AlertCircle } from "lucide-react"
+import { toast } from "sonner"
+import { useRouter } from "next/navigation"
+import type { ShipmentType, ShipmentPriority, CreateShipmentInput } from "@/types/shipment"
+import StepTypeAndCari from "./step-type-and-cari"
+import StepProducts from "./step-products"
+import StepLogistics from "./step-logistics"
+import StepDocumentsCost from "./step-documents-cost"
+import StepSummary from "./step-summary"
+
+/**
+ * Wizard Container Component for 5-step shipment creation
+ * Manages step navigation, validation, shared state, and final save
+ * 
+ * Requirements: 1.1, 1.5
+ */
+
+// Wizard step configuration
+const STEPS = [
+  { id: 1, title: "Tür ve Cari Seçimi", description: "Sevkiyat türü ve cari hesap" },
+  { id: 2, title: "Ürün Ekleme", description: "Sevk edilecek ürünler" },
+  { id: 3, title: "Lojistik Bilgileri", description: "Araç, sürücü ve rota" },
+  { id: 4, title: "Belge ve Maliyet", description: "Belgeler ve maliyet kalemleri" },
+  { id: 5, title: "Özet ve Onay", description: "Son kontrol ve kaydetme" },
+]
+
+// Shared wizard state interface
+export interface WizardState {
+  // Step 1: Type and Cari
+  type: ShipmentType
+  cariId: string
+  
+  // Step 2: Products
+  items: Array<{
+    id: string
+    productId: string
+    productName: string
+    quantity: number
+    unit: string
+    weight: number
+    unitPrice: number
+    notes?: string
+  }>
+  
+  // Step 3: Logistics
+  origin: string
+  destination: string
+  departureDate: string
+  arrivalDate?: string
+  vehicleId?: string
+  logisticCompanyId?: string
+  logisticDriverId?: string
+  priority: ShipmentPriority
+  
+  // Step 4: Documents and Cost
+  notes?: string
+  estimatedCost?: number
+  costItems: Array<{
+    id: string
+    costType: string
+    amount: number
+    description?: string
+  }>
+  
+  // Additional fields
+  weight?: number
+  volume?: number
+}
+
+interface ShipmentWizardProps {
+  onCancel?: () => void
+}
+
+export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
+  const router = useRouter()
+  const [currentStep, setCurrentStep] = useState(1)
+  const [saving, setSaving] = useState(false)
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
+
+  // Shared state across all steps
+  const [wizardState, setWizardState] = useState<WizardState>({
+    type: "GELEN",
+    cariId: "",
+    items: [],
+    origin: "",
+    destination: "",
+    departureDate: "",
+    priority: "NORMAL",
+    costItems: [],
+  })
+
+  /**
+   * Update wizard state (can be called from child step components)
+   */
+  const updateState = (updates: Partial<WizardState>) => {
+    setWizardState(prev => ({ ...prev, ...updates }))
+    // Clear validation errors for updated fields
+    setValidationErrors({})
+  }
+
+  /**
+   * Validate current step before proceeding
+   * Returns true if valid, false otherwise
+   */
+  const validateStep = (step: number): boolean => {
+    const errors: Record<string, string> = {}
+
+    switch (step) {
+      case 1: // Type and Cari
+        if (!wizardState.type) {
+          errors.type = "Sevkiyat türü seçilmelidir"
+        }
+        if (!wizardState.cariId) {
+          errors.cariId = wizardState.type === "GELEN" 
+            ? "Tedarikçi seçilmelidir" 
+            : "Müşteri seçilmelidir"
+        }
+        break
+
+      case 2: // Products
+        if (wizardState.items.length === 0) {
+          errors.items = "En az bir ürün eklenmelidir"
+        }
+        // Validate each item has required fields
+        wizardState.items.forEach((item, idx) => {
+          if (!item.productId) {
+            errors[`item_${idx}_product`] = `Ürün ${idx + 1}: Ürün seçilmelidir`
+          }
+          if (!item.quantity || item.quantity <= 0) {
+            errors[`item_${idx}_quantity`] = `Ürün ${idx + 1}: Miktar girilmelidir`
+          }
+        })
+        break
+
+      case 3: // Logistics
+        if (!wizardState.origin) {
+          errors.origin = "Çıkış noktası girilmelidir"
+        }
+        if (!wizardState.destination) {
+          errors.destination = "Varış noktası girilmelidir"
+        }
+        if (!wizardState.departureDate) {
+          errors.departureDate = "Sevkiyat tarihi seçilmelidir"
+        }
+        break
+
+      case 4: // Documents and Cost
+        // Optional step - no required fields
+        break
+
+      case 5: // Summary
+        // Final validation - check all required fields
+        if (!wizardState.type || !wizardState.cariId || !wizardState.origin || 
+            !wizardState.destination || !wizardState.departureDate || 
+            wizardState.items.length === 0) {
+          errors.summary = "Tüm zorunlu alanlar doldurulmalıdır"
+        }
+        break
+    }
+
+    setValidationErrors(errors)
+    
+    if (Object.keys(errors).length > 0) {
+      const firstError = Object.values(errors)[0]
+      toast.error(firstError)
+      return false
+    }
+
+    return true
+  }
+
+  /**
+   * Navigate to next step with validation
+   */
+  const handleNext = () => {
+    if (!validateStep(currentStep)) {
+      return
+    }
+
+    if (currentStep < STEPS.length) {
+      setCurrentStep(prev => prev + 1)
+    }
+  }
+
+  /**
+   * Navigate to previous step
+   */
+  const handleBack = () => {
+    if (currentStep > 1) {
+      setCurrentStep(prev => prev - 1)
+    }
+  }
+
+  /**
+   * Navigate to specific step (for step indicator clicks)
+   */
+  const goToStep = (step: number) => {
+    // Only allow going to previous steps or current step
+    if (step <= currentStep) {
+      setCurrentStep(step)
+    } else {
+      toast.error("Lütfen adımları sırayla tamamlayın")
+    }
+  }
+
+  /**
+   * Final save operation - calls API to create shipment
+   */
+  const handleSave = async () => {
+    // Final validation
+    if (!validateStep(5)) {
+      return
+    }
+
+    setSaving(true)
+    try {
+      // Prepare API payload
+      const payload: CreateShipmentInput = {
+        type: wizardState.type,
+        cariId: wizardState.cariId,
+        origin: wizardState.origin,
+        destination: wizardState.destination,
+        departureDate: wizardState.departureDate,
+        arrivalDate: wizardState.arrivalDate,
+        vehicleId: wizardState.vehicleId,
+        logisticCompanyId: wizardState.logisticCompanyId,
+        logisticDriverId: wizardState.logisticDriverId,
+        priority: wizardState.priority,
+        notes: wizardState.notes,
+        weight: wizardState.weight,
+        volume: wizardState.volume,
+        estimatedCost: wizardState.estimatedCost,
+        items: wizardState.items.map(item => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          unit: item.unit,
+        })),
+        costItems: wizardState.costItems.map(cost => ({
+          costType: cost.costType,
+          amount: cost.amount,
+          description: cost.description,
+        })),
+      }
+
+      // Call API
+      const response = await fetch("/api/shipments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+
+      const data = await response.json()
+
+      if (data.success) {
+        toast.success("Sevkiyat başarıyla oluşturuldu")
+        router.push("/dashboard/shipment")
+      } else {
+        toast.error(data.error || "Sevkiyat oluşturulamadı")
+      }
+    } catch (error) {
+      console.error("Save error:", error)
+      toast.error("Sunucu hatası oluştu")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const progress = (currentStep / STEPS.length) * 100
+
+  return (
+    <div className="space-y-6">
+      {/* Step Indicator */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Yeni Sevkiyat Oluştur</CardTitle>
+          <div className="mt-4">
+            <Progress value={progress} className="h-2" />
+            <div className="flex justify-between mt-4">
+              {STEPS.map((step) => (
+                <button
+                  key={step.id}
+                  onClick={() => goToStep(step.id)}
+                  className={`flex flex-col items-center gap-2 transition-all ${
+                    step.id === currentStep
+                      ? "text-green-600 font-semibold"
+                      : step.id < currentStep
+                      ? "text-gray-600 cursor-pointer hover:text-green-500"
+                      : "text-gray-400 cursor-not-allowed"
+                  }`}
+                  disabled={step.id > currentStep}
+                >
+                  <div
+                    className={`w-10 h-10 rounded-full flex items-center justify-center border-2 ${
+                      step.id === currentStep
+                        ? "border-green-600 bg-green-50"
+                        : step.id < currentStep
+                        ? "border-green-500 bg-green-100"
+                        : "border-gray-300 bg-gray-50"
+                    }`}
+                  >
+                    {step.id}
+                  </div>
+                  <div className="text-xs text-center max-w-[100px]">
+                    <div className="font-medium">{step.title}</div>
+                    <div className="text-gray-500 text-[10px]">{step.description}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </CardHeader>
+      </Card>
+
+      {/* Validation Errors Display */}
+      {Object.keys(validationErrors).length > 0 && (
+        <Card className="border-red-200 bg-red-50">
+          <CardContent className="pt-6">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-medium text-red-900">Lütfen aşağıdaki hataları düzeltin:</p>
+                <ul className="list-disc list-inside text-sm text-red-700 space-y-1">
+                  {Object.values(validationErrors).map((error, idx) => (
+                    <li key={idx}>{error}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Step Content */}
+      <Card>
+        <CardContent className="pt-6">
+          {/* Step components will be rendered here */}
+          <div className="min-h-[400px]">
+            {currentStep === 1 && (
+              <StepTypeAndCari wizardState={wizardState} updateState={updateState} />
+            )}
+            {currentStep === 2 && (
+              <StepProducts wizardState={wizardState} updateState={updateState} />
+            )}
+            {currentStep === 3 && (
+              <StepLogistics wizardState={wizardState} updateState={updateState} />
+            )}
+            {currentStep === 4 && (
+              <StepDocumentsCost wizardState={wizardState} updateState={updateState} />
+            )}
+            {currentStep === 5 && (
+              <StepSummary wizardState={wizardState} onEditStep={goToStep} />
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Navigation Buttons */}
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex items-center justify-between">
+            <Button
+              variant="outline"
+              onClick={currentStep === 1 ? onCancel : handleBack}
+              disabled={saving}
+            >
+              <ChevronLeft className="h-4 w-4 mr-2" />
+              {currentStep === 1 ? "İptal" : "Geri"}
+            </Button>
+
+            <div className="text-sm text-gray-500">
+              Adım {currentStep} / {STEPS.length}
+            </div>
+
+            {currentStep < STEPS.length ? (
+              <Button onClick={handleNext} disabled={saving}>
+                İleri
+                <ChevronRight className="h-4 w-4 ml-2" />
+              </Button>
+            ) : (
+              <Button
+                onClick={handleSave}
+                disabled={saving}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                <Save className="h-4 w-4 mr-2" />
+                {saving ? "Kaydediliyor..." : "Kaydet"}
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

@@ -99,6 +99,51 @@ export interface CostItemInput {
   description?: string
 }
 
+// =====================================================
+// ENHANCED SHIPMENT TYPES (Incoming Shipment Enhancement)
+// =====================================================
+
+export type PaymentType = 'paid' | 'cash_on_delivery'
+
+export interface VehicleInfo {
+  truckPlate: string
+  trailerPlate?: string
+  driverFullName?: string
+  driverIdNumber?: string
+}
+
+export interface VehicleRecord {
+  id: string
+  truckPlate: string
+  trailerPlate?: string
+  driverFullName?: string
+  driverIdNumber?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface EnhancedShipmentInput extends CreateShipmentInput {
+  departureWarehouseId?: string
+  arrivalWarehouseId?: string
+  manufacturerName?: string
+  manufacturerCompany?: string
+  vehicleInfo?: VehicleInfo
+  paymentType: PaymentType
+  invoiceTitle?: string
+  taxNumber?: string
+  taxOffice?: string
+  invoiceNumber?: string
+  shippingCost?: number
+  paymentStatus?: boolean
+  supplierWaybillNo?: string
+  items: EnhancedShipmentItemInput[]
+}
+
+export interface EnhancedShipmentItemInput extends CreateShipmentItemInput {
+  manufacturerName?: string
+  manufacturerCompany?: string
+}
+
 export interface UpdateShipmentInput {
   type?: ShipmentType
   cariId?: string
@@ -202,6 +247,40 @@ export interface ShipmentItemDetail {
   productName?: string
   quantity: number
   unit: string
+}
+
+// =====================================================
+// ENHANCED SHIPMENT DETAIL TYPES
+// =====================================================
+
+export interface EnhancedShipmentDetail extends ShipmentDetail {
+  departureWarehouse?: {
+    id: string
+    name: string
+    code: string
+  }
+  arrivalWarehouse?: {
+    id: string
+    name: string
+    code: string
+  }
+  manufacturerName?: string
+  manufacturerCompany?: string
+  vehicle?: VehicleRecord
+  paymentType: PaymentType
+  invoiceTitle?: string
+  taxNumber?: string
+  taxOffice?: string
+  invoiceNumber?: string
+  shippingCost?: number
+  paymentStatus?: boolean
+  supplierWaybillNo?: string
+  items: EnhancedShipmentItemDetail[]
+}
+
+export interface EnhancedShipmentItemDetail extends ShipmentItemDetail {
+  manufacturerName?: string
+  manufacturerCompany?: string
 }
 
 export interface ShipmentCostDetail {

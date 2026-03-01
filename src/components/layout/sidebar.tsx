@@ -38,8 +38,12 @@ const sidebarItems: MenuItem[] = [
   {
     title: "Sevkiyat", href: "/dashboard/shipment", icon: Truck,
     children: [
-      { title: "Sevkiyat Listesi", href: "/dashboard/shipment" },
+      { title: "Dashboard", href: "/dashboard/shipment" },
+      { title: "Liste", href: "/dashboard/shipment/list" },
       { title: "Yeni Sevkiyat", href: "/dashboard/shipment/new", icon: Plus },
+      { title: "Takvim", href: "/dashboard/shipment/calendar" },
+      { title: "Şablonlar", href: "/dashboard/shipment/templates" },
+      { title: "Raporlar", href: "/dashboard/shipment/reports" },
     ],
   },
   {

@@ -1,0 +1,275 @@
+"use client"
+
+import React, { useState, useEffect } from "react"
+import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Plus, Trash2, DollarSign, FileText } from "lucide-react"
+import type { WizardState } from "./shipment-wizard"
+
+interface StepDocumentsCostProps {
+  wizardState: WizardState
+  updateState: (updates: Partial<WizardState>) => void
+}
+
+const COST_TYPES = [
+  { value: "NAKLIYE", label: "Nakliye Ücreti" },
+  { value: "YAKIT", label: "Yakıt Maliyeti" },
+  { value: "SIGORTA", label: "Sigorta" },
+  { value: "YUKLEME", label: "Yükleme/Boşaltma" },
+  { value: "DIGER", label: "Diğer" },
+]
+
+/**
+ * Step 4: Documents and Cost
+ * Allows user to add cost items and notes
+ * Automatically calculates total cost, cost per unit, and cost per kg
+ * Requirements: 6.1, 6.2
+ */
+export default function StepDocumentsCost({ wizardState, updateState }: StepDocumentsCostProps) {
+  const [costType, setCostType] = useState("")
+  const [costAmount, setCostAmount] = useState("")
+  const [costDescription, setCostDescription] = useState("")
+
+  // Calculate totals
+  const totalCost = wizardState.costItems.reduce((sum, item) => sum + item.amount, 0)
+  const totalQuantity = wizardState.items.reduce((sum, item) => sum + item.quantity, 0)
+  const totalWeight = wizardState.items.reduce((sum, item) => sum + (item.weight || 0), 0)
+  
+  const costPerUnit = totalQuantity > 0 ? totalCost / totalQuantity : 0
+  const costPerKg = totalWeight > 0 ? totalCost / totalWeight : 0
+
+  // Update estimated cost in wizard state whenever cost items change
+  useEffect(() => {
+    updateState({ estimatedCost: totalCost })
+  }, [totalCost])
+
+  const handleAddCostItem = () => {
+    if (!costType || !costAmount || parseFloat(costAmount) <= 0) {
+      return
+    }
+
+    const newCostItem = {
+      id: `${Date.now()}-${Math.random()}`,
+      costType,
+      amount: parseFloat(costAmount),
+      description: costDescription || undefined,
+    }
+
+    updateState({
+      costItems: [...wizardState.costItems, newCostItem]
+    })
+
+    // Reset form
+    setCostType("")
+    setCostAmount("")
+    setCostDescription("")
+  }
+
+  const handleRemoveCostItem = (itemId: string) => {
+    updateState({
+      costItems: wizardState.costItems.filter(item => item.id !== itemId)
+    })
+  }
+
+  const handleNotesChange = (value: string) => {
+    updateState({ notes: value })
+  }
+
+  const handleWeightChange = (value: string) => {
+    const weight = parseFloat(value)
+    if (!isNaN(weight) && weight >= 0) {
+      updateState({ weight: weight })
+    }
+  }
+
+  const handleVolumeChange = (value: string) => {
+    const volume = parseFloat(value)
+    if (!isNaN(volume) && volume >= 0) {
+      updateState({ volume: volume })
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Cost Items Section */}
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <DollarSign className="h-5 w-5 text-gray-600" />
+          <h3 className="font-semibold text-lg">Maliyet Kalemleri</h3>
+        </div>
+
+        {/* Add Cost Item Form */}
+        <div className="border rounded-lg p-4 space-y-4 bg-gray-50">
+          <h4 className="font-medium flex items-center gap-2">
+            <Plus className="h-4 w-4" />
+            Maliyet Kalemi Ekle
+          </h4>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="space-y-2">
+              <Label>Maliyet Türü</Label>
+              <Select value={costType} onValueChange={setCostType}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Tür seçin" />
+                </SelectTrigger>
+                <SelectContent>
+                  {COST_TYPES.map((type) => (
+                    <SelectItem key={type.value} value={type.value}>
+                      {type.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Tutar (₺)</Label>
+              <Input
+                type="number"
+                placeholder="0.00"
+                value={costAmount}
+                onChange={(e) => setCostAmount(e.target.value)}
+                min="0"
+                step="0.01"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Açıklama (Opsiyonel)</Label>
+              <Input
+                placeholder="Açıklama"
+                value={costDescription}
+                onChange={(e) => setCostDescription(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <Button onClick={handleAddCostItem} className="w-full" disabled={!costType || !costAmount}>
+            <Plus className="h-4 w-4 mr-2" />
+            Maliyet Kalemi Ekle
+          </Button>
+        </div>
+
+        {/* Cost Items Table */}
+        {wizardState.costItems.length > 0 && (
+          <div className="border rounded-lg overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Maliyet Türü</TableHead>
+                  <TableHead>Tutar</TableHead>
+                  <TableHead>Açıklama</TableHead>
+                  <TableHead className="w-[50px]"></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {wizardState.costItems.map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell className="font-medium">
+                      {COST_TYPES.find(t => t.value === item.costType)?.label || item.costType}
+                    </TableCell>
+                    <TableCell>{item.amount.toFixed(2)} ₺</TableCell>
+                    <TableCell className="text-gray-600">{item.description || "-"}</TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRemoveCostItem(item.id)}
+                      >
+                        <Trash2 className="h-4 w-4 text-red-600" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+
+        {/* Cost Summary */}
+        <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+          <h4 className="font-semibold mb-3">Maliyet Özeti</h4>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <span className="text-sm text-gray-600">Toplam Maliyet:</span>
+              <div className="text-2xl font-bold text-green-700">{totalCost.toFixed(2)} ₺</div>
+            </div>
+            <div>
+              <span className="text-sm text-gray-600">Birim Başına Maliyet:</span>
+              <div className="text-xl font-semibold text-green-600">
+                {totalQuantity > 0 ? costPerUnit.toFixed(2) : "0.00"} ₺
+              </div>
+              <span className="text-xs text-gray-500">({totalQuantity.toFixed(2)} birim)</span>
+            </div>
+            <div>
+              <span className="text-sm text-gray-600">Kg Başına Maliyet:</span>
+              <div className="text-xl font-semibold text-green-600">
+                {totalWeight > 0 ? costPerKg.toFixed(2) : "0.00"} ₺
+              </div>
+              <span className="text-xs text-gray-500">({totalWeight.toFixed(2)} kg)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Additional Information */}
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <FileText className="h-5 w-5 text-gray-600" />
+          <h3 className="font-semibold text-lg">Ek Bilgiler</h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="weight">Toplam Ağırlık (kg)</Label>
+            <Input
+              id="weight"
+              type="number"
+              placeholder="0.00"
+              value={wizardState.weight || ""}
+              onChange={(e) => handleWeightChange(e.target.value)}
+              min="0"
+              step="0.01"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="volume">Toplam Hacim (m³)</Label>
+            <Input
+              id="volume"
+              type="number"
+              placeholder="0.00"
+              value={wizardState.volume || ""}
+              onChange={(e) => handleVolumeChange(e.target.value)}
+              min="0"
+              step="0.01"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="notes">Notlar (Opsiyonel)</Label>
+          <Textarea
+            id="notes"
+            placeholder="Sevkiyat ile ilgili ek notlar, özel talimatlar..."
+            value={wizardState.notes || ""}
+            onChange={(e) => handleNotesChange(e.target.value)}
+            rows={4}
+          />
+        </div>
+      </div>
+
+      {/* Info */}
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-900">
+        <p>
+          <strong>Not:</strong> Bu adım opsiyoneldir. Maliyet kalemleri ve ek bilgiler daha sonra da eklenebilir.
+          Maliyet hesaplamaları otomatik olarak yapılır.
+        </p>
+      </div>
+    </div>
+  )
+}
