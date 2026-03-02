@@ -90,9 +90,12 @@ export async function GET(request: NextRequest) {
     
     return NextResponse.json({
       success: true,
-      data: result.data,
-      statistics: result.statistics,
-      pagination: result.pagination
+      data: result.shipments || [],
+      pagination: {
+        page,
+        limit,
+        total: result.total || 0
+      }
     })
   } catch (error: any) {
     console.error("Error fetching shipments:", error)

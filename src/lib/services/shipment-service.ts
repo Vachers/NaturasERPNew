@@ -947,18 +947,51 @@ export async function getShipment(id: string): Promise<any> {
 export async function listShipments(filters: any = {}): Promise<any> {
   const client = await getDbClient()
   try {
-    let query = `SELECT s.*, json_build_object('id', c.id, 'name', c.name, 'code', c.code) as cari
-                 FROM shipments s LEFT JOIN cariler c ON s."cariId" = c.id WHERE 1=1`
+    let query = `
+      SELECT 
+        s.*,
+        c.name as "cariName",
+        json_build_object('id', c.id, 'name', c.name, 'code', c.code) as cari
+      FROM shipments s 
+      LEFT JOIN cariler c ON s."cariId" = c.id 
+      WHERE 1=1`
     const params: any[] = []
     let paramIndex = 1
-    if (filters.status) { query += ` AND s.status = $${paramIndex}`; params.push(filters.status); paramIndex++ }
-    if (filters.type) { query += ` AND s.type = $${paramIndex}`; params.push(filters.type); paramIndex++ }
-    if (filters.cariId) { query += ` AND s."cariId" = $${paramIndex}`; params.push(filters.cariId); paramIndex++ }
+    
+    if (filters.status) { 
+      query += ` AND s.status = $${paramIndex}`
+      params.push(filters.status)
+      paramIndex++ 
+    }
+    if (filters.type) { 
+      query += ` AND s.type = $${paramIndex}`
+      params.push(filters.type)
+      paramIndex++ 
+    }
+    if (filters.cariId) { 
+      query += ` AND s."cariId" = $${paramIndex}`
+      params.push(filters.cariId)
+      paramIndex++ 
+    }
+    
     query += ` ORDER BY s."createdAt" DESC`
-    if (filters.limit) { query += ` LIMIT $${paramIndex}`; params.push(filters.limit); paramIndex++ }
-    if (filters.offset) { query += ` OFFSET $${paramIndex}`; params.push(filters.offset) }
+    
+    if (filters.limit) { 
+      query += ` LIMIT $${paramIndex}`
+      params.push(filters.limit)
+      paramIndex++ 
+    }
+    if (filters.offset) { 
+      query += ` OFFSET $${paramIndex}`
+      params.push(filters.offset)
+    }
+    
     const result = await client.query(query, params)
-    return { shipments: result.rows, total: result.rows.length }
+    
+    return { 
+      shipments: result.rows, 
+      total: result.rows.length 
+    }
   } finally {
     await client.end()
   }
