@@ -50,6 +50,7 @@ const sidebarItems: MenuItem[] = [
     title: "Nakliye", href: "/dashboard/logistics", icon: Truck,
     children: [
       { title: "Şoförler", href: "/dashboard/logistics/drivers" },
+      { title: "Ödeme Planı", href: "/dashboard/logistics/payments" },
     ],
   },
   {
