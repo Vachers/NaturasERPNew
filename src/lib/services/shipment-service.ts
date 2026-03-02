@@ -1202,17 +1202,20 @@ export async function getDashboardStats(limit: number = 10): Promise<any> {
       LIMIT $1
     `, [limit])
     
-    const recentActivities = recentActivitiesResult.rows.map(row => ({
-      id: row.id,
-      shipmentCode: row.shipmentCode || 'N/A',
-      action: 'STATUS_CHANGE',
-      description: `${row.type === 'GELEN' ? 'Gelen' : 'Giden'} - ${row.cariName || 'N/A'} - ${row.totalWeight ? row.totalWeight.toFixed(0) + ' kg' : 'Kantar bilgisi yok'} - ${row.productTypes || 'Ürün bilgisi yok'}`,
-      timestamp: row.timestamp,
-      userName: row.userName,
-      cariName: row.cariName,
-      totalWeight: parseFloat(row.totalWeight || '0'),
-      productTypes: row.productTypes
-    }))
+    const recentActivities = recentActivitiesResult.rows.map(row => {
+      const totalWeight = parseFloat(row.totalWeight || '0')
+      return {
+        id: row.id,
+        shipmentCode: row.shipmentCode || 'N/A',
+        action: 'STATUS_CHANGE',
+        description: `${row.type === 'GELEN' ? 'Gelen' : 'Giden'} - ${row.cariName || 'N/A'} - ${totalWeight > 0 ? totalWeight.toFixed(0) + ' kg' : 'Kantar bilgisi yok'} - ${row.productTypes || 'Ürün bilgisi yok'}`,
+        timestamp: row.timestamp,
+        userName: row.userName,
+        cariName: row.cariName,
+        totalWeight: totalWeight,
+        productTypes: row.productTypes
+      }
+    })
 
     return {
       todayShipments,
