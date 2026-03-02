@@ -1038,7 +1038,8 @@ export async function createShipment(data: any): Promise<any> {
   } catch (error) {
     await client.query('ROLLBACK')
     console.error('Error creating shipment:', error)
-    throw error
+    console.error('Data received:', JSON.stringify(data, null, 2))
+    throw new Error(`Failed to create shipment: ${error instanceof Error ? error.message : 'Unknown error'}`)
   } finally {
     await client.end()
   }

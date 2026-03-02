@@ -35,6 +35,7 @@ export interface WizardState {
   // Step 1: Type and Cari
   type: ShipmentType
   cariId: string
+  cariName?: string  // Store cari name for display
   
   // Step 2: Products
   items: Array<{

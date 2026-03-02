@@ -118,7 +118,11 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
   }
 
   const handleCariChange = (value: string) => {
-    updateState({ cariId: value })
+    const selectedCari = cariOptions.find(c => c.id === value)
+    updateState({ 
+      cariId: value,
+      cariName: selectedCari?.name
+    })
   }
 
   const handleProductionChange = (value: string) => {

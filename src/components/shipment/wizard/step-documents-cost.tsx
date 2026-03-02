@@ -17,6 +17,7 @@ interface StepDocumentsCostProps {
 
 const COST_TYPES = [
   { value: "NAKLIYE", label: "Nakliye Ücreti" },
+  { value: "KANTAR", label: "Kantar Farkı" },
   { value: "YAKIT", label: "Yakıt Maliyeti" },
   { value: "SIGORTA", label: "Sigorta" },
   { value: "YUKLEME", label: "Yükleme/Boşaltma" },

@@ -68,7 +68,7 @@ export default function StepSummary({ wizardState, onEditStep }: StepSummaryProp
             <span className="text-sm text-gray-500">
               {wizardState.type === "GELEN" ? "Tedarikçi:" : "Müşteri:"}
             </span>
-            <div className="font-medium">{wizardState.cariId || "Seçilmedi"}</div>
+            <div className="font-medium">{wizardState.cariName || wizardState.cariId || "Seçilmedi"}</div>
           </div>
         </CardContent>
       </Card>
