@@ -49,10 +49,7 @@ const sidebarItems: MenuItem[] = [
   {
     title: "Nakliye", href: "/dashboard/logistics", icon: Truck,
     children: [
-      { title: "Nakliye Firmaları", href: "/dashboard/logistics/companies" },
       { title: "Şoförler", href: "/dashboard/logistics/drivers" },
-      { title: "Faturalar", href: "/dashboard/logistics/invoices" },
-      { title: "Ödeme Planı", href: "/dashboard/logistics/payments" },
     ],
   },
   {
