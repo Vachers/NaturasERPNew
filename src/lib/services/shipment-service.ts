@@ -985,7 +985,7 @@ export async function createShipment(data: any): Promise<any> {
     const shipmentResult = await client.query(
       `INSERT INTO shipments (
         id, code, type, "cariId", "departureDate", "arrivalDate",
-        origin, destination, status, notes, 
+        origin, destination, status, notes, priority, "urgencyLevel",
         "arrivalWarehouseId", "paymentType",
         "invoiceNumber", "invoiceTitle", "taxNumber", "taxOffice", "shippingCost",
         "supplierWeighbridge", "naturasWeighbridge",
@@ -993,7 +993,7 @@ export async function createShipment(data: any): Promise<any> {
         "createdAt", "updatedAt"
       )
        VALUES (
-        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, NOW(), NOW()
+        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, NOW(), NOW()
        ) RETURNING *`,
       [
         code, 
@@ -1005,6 +1005,8 @@ export async function createShipment(data: any): Promise<any> {
         data.destination, 
         data.status || 'PLANNED', 
         data.notes || null,
+        data.priority || 'NORMAL',
+        data.urgencyLevel || 'STANDARD',
         data.arrivalWarehouseId,
         data.paymentType || 'cash_on_delivery',
         data.invoiceNumber || null,
