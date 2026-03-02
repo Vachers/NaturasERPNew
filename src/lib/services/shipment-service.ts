@@ -1028,7 +1028,7 @@ export async function createShipment(data: any): Promise<any> {
     if (data.items && data.items.length > 0) {
       for (const item of data.items) {
         await client.query(
-          `INSERT INTO shipment_items (id, "shipmentId", "productId", quantity, unit, "unitPrice", weight)
+          `INSERT INTO shipment_items (id, "shipmentId", "productId", quantity, unit, unit_price, weight)
            VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6)`,
           [shipment.id, item.productId, item.quantity, item.unit, item.unitPrice || null, item.weight || null]
         )
