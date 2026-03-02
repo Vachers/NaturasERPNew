@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -24,6 +25,7 @@ interface Driver {
 }
 
 export default function DriversPage() {
+  const router = useRouter()
   const [drivers, setDrivers] = useState<Driver[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
@@ -176,10 +178,10 @@ export default function DriversPage() {
                   </TableRow>
                 ) : (
                   drivers.map((driver) => (
-                    <TableRow key={driver.id} className="hover:bg-muted/50">
+                    <TableRow key={driver.id} className="hover:bg-muted/50 cursor-pointer" onClick={() => router.push(`/dashboard/logistics/drivers/${driver.id}`)}>
                       <TableCell>
                         <div>
-                          <p className="font-medium">{driver.full_name}</p>
+                          <p className="font-medium text-blue-600 hover:text-blue-800">{driver.full_name}</p>
                         </div>
                       </TableCell>
                       <TableCell>
