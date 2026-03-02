@@ -171,15 +171,7 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
         break
 
       case 4: // Documents and Cost
-        // If paid by us, invoice info is required
-        if (wizardState.paymentType === "paid") {
-          if (!wizardState.invoiceNumber) {
-            errors.invoiceNumber = "Fatura numarası girilmelidir"
-          }
-          if (!wizardState.shippingCost || wizardState.shippingCost <= 0) {
-            errors.shippingCost = "Nakliye bedeli girilmelidir"
-          }
-        }
+        // No required fields in step 4 - all optional
         break
 
       case 5: // Summary
