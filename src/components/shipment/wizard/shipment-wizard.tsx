@@ -59,6 +59,7 @@ export interface WizardState {
     trailerPlate?: string
     driverFullName?: string
     driverIdNumber?: string
+    driverPhone?: string
   }
   paymentType: "paid" | "cash_on_delivery"
   
