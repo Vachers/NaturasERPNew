@@ -220,7 +220,7 @@ export default function LogisticsCompaniesPage() {
                       <TableCell>
                         <div className="flex items-center gap-1">
                           <Award className="h-4 w-4 text-yellow-500" />
-                          <span className="font-medium">{company.rating.toFixed(1)}</span>
+                          <span className="font-medium">{parseFloat(company.rating?.toString() || '0').toFixed(1)}</span>
                         </div>
                       </TableCell>
                       <TableCell>
