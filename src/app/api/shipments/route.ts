@@ -72,6 +72,8 @@ export async function GET(request: NextRequest) {
       status: searchParams.get("status") || undefined,
       type: searchParams.get("type") || undefined,
       cariId: searchParams.get("cariId") || undefined,
+      month: searchParams.get("month") ? parseInt(searchParams.get("month")!) : undefined,
+      year: searchParams.get("year") ? parseInt(searchParams.get("year")!) : undefined,
       startDate: searchParams.get("startDate") ? new Date(searchParams.get("startDate")!) : undefined,
       endDate: searchParams.get("endDate") ? new Date(searchParams.get("endDate")!) : undefined,
       vehicleId: searchParams.get("vehicleId") || undefined,

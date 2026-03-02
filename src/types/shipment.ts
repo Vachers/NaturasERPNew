@@ -199,6 +199,8 @@ export interface ShipmentFilters {
   urgencyLevel?: UrgencyLevel
   dateFrom?: string | Date
   dateTo?: string | Date
+  month?: number // 1-12
+  year?: number // 2024, 2025, etc.
   costMin?: number
   costMax?: number
   warehouseId?: string

@@ -974,6 +974,36 @@ export async function listShipments(filters: any = {}): Promise<any> {
       paramIndex++ 
     }
     
+    // Month and Year filter
+    if (filters.month && filters.year) {
+      query += ` AND EXTRACT(MONTH FROM s."departureDate") = $${paramIndex}`
+      params.push(filters.month)
+      paramIndex++
+      query += ` AND EXTRACT(YEAR FROM s."departureDate") = $${paramIndex}`
+      params.push(filters.year)
+      paramIndex++
+    } else if (filters.month) {
+      query += ` AND EXTRACT(MONTH FROM s."departureDate") = $${paramIndex}`
+      params.push(filters.month)
+      paramIndex++
+    } else if (filters.year) {
+      query += ` AND EXTRACT(YEAR FROM s."departureDate") = $${paramIndex}`
+      params.push(filters.year)
+      paramIndex++
+    }
+    
+    // Date range filter (if month/year not specified)
+    if (filters.startDate && !filters.month && !filters.year) {
+      query += ` AND s."departureDate" >= $${paramIndex}`
+      params.push(filters.startDate)
+      paramIndex++
+    }
+    if (filters.endDate && !filters.month && !filters.year) {
+      query += ` AND s."departureDate" <= $${paramIndex}`
+      params.push(filters.endDate)
+      paramIndex++
+    }
+    
     query += ` ORDER BY s."createdAt" DESC`
     
     if (filters.limit) { 

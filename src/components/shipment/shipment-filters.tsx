@@ -100,8 +100,51 @@ export function ShipmentFiltersPanel({ filters, onFiltersChange, onClearFilters 
           </div>
         </div>
 
-        {/* Row 2: Date Range */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {/* Row 2: Month, Year, Date Range */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs">Ay</Label>
+            <Select
+              value={filters.month?.toString() || 'all'}
+              onValueChange={(v) => updateFilter('month', v === 'all' ? undefined : parseInt(v))}
+            >
+              <SelectTrigger className="h-9">
+                <SelectValue placeholder="Tüm Aylar" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tüm Aylar</SelectItem>
+                <SelectItem value="1">Ocak</SelectItem>
+                <SelectItem value="2">Şubat</SelectItem>
+                <SelectItem value="3">Mart</SelectItem>
+                <SelectItem value="4">Nisan</SelectItem>
+                <SelectItem value="5">Mayıs</SelectItem>
+                <SelectItem value="6">Haziran</SelectItem>
+                <SelectItem value="7">Temmuz</SelectItem>
+                <SelectItem value="8">Ağustos</SelectItem>
+                <SelectItem value="9">Eylül</SelectItem>
+                <SelectItem value="10">Ekim</SelectItem>
+                <SelectItem value="11">Kasım</SelectItem>
+                <SelectItem value="12">Aralık</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Yıl</Label>
+            <Select
+              value={filters.year?.toString() || 'all'}
+              onValueChange={(v) => updateFilter('year', v === 'all' ? undefined : parseInt(v))}
+            >
+              <SelectTrigger className="h-9">
+                <SelectValue placeholder="Tüm Yıllar" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tüm Yıllar</SelectItem>
+                <SelectItem value="2024">2024</SelectItem>
+                <SelectItem value="2025">2025</SelectItem>
+                <SelectItem value="2026">2026</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Başlangıç Tarihi</Label>
             <Input
