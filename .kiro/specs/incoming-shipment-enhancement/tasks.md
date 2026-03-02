@@ -37,7 +37,7 @@ This implementation plan enhances the incoming shipment (Gelen Mal) module to su
     - Add foreign key constraints to warehouses and vehicles tables
     - _Requirements: 8.1, 8.2, 8.5_
   
-  - [~] 1.6 Write property tests for database schema constraints
+  - [ ] 1.6 Write property tests for database schema constraints
     - **Property 15: Foreign Key Constraint - Warehouses**
     - **Property 17: Foreign Key Constraint - Vehicle**
     - **Property 18: Payment Type Enum Validation**
@@ -54,7 +54,7 @@ This implementation plan enhances the incoming shipment (Gelen Mal) module to su
     - Limit results to 10 most recently used vehicles
     - _Requirements: 4.1, 4.2, 4.4, 4.5_
   
-  - [~] 3.2 Write property tests for vehicle autocomplete
+  - [ ] 3.2 Write property tests for vehicle autocomplete
     - **Property 8: Truck Plate Autocomplete Search**
     - **Property 9: Trailer Plate Autocomplete Search**
     - **Validates: Requirements 4.1, 4.2, 4.4, 4.5**
@@ -66,7 +66,7 @@ This implementation plan enhances the incoming shipment (Gelen Mal) module to su
     - Update driver information if plates match but driver details differ
     - _Requirements: 13.1, 13.2, 13.3, 13.4_
   
-  - [~] 3.4 Write property tests for vehicle deduplication
+  - [ ] 3.4 Write property tests for vehicle deduplication
     - **Property 28: Vehicle Deduplication Check**
     - **Property 29: Vehicle ID Reuse**
     - **Property 30: New Vehicle Creation**
@@ -87,7 +87,7 @@ This implementation plan enhances the incoming shipment (Gelen Mal) module to su
     - Store vehicle_id reference in shipment record
     - _Requirements: 1.5, 2.4, 3.5, 5.5, 6.7, 12.1, 12.2, 12.3, 12.4, 12.5_
   
-  - [~] 4.3 Write property tests for shipment creation
+  - [ ] 4.3 Write property tests for shipment creation
     - **Property 2: Warehouse Selection Persistence**
     - **Property 4: Manufacturer Information Persistence**
     - **Property 6: Vehicle Information Persistence**
@@ -105,7 +105,7 @@ This implementation plan enhances the incoming shipment (Gelen Mal) module to su
     - Join with warehouses and vehicles tables to return complete data
     - _Requirements: 14.1, 14.4_
   
-  - [~] 4.6 Write property tests for API data integrity
+  - [ ] 4.6 Write property tests for API data integrity
     - **Property 7: Vehicle Field Input Validation**
     - **Property 16: Text Field Round-Trip**
     - **Property 19: Decimal Precision Preservation**
@@ -113,7 +113,7 @@ This implementation plan enhances the incoming shipment (Gelen Mal) module to su
     - **Property 22: Turkish Character Encoding**
     - **Validates: Requirements 3.6, 8.3, 8.4, 8.7, 8.8, 8.9, 11.3**
   
-  - [~] 4.7 Write property tests for validation rules
+  - [ ] 4.7 Write property tests for validation rules
     - **Property 23: Arrival Warehouse Validation**
     - **Property 24: Product Items Validation**
     - **Property 25: Conditional Invoice Number Validation**
@@ -132,7 +132,7 @@ This implementation plan enhances the incoming shipment (Gelen Mal) module to su
     - Display warehouse name and code in selection options
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 11.1, 11.2_
   
-  - [~] 6.2 Write property test for warehouse data population
+  - [ ] 6.2 Write property test for warehouse data population
     - **Property 1: Warehouse Data Population**
     - **Validates: Requirements 1.3**
   
@@ -147,7 +147,7 @@ This implementation plan enhances the incoming shipment (Gelen Mal) module to su
     - Store product-level manufacturer information independently
     - _Requirements: 2.3, 10.3, 10.4_
   
-  - [~] 6.5 Write property test for manufacturer information independence
+  - [ ] 6.5 Write property test for manufacturer information independence
     - **Property 3: Product Item Manufacturer Fields**
     - **Property 5: Manufacturer Information Independence**
     - **Validates: Requirements 2.3, 10.3, 10.4**
@@ -160,7 +160,7 @@ This implementation plan enhances the incoming shipment (Gelen Mal) module to su
     - Populate all vehicle fields when suggestion is selected
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 11.4_
   
-  - [~] 6.6 Write property test for autocomplete selection population
+  - [ ] 6.6 Write property test for autocomplete selection population
     - **Property 10: Autocomplete Selection Population**
     - **Validates: Requirements 4.3**
   
@@ -213,7 +213,7 @@ This implementation plan enhances the incoming shipment (Gelen Mal) module to su
     - Implement proper error recovery
     - _Requirements: 12.6_
   
-  - [~] 7.5 Write property tests for backward compatibility
+  - [ ] 7.5 Write property tests for backward compatibility
     - **Property 13: Backward Compatibility - Existing Fields**
     - **Property 14: Backward Compatibility - Validation Rules**
     - **Property 32: Legacy Shipment Display**
@@ -226,26 +226,26 @@ This implementation plan enhances the incoming shipment (Gelen Mal) module to su
   - Ensure all form sections render correctly, test form submission flow, ask the user if questions arise.
 
 - [ ] 9. Testing and Quality Assurance
-  - [~] 9.1 Write unit tests for database schema
+  - [ ] 9.1 Write unit tests for database schema
     - Test vehicles table structure and columns
     - Test products table manufacturer columns
     - Test shipments table new columns and types
     - Verify indexes exist and are used
   
-  - [~] 9.2 Write unit tests for API endpoints
+  - [ ] 9.2 Write unit tests for API endpoints
     - Test vehicle autocomplete with various inputs
     - Test shipment creation with all field combinations
     - Test validation error responses
     - Test Turkish character handling
   
-  - [~] 9.3 Write unit tests for frontend components
+  - [ ] 9.3 Write unit tests for frontend components
     - Test WarehouseSection rendering and selection
     - Test ManufacturerSection input handling
     - Test VehicleSection with autocomplete
     - Test PaymentSection conditional rendering
     - Test form validation logic
   
-  - [~] 9.4 Write integration tests for end-to-end flows
+  - [ ] 9.4 Write integration tests for end-to-end flows
     - Test complete shipment creation flow from form to database
     - Test vehicle autocomplete flow with API
     - Test payment type toggle affecting validation

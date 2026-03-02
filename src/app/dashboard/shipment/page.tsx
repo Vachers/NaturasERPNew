@@ -145,7 +145,7 @@ export default function ShipmentDashboardPage() {
               <div>
                 <p className="text-sm text-gray-500">Haftalık Maliyet</p>
                 <p className="text-2xl font-bold mt-1">
-                  {stats.weeklyTotalCost.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })}
+                  {(stats.weeklyTotalCost || 0).toLocaleString("tr-TR", { style: "currency", currency: "TRY" })}
                 </p>
               </div>
               <DollarSign className="h-8 w-8 text-green-500" />
@@ -158,7 +158,7 @@ export default function ShipmentDashboardPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-500">Aylık Teslimat Oranı</p>
-                <p className="text-2xl font-bold mt-1">{stats.monthlyDeliveryRate.toFixed(1)}%</p>
+                <p className="text-2xl font-bold mt-1">{(stats.monthlyDeliveryRate || 0).toFixed(1)}%</p>
               </div>
               <TrendingUp className="h-8 w-8 text-purple-500" />
             </div>
@@ -196,7 +196,7 @@ export default function ShipmentDashboardPage() {
         </CardHeader>
         <CardContent>
           <ResponsiveContainer width="100%" height={300}>
-            <LineChart data={stats.weeklyTrend}>
+            <LineChart data={stats.weeklyTrend || []}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis 
                 dataKey="date" 
@@ -234,7 +234,7 @@ export default function ShipmentDashboardPage() {
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            {stats.recentActivities.length === 0 ? (
+            {(!stats.recentActivities || stats.recentActivities.length === 0) ? (
               <p className="text-sm text-gray-500 text-center py-8">Henüz hareket bulunmuyor</p>
             ) : (
               stats.recentActivities.map((activity) => (

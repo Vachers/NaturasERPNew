@@ -1061,15 +1061,103 @@ export async function deleteShipment(id: string): Promise<void> {
 export async function getDashboardStats(): Promise<any> {
   const client = await getDbClient()
   try {
-    const result = await client.query(`
-      SELECT 
-        COUNT(*) FILTER (WHERE status = 'IN_TRANSIT') as in_transit,
-        COUNT(*) FILTER (WHERE status = 'PENDING_APPROVAL') as pending_approval,
-        COUNT(*) FILTER (WHERE status = 'DELIVERED') as delivered_today,
-        COUNT(*) as total
-      FROM shipments WHERE "createdAt" >= date_trunc('day', NOW())
+    // Today's shipments
+    const todayResult = await client.query(`
+      SELECT COUNT(*) as count
+      FROM shipments 
+      WHERE DATE("createdAt") = CURRENT_DATE
     `)
-    return result.rows[0]
+    const todayShipments = parseInt(todayResult.rows[0]?.count || '0')
+
+    // In transit shipments
+    const inTransitResult = await client.query(`
+      SELECT COUNT(*) as count
+      FROM shipments 
+      WHERE status = 'IN_TRANSIT'
+    `)
+    const inTransitShipments = parseInt(inTransitResult.rows[0]?.count || '0')
+
+    // Delayed shipments
+    const delayedResult = await client.query(`
+      SELECT COUNT(*) as count
+      FROM shipments 
+      WHERE status IN ('IN_TRANSIT', 'PLANNED') 
+        AND "arrivalDate" IS NOT NULL 
+        AND "arrivalDate" < CURRENT_DATE
+    `)
+    const delayedShipments = parseInt(delayedResult.rows[0]?.count || '0')
+
+    // Weekly total cost
+    const weeklyCostResult = await client.query(`
+      SELECT COALESCE(SUM("actualCost"), 0) as total
+      FROM shipments 
+      WHERE "createdAt" >= CURRENT_DATE - INTERVAL '7 days'
+    `)
+    const weeklyTotalCost = parseFloat(weeklyCostResult.rows[0]?.total || '0')
+
+    // Monthly delivery rate
+    const monthlyStatsResult = await client.query(`
+      SELECT 
+        COUNT(*) as total,
+        COUNT(*) FILTER (WHERE status = 'DELIVERED') as delivered
+      FROM shipments 
+      WHERE "createdAt" >= date_trunc('month', CURRENT_DATE)
+    `)
+    const monthlyTotal = parseInt(monthlyStatsResult.rows[0]?.total || '0')
+    const monthlyDelivered = parseInt(monthlyStatsResult.rows[0]?.delivered || '0')
+    const monthlyDeliveryRate = monthlyTotal > 0 ? (monthlyDelivered / monthlyTotal) * 100 : 0
+
+    // Weekly trend (last 7 days)
+    const weeklyTrendResult = await client.query(`
+      SELECT 
+        DATE("createdAt") as date,
+        COUNT(*) FILTER (WHERE type = 'GELEN') as incoming,
+        COUNT(*) FILTER (WHERE type = 'GIDEN') as outgoing,
+        COUNT(*) as total
+      FROM shipments 
+      WHERE "createdAt" >= CURRENT_DATE - INTERVAL '7 days'
+      GROUP BY DATE("createdAt")
+      ORDER BY DATE("createdAt") ASC
+    `)
+    const weeklyTrend = weeklyTrendResult.rows.map(row => ({
+      date: row.date,
+      incoming: parseInt(row.incoming || '0'),
+      outgoing: parseInt(row.outgoing || '0'),
+      total: parseInt(row.total || '0')
+    }))
+
+    // Recent activities (last 10)
+    const recentActivitiesResult = await client.query(`
+      SELECT 
+        s.id,
+        s.code as "shipmentCode",
+        'STATUS_CHANGE' as action,
+        'Durum: ' || s.status as description,
+        s."updatedAt" as timestamp,
+        u.name as "userName"
+      FROM shipments s
+      LEFT JOIN users u ON s."createdBy" = u.id
+      ORDER BY s."updatedAt" DESC
+      LIMIT 10
+    `)
+    const recentActivities = recentActivitiesResult.rows.map(row => ({
+      id: row.id,
+      shipmentCode: row.shipmentCode || 'N/A',
+      action: row.action,
+      description: row.description,
+      timestamp: row.timestamp,
+      userName: row.userName
+    }))
+
+    return {
+      todayShipments,
+      inTransitShipments,
+      delayedShipments,
+      weeklyTotalCost,
+      monthlyDeliveryRate,
+      weeklyTrend,
+      recentActivities
+    }
   } finally {
     await client.end()
   }
