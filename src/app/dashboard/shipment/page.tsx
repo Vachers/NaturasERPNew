@@ -36,16 +36,17 @@ export default function ShipmentDashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [activityLimit, setActivityLimit] = useState(10)
 
   useEffect(() => {
     fetchDashboardStats()
-  }, [])
+  }, [activityLimit])
 
   const fetchDashboardStats = async () => {
     setLoading(true)
     setError("")
     try {
-      const res = await fetch("/api/shipments/dashboard")
+      const res = await fetch(`/api/shipments/dashboard?limit=${activityLimit}`)
       const data = await res.json()
       if (data.success) {
         setStats(data.data)
@@ -230,7 +231,19 @@ export default function ShipmentDashboardPage() {
       {/* Recent Activities Timeline */}
       <Card>
         <CardHeader>
-          <CardTitle>Son 10 Sevkiyat Hareketi</CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle>Son Sevkiyat Hareketleri</CardTitle>
+            <select
+              value={activityLimit}
+              onChange={(e) => setActivityLimit(parseInt(e.target.value))}
+              className="text-sm border rounded px-3 py-1.5 bg-white"
+            >
+              <option value={5}>Son 5</option>
+              <option value={10}>Son 10</option>
+              <option value={20}>Son 20</option>
+              <option value={50}>Son 50</option>
+            </select>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
@@ -248,8 +261,8 @@ export default function ShipmentDashboardPage() {
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Link href={`/dashboard/shipment/${activity.shipmentCode.split("-").pop()}`}>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Link href={`/dashboard/shipment/${activity.id}`}>
                         <span className="font-medium text-green-600 hover:underline">
                           {activity.shipmentCode}
                         </span>

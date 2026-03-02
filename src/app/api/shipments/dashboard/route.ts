@@ -4,7 +4,10 @@ import { ShipmentService } from "@/lib/services/shipment-service"
 // GET: Get dashboard statistics
 export async function GET(request: NextRequest) {
   try {
-    const stats = await ShipmentService.getDashboardStats()
+    const { searchParams } = new URL(request.url)
+    const limit = parseInt(searchParams.get('limit') || '10')
+    
+    const stats = await ShipmentService.getDashboardStats(limit)
     
     return NextResponse.json({
       success: true,

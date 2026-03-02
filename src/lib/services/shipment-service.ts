@@ -941,6 +941,9 @@ export async function getShipment(id: string): Promise<any> {
 /**
  * List shipments with filters
  */
+/**
+ * List shipments with filters
+ */
 export async function listShipments(filters: any = {}): Promise<any> {
   const client = await getDbClient()
   try {
@@ -960,6 +963,7 @@ export async function listShipments(filters: any = {}): Promise<any> {
     await client.end()
   }
 }
+
 
 /**
  * Create a new shipment
@@ -1106,7 +1110,7 @@ export async function deleteShipment(id: string): Promise<void> {
 /**
  * Get dashboard statistics
  */
-export async function getDashboardStats(): Promise<any> {
+export async function getDashboardStats(limit: number = 10): Promise<any> {
   const client = await getDbClient()
   try {
     // Today's shipments
@@ -1174,27 +1178,40 @@ export async function getDashboardStats(): Promise<any> {
       total: parseInt(row.total || '0')
     }))
 
-    // Recent activities (last 10)
+    // Recent activities with enhanced details (cari name, tonnage, product types)
     const recentActivitiesResult = await client.query(`
       SELECT 
         s.id,
         s.code as "shipmentCode",
-        'STATUS_CHANGE' as action,
-        'Durum: ' || s.status as description,
+        s.type,
+        s.status,
         s."updatedAt" as timestamp,
+        c.name as "cariName",
+        COALESCE(s."supplierWeighbridge", 0) + COALESCE(s."naturasWeighbridge", 0) as "totalWeight",
+        (
+          SELECT STRING_AGG(DISTINCT p.name, ', ')
+          FROM shipment_items si
+          LEFT JOIN products p ON si."productId" = p.id
+          WHERE si."shipmentId" = s.id
+        ) as "productTypes",
         u.name as "userName"
       FROM shipments s
+      LEFT JOIN cariler c ON s."cariId" = c.id
       LEFT JOIN users u ON s."createdBy" = u.id
       ORDER BY s."updatedAt" DESC
-      LIMIT 10
-    `)
+      LIMIT $1
+    `, [limit])
+    
     const recentActivities = recentActivitiesResult.rows.map(row => ({
       id: row.id,
       shipmentCode: row.shipmentCode || 'N/A',
-      action: row.action,
-      description: row.description,
+      action: 'STATUS_CHANGE',
+      description: `${row.type === 'GELEN' ? 'Gelen' : 'Giden'} - ${row.cariName || 'N/A'} - ${row.totalWeight ? row.totalWeight.toFixed(0) + ' kg' : 'Kantar bilgisi yok'} - ${row.productTypes || 'Ürün bilgisi yok'}`,
       timestamp: row.timestamp,
-      userName: row.userName
+      userName: row.userName,
+      cariName: row.cariName,
+      totalWeight: parseFloat(row.totalWeight || '0'),
+      productTypes: row.productTypes
     }))
 
     return {
