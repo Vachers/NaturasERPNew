@@ -104,7 +104,10 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
+    console.log('Received shipment data:', JSON.stringify(body, null, 2))
+    
     const validatedData = createShipmentSchema.parse(body)
+    console.log('Validated data:', JSON.stringify(validatedData, null, 2))
 
     // Validate at least one product item
     if (!validatedData.items || validatedData.items.length === 0) {
@@ -122,7 +125,9 @@ export async function POST(request: NextRequest) {
       expectedDeliveryDate: validatedData.expectedDeliveryDate ? new Date(validatedData.expectedDeliveryDate) : undefined,
     }
 
+    console.log('Creating shipment with data:', JSON.stringify(shipmentData, null, 2))
     const shipment = await ShipmentService.createShipment(shipmentData)
+    console.log('Shipment created successfully:', shipment.id)
     
     return NextResponse.json({ 
       success: true, 
@@ -131,9 +136,19 @@ export async function POST(request: NextRequest) {
     })
   } catch (error: any) {
     console.error("Error creating shipment:", error)
+    console.error("Error stack:", error.stack)
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ success: false, error: error.issues[0].message }, { status: 400 })
+      console.error("Zod validation errors:", JSON.stringify(error.issues, null, 2))
+      return NextResponse.json({ 
+        success: false, 
+        error: error.issues[0].message,
+        details: error.issues 
+      }, { status: 400 })
     }
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+    return NextResponse.json({ 
+      success: false, 
+      error: error.message || "Bilinmeyen hata",
+      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
+    }, { status: 500 })
   }
 }

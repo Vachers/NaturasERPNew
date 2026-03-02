@@ -293,7 +293,11 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
         toast.success("Sevkiyat başarıyla oluşturuldu")
         router.push("/dashboard/shipment")
       } else {
+        console.error("API Error:", data)
         toast.error(data.error || "Sevkiyat oluşturulamadı")
+        if (data.details) {
+          console.error("Validation details:", data.details)
+        }
       }
     } catch (error) {
       console.error("Save error:", error)
