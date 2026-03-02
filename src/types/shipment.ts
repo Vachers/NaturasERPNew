@@ -128,6 +128,7 @@ export interface VehicleInfo {
   trailerPlate?: string
   driverFullName?: string
   driverIdNumber?: string
+  driverPhone?: string
 }
 
 export interface VehicleRecord {
@@ -136,6 +137,7 @@ export interface VehicleRecord {
   trailerPlate?: string
   driverFullName?: string
   driverIdNumber?: string
+  driverPhone?: string
   createdAt: string
   updatedAt: string
 }
