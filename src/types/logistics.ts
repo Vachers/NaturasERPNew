@@ -18,6 +18,77 @@ export type PaymentMethod =
   | 'CREDIT_CARD' // Kredi Kartı
   | 'PROMISSORY_NOTE' // Senet
 
+export type LicenseType = 'B' | 'C' | 'CE' | 'D' | 'DE'
+
+// =====================================================
+// ŞOFÖRLER
+// =====================================================
+
+export interface LogisticsDriver {
+  id: string
+  logisticsCompanyId: string | null
+  
+  // Kişisel Bilgiler
+  fullName: string
+  idNumber: string | null // TC Kimlik No
+  phone: string
+  phoneSecondary: string | null
+  email: string | null
+  address: string | null
+  
+  // Ehliyet Bilgileri
+  licenseNumber: string | null
+  licenseType: LicenseType | null
+  licenseExpiryDate: Date | null
+  
+  // SRC Belgesi
+  srcNumber: string | null
+  srcExpiryDate: Date | null
+  
+  // Çalışma Bilgileri
+  isActive: boolean
+  rating: number // 0-5 yıldız
+  totalTrips: number
+  
+  notes: string | null
+  createdAt: Date
+  updatedAt: Date
+  
+  // Relations
+  logisticsCompany?: LogisticsCompany
+}
+
+export interface CreateLogisticsDriverInput {
+  logisticsCompanyId?: string
+  fullName: string
+  idNumber?: string
+  phone: string
+  phoneSecondary?: string
+  email?: string
+  address?: string
+  licenseNumber?: string
+  licenseType?: LicenseType
+  licenseExpiryDate?: string | Date
+  srcNumber?: string
+  srcExpiryDate?: string | Date
+  notes?: string
+  isActive?: boolean
+}
+
+export interface UpdateLogisticsDriverInput extends Partial<CreateLogisticsDriverInput> {
+  id: string
+  rating?: number
+  totalTrips?: number
+}
+
+export interface LogisticsDriverStats {
+  totalTrips: number
+  totalAmount: number
+  averageRating: number
+  lastTripDate: Date | null
+  companiesWorkedWith: number
+}
+
 // =====================================================
 // NAKLIYE FIRMALARI
 // =====================================================
@@ -93,10 +164,11 @@ export interface LogisticsInvoice {
   paymentMethod: PaymentMethod | null
   
   // Lojistik Detaylar
+  driverId: string | null
   truckPlate: string | null
   trailerPlate: string | null
-  driverName: string | null
-  driverPhone: string | null
+  driverName: string | null // Deprecated - use driver relation
+  driverPhone: string | null // Deprecated - use driver relation
   
   // Mesafe ve Süre
   distance: number | null // km
@@ -111,6 +183,7 @@ export interface LogisticsInvoice {
   // Relations
   shipment?: any
   logisticsCompany?: LogisticsCompany
+  driver?: LogisticsDriver
   paymentSchedules?: PaymentSchedule[]
 }
 
@@ -127,10 +200,11 @@ export interface CreateLogisticsInvoiceInput {
   dueDate: string | Date
   paymentMethod?: PaymentMethod
   
+  driverId?: string
   truckPlate?: string
   trailerPlate?: string
-  driverName?: string
-  driverPhone?: string
+  driverName?: string // Deprecated
+  driverPhone?: string // Deprecated
   
   distance?: number
   duration?: number
