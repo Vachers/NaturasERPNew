@@ -188,7 +188,8 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
         </Select>
       </div>
 
-      {wizardState.paymentType === "cash_on_delivery" && (
+      {/* Vehicle Info Section - Always show when payment type is selected */}
+      {wizardState.paymentType && (
         <div className="border rounded-lg p-4 space-y-4 bg-gray-50">
           <h4 className="font-semibold">Araç Bilgileri</h4>
           

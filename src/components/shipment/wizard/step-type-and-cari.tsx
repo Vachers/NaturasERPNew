@@ -121,10 +121,6 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
     updateState({ cariId: value })
   }
 
-  const handlePriorityChange = (value: ShipmentPriority) => {
-    updateState({ priority: value })
-  }
-
   const handleProductionChange = (value: string) => {
     setSelectedProduction(value)
     // Store production ID in wizard state (will be added to payload)
@@ -222,29 +218,6 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
             </AlertDescription>
           </Alert>
         )}
-      </div>
-
-      {/* Priority Selection */}
-      <div className="space-y-3">
-        <Label htmlFor="priority" className="text-base font-semibold">Öncelik Seviyesi</Label>
-        <Select
-          value={wizardState.priority}
-          onValueChange={handlePriorityChange}
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="LOW">Düşük</SelectItem>
-            <SelectItem value="NORMAL">Normal</SelectItem>
-            <SelectItem value="HIGH">Yüksek</SelectItem>
-            <SelectItem value="URGENT">Acil</SelectItem>
-            <SelectItem value="CRITICAL">Kritik</SelectItem>
-          </SelectContent>
-        </Select>
-        <p className="text-sm text-gray-500">
-          Acil ve Kritik öncelikli sevkiyatlar otomatik olarak onay sürecine girer
-        </p>
       </div>
 
       {/* Production Order Link (only for GIDEN) */}

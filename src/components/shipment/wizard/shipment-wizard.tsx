@@ -60,7 +60,6 @@ export interface WizardState {
     driverIdNumber?: string
   }
   paymentType: "paid" | "cash_on_delivery"
-  priority: ShipmentPriority
   
   // Step 4: Documents and Cost
   notes?: string
@@ -70,6 +69,8 @@ export interface WizardState {
   taxNumber?: string
   taxOffice?: string
   shippingCost?: number
+  supplierWeighbridge?: number
+  naturasWeighbridge?: number
   costItems: Array<{
     id: string
     costType: string
@@ -102,7 +103,6 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
     destination: "",
     departureDate: "",
     paymentType: "cash_on_delivery",
-    priority: "NORMAL",
     costItems: [],
   })
 
@@ -266,7 +266,8 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
         taxNumber: wizardState.taxNumber,
         taxOffice: wizardState.taxOffice,
         shippingCost: wizardState.shippingCost,
-        priority: wizardState.priority,
+        supplierWeighbridge: wizardState.supplierWeighbridge,
+        naturasWeighbridge: wizardState.naturasWeighbridge,
         notes: wizardState.notes,
         weight: wizardState.weight,
         volume: wizardState.volume,

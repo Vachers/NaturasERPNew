@@ -968,18 +968,61 @@ export async function createShipment(data: any): Promise<any> {
   const client = await getDbClient()
   try {
     await client.query('BEGIN')
-    const codeResult = await client.query(`SELECT COUNT(*) as count FROM shipments WHERE "createdAt" >= date_trunc('year', NOW())`)
-    const yearlyCount = parseInt(codeResult.rows[0].count) + 1
-    const code = `SHP-${new Date().getFullYear()}-${yearlyCount.toString().padStart(5, '0')}`
+    
+    // Generate unique shipment code: SV-YYMMDD-XXX (SV = Sevkiyat, YYMMDD = tarih, XXX = günlük sıra)
+    const today = new Date()
+    const dateStr = today.toISOString().slice(2, 10).replace(/-/g, '') // YYMMDD format
+    const codePrefix = `SV-${dateStr}`
+    
+    const codeResult = await client.query(
+      `SELECT COUNT(*) as count FROM shipments WHERE code LIKE $1`,
+      [`${codePrefix}%`]
+    )
+    const dailyCount = parseInt(codeResult.rows[0].count) + 1
+    const code = `${codePrefix}-${dailyCount.toString().padStart(3, '0')}`
+    
+    // Insert shipment with new fields
     const shipmentResult = await client.query(
-      `INSERT INTO shipments (id, code, type, "cariId", "vehicleId", "departureDate", "arrivalDate",
-        origin, destination, status, weight, volume, cost, notes, priority, "createdAt", "updatedAt")
-       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW()) RETURNING *`,
-      [code, data.type, data.cariId, data.vehicleId || null, data.departureDate, data.arrivalDate || null,
-       data.origin, data.destination, data.status || 'DRAFT', data.weight || null, data.volume || null,
-       data.cost || null, data.notes || null, data.priority || 'NORMAL']
+      `INSERT INTO shipments (
+        id, code, type, "cariId", "departureDate", "arrivalDate",
+        origin, destination, status, notes, 
+        "arrivalWarehouseId", "paymentType",
+        "invoiceNumber", "invoiceTitle", "taxNumber", "taxOffice", "shippingCost",
+        "supplierWeighbridge", "naturasWeighbridge",
+        "truckPlate", "trailerPlate", "driverFullName", "driverIdNumber",
+        "createdAt", "updatedAt"
+      )
+       VALUES (
+        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, NOW(), NOW()
+       ) RETURNING *`,
+      [
+        code, 
+        data.type, 
+        data.cariId, 
+        data.departureDate, 
+        data.arrivalDate || null,
+        data.origin, 
+        data.destination, 
+        data.status || 'PLANNED', 
+        data.notes || null,
+        data.arrivalWarehouseId,
+        data.paymentType || 'cash_on_delivery',
+        data.invoiceNumber || null,
+        data.invoiceTitle || null,
+        data.taxNumber || null,
+        data.taxOffice || null,
+        data.shippingCost || null,
+        data.supplierWeighbridge || null,
+        data.naturasWeighbridge || null,
+        data.vehicleInfo?.truckPlate || null,
+        data.vehicleInfo?.trailerPlate || null,
+        data.vehicleInfo?.driverFullName || null,
+        data.vehicleInfo?.driverIdNumber || null
+      ]
     )
     const shipment = shipmentResult.rows[0]
+    
+    // Insert shipment items
     if (data.items && data.items.length > 0) {
       for (const item of data.items) {
         await client.query(
@@ -989,10 +1032,12 @@ export async function createShipment(data: any): Promise<any> {
         )
       }
     }
+    
     await client.query('COMMIT')
     return shipment
   } catch (error) {
     await client.query('ROLLBACK')
+    console.error('Error creating shipment:', error)
     throw error
   } finally {
     await client.end()

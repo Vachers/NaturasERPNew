@@ -97,17 +97,17 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
 
   return (
     <div className="space-y-6">
-      {/* Invoice Information (if paid by us) */}
+      {/* Invoice Information (if paid by us) - OPTIONAL */}
       {isPaidByUs && (
         <div className="space-y-4 border rounded-lg p-4 bg-yellow-50">
           <div className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-yellow-600" />
-            <h3 className="font-semibold text-lg">Fatura Bilgileri (Zorunlu)</h3>
+            <h3 className="font-semibold text-lg">Fatura Bilgileri (Opsiyonel)</h3>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="invoiceNumber">Fatura No *</Label>
+              <Label htmlFor="invoiceNumber">Fatura No</Label>
               <Input
                 id="invoiceNumber"
                 placeholder="Örn: FT2024001"
@@ -147,7 +147,7 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
             </div>
 
             <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="shippingCost">Nakliye Bedeli (₺) *</Label>
+              <Label htmlFor="shippingCost">Nakliye Bedeli (₺)</Label>
               <Input
                 id="shippingCost"
                 type="number"
@@ -161,7 +161,7 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
           </div>
 
           <div className="bg-yellow-100 border border-yellow-300 rounded p-3 text-sm text-yellow-900">
-            <strong>Uyarı:</strong> Nakliye bedelini siz ödeyeceğiniz için fatura numarası ve nakliye bedeli zorunludur.
+            <strong>Not:</strong> Fatura bilgileri sonradan da girilebilir.
           </div>
         </div>
       )}
@@ -287,46 +287,67 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
         </div>
       </div>
 
-      {/* Additional Information */}
+      {/* Weighbridge Information */}
       <div className="space-y-4">
         <div className="flex items-center gap-2">
           <FileText className="h-5 w-5 text-gray-600" />
-          <h3 className="font-semibold text-lg">Ek Bilgiler</h3>
+          <h3 className="font-semibold text-lg">Kantar Bilgileri</h3>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="weight">Toplam Ağırlık (kg)</Label>
+            <Label htmlFor="supplierWeighbridge">Karşı Kantar (kg)</Label>
             <Input
-              id="weight"
+              id="supplierWeighbridge"
               type="number"
               placeholder="0.00"
-              value={wizardState.weight || ""}
-              onChange={(e) => handleWeightChange(e.target.value)}
+              value={(wizardState as any).supplierWeighbridge || ""}
+              onChange={(e) => updateState({ supplierWeighbridge: parseFloat(e.target.value) || undefined } as any)}
               min="0"
               step="0.01"
             />
+            <span className="text-xs text-gray-500">Tedarikçi kantarında ölçülen ağırlık</span>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="volume">Toplam Hacim (m³)</Label>
+            <Label htmlFor="naturasWeighbridge">Naturas Kantar (kg)</Label>
             <Input
-              id="volume"
+              id="naturasWeighbridge"
               type="number"
               placeholder="0.00"
-              value={wizardState.volume || ""}
-              onChange={(e) => handleVolumeChange(e.target.value)}
+              value={(wizardState as any).naturasWeighbridge || ""}
+              onChange={(e) => updateState({ naturasWeighbridge: parseFloat(e.target.value) || undefined } as any)}
               min="0"
               step="0.01"
             />
+            <span className="text-xs text-gray-500">Naturas kantarında ölçülen ağırlık</span>
           </div>
         </div>
+
+        {/* Show difference if both values exist */}
+        {(wizardState as any).supplierWeighbridge && (wizardState as any).naturasWeighbridge && (
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-blue-900">Kantar Farkı:</span>
+              <span className={`text-lg font-bold ${
+                Math.abs((wizardState as any).supplierWeighbridge - (wizardState as any).naturasWeighbridge) > 50 
+                  ? 'text-red-600' 
+                  : 'text-green-600'
+              }`}>
+                {((wizardState as any).naturasWeighbridge - (wizardState as any).supplierWeighbridge).toFixed(2)} kg
+              </span>
+            </div>
+            {Math.abs((wizardState as any).supplierWeighbridge - (wizardState as any).naturasWeighbridge) > 50 && (
+              <p className="text-xs text-red-600 mt-1">⚠️ Kantar farkı 50 kg'dan fazla!</p>
+            )}
+          </div>
+        )}
 
         <div className="space-y-2">
           <Label htmlFor="notes">Notlar (Opsiyonel)</Label>
           <Textarea
             id="notes"
-            placeholder="Sevkiyat ile ilgili ek notlar, özel talimatlar..."
+            placeholder="Sevkiyat ile ilgili ek notlar, özel talimatlar, kantar farkı açıklaması..."
             value={wizardState.notes || ""}
             onChange={(e) => handleNotesChange(e.target.value)}
             rows={4}

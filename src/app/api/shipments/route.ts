@@ -19,7 +19,7 @@ const createShipmentSchema = z.object({
   logisticCompanyId: z.string().optional().nullable(),
   logisticDriverId: z.string().optional().nullable(),
   logisticVehicleId: z.string().optional().nullable(),
-  priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT", "CRITICAL"]).default("NORMAL"),
+  priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT", "CRITICAL"]).optional().nullable(),
   urgencyLevel: z.enum(["STANDARD", "EXPRESS", "SAME_DAY", "IMMEDIATE"]).default("STANDARD"),
   specialInstructions: z.string().optional().nullable(),
   requiresApproval: z.boolean().default(false),
@@ -42,6 +42,8 @@ const createShipmentSchema = z.object({
   taxOffice: z.string().optional().nullable(),
   invoiceNumber: z.string().optional().nullable(),
   shippingCost: z.number().positive("Nakliye bedeli pozitif olmalıdır").optional().nullable(),
+  supplierWeighbridge: z.number().optional().nullable(),
+  naturasWeighbridge: z.number().optional().nullable(),
   paymentStatus: z.boolean().optional().nullable(),
   templateId: z.string().optional().nullable(),
   productionId: z.string().optional().nullable(),
@@ -56,18 +58,7 @@ const createShipmentSchema = z.object({
     manufacturerName: z.string().optional().nullable(),
     manufacturerCompany: z.string().optional().nullable()
   })).optional()
-}).refine(
-  (data) => {
-    if (data.paymentType === "paid" && !data.invoiceNumber) {
-      return false
-    }
-    return true
-  },
-  {
-    message: "Ödemeli sevkiyatlarda fatura numarası zorunludur",
-    path: ["invoiceNumber"]
-  }
-)
+})
 
 // GET: Fetch shipments with filters
 export async function GET(request: NextRequest) {

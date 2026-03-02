@@ -80,6 +80,8 @@ export interface CreateShipmentInput {
   taxNumber?: string
   taxOffice?: string
   shippingCost?: number
+  supplierWeighbridge?: number
+  naturasWeighbridge?: number
   logisticCompanyId?: string
   logisticDriverId?: string
   logisticVehicleId?: string

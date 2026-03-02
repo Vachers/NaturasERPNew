@@ -63,20 +63,6 @@ export default function StepSummary({ wizardState, onEditStep }: StepSummaryProp
                 </Badge>
               </div>
             </div>
-            <div>
-              <span className="text-sm text-gray-500">Öncelik:</span>
-              <div className="font-medium">
-                <Badge 
-                  variant={
-                    wizardState.priority === "CRITICAL" || wizardState.priority === "URGENT" 
-                      ? "destructive" 
-                      : "outline"
-                  }
-                >
-                  {priorityLabels[wizardState.priority] || wizardState.priority}
-                </Badge>
-              </div>
-            </div>
           </div>
           <div>
             <span className="text-sm text-gray-500">
@@ -262,11 +248,6 @@ export default function StepSummary({ wizardState, onEditStep }: StepSummaryProp
               <p className="font-medium text-green-900">Sevkiyat oluşturmaya hazır</p>
               <p className="text-sm text-green-700 mt-1">
                 Tüm bilgileri kontrol ettiyseniz, "Kaydet" butonuna tıklayarak sevkiyatı oluşturabilirsiniz.
-                {(wizardState.priority === "URGENT" || wizardState.priority === "CRITICAL") && (
-                  <span className="block mt-1 font-medium">
-                    ⚠️ Bu sevkiyat öncelik seviyesi nedeniyle otomatik olarak onay sürecine girecektir.
-                  </span>
-                )}
               </p>
             </div>
           </div>
