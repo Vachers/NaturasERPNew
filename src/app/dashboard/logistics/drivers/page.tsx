@@ -220,7 +220,7 @@ export default function DriversPage() {
                       <TableCell>
                         <div className="flex items-center gap-1">
                           <Award className="h-4 w-4 text-yellow-500" />
-                          <span className="font-medium">{parseFloat(driver.rating || '0').toFixed(1)}</span>
+                          <span className="font-medium">{parseFloat(driver.rating?.toString() || '0').toFixed(1)}</span>
                         </div>
                       </TableCell>
                       <TableCell>
