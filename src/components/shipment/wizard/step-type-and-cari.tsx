@@ -126,9 +126,10 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
   }
 
   const handleProductionChange = (value: string) => {
-    setSelectedProduction(value)
+    const productionId = value === "none" ? "" : value
+    setSelectedProduction(productionId)
     // Store production ID in wizard state (will be added to payload)
-    updateState({ productionId: value || undefined } as any)
+    updateState({ productionId: productionId || undefined } as any)
   }
 
   const filteredCariOptions = cariOptions.filter(cari =>
@@ -231,14 +232,14 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
             Üretim Emri Bağlantısı (Opsiyonel)
           </Label>
           <Select
-            value={selectedProduction}
+            value={selectedProduction || "none"}
             onValueChange={handleProductionChange}
           >
             <SelectTrigger>
               <SelectValue placeholder="Üretim emri seçin (opsiyonel)" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">Bağlantı yok</SelectItem>
+              <SelectItem value="none">Bağlantı yok</SelectItem>
               {productionOrders.map((order) => (
                 <SelectItem key={order.id} value={order.id}>
                   {order.code} - {order.productName} ({order.status})
