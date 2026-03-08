@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDbClient } from "@/lib/db-direct";
 
-// GET /api/production - Üretim kayıtlarını getir
+// GET /api/production - Üretim kayıtlarını getir (YENİ SİSTEM)
 export async function GET(req: NextRequest) {
   const client = await getDbClient();
   
@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
     const page = parseInt(searchParams.get("page") || "1");
     const pageSize = parseInt(searchParams.get("pageSize") || "50");
     const status = searchParams.get("status");
-    const productId = searchParams.get("productId");
+    const materialId = searchParams.get("materialId");
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
     const search = searchParams.get("search") || "";
@@ -25,9 +25,12 @@ export async function GET(req: NextRequest) {
       paramIndex++;
     }
     
-    if (productId) {
-      conditions.push(`p."productId" = $${paramIndex}`);
-      values.push(productId);
+    if (materialId) {
+      conditions.push(`EXISTS (
+        SELECT 1 FROM production_materials pm 
+        WHERE pm."productionId" = p.id AND pm."materialId" = $${paramIndex}
+      )`);
+      values.push(materialId);
       paramIndex++;
     }
     
@@ -41,7 +44,7 @@ export async function GET(req: NextRequest) {
       conditions.push(`(
         p.code ILIKE $${paramIndex} OR 
         p.notes ILIKE $${paramIndex} OR 
-        prod.name ILIKE $${paramIndex}
+        p."outputProductName" ILIKE $${paramIndex}
       )`);
       values.push(`%${search}%`);
       paramIndex++;
@@ -49,18 +52,31 @@ export async function GET(req: NextRequest) {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    // Get productions
+    // Get productions with materials
     const query = `
       SELECT 
         p.*,
-        json_build_object(
-          'code', prod.code,
-          'name', prod.name,
-          'unit', prod.unit
-        ) as product
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'id', pm.id,
+              'materialId', pm."materialId",
+              'materialName', prod.name,
+              'materialCode', prod.code,
+              'quantity', pm.quantity,
+              'unit', pm.unit,
+              'labValues', pm."labValues",
+              'lotNumber', pm."lotNumber",
+              'supplierName', pm."supplierName"
+            )
+          ) FILTER (WHERE pm.id IS NOT NULL),
+          '[]'::json
+        ) as materials
       FROM productions p
-      LEFT JOIN products prod ON p."productId" = prod.id
+      LEFT JOIN production_materials pm ON p.id = pm."productionId"
+      LEFT JOIN products prod ON pm."materialId" = prod.id
       ${whereClause}
+      GROUP BY p.id
       ORDER BY p."createdAt" DESC
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
     `;
@@ -70,15 +86,15 @@ export async function GET(req: NextRequest) {
     const productions = result.rows;
 
     // Get total count
-    const countQuery = `SELECT COUNT(*) as count FROM productions p LEFT JOIN products prod ON p."productId" = prod.id ${whereClause}`;
-    const countResult = await client.query(countQuery, values.slice(0, paramIndex - 3));
+    const countQuery = `SELECT COUNT(DISTINCT p.id) as count FROM productions p LEFT JOIN production_materials pm ON p.id = pm."productionId" ${whereClause}`;
+    const countResult = await client.query(countQuery, values.slice(0, paramIndex - 2));
     const totalCount = parseInt(countResult.rows[0].count);
 
     // Get stats
     const statsQuery = `
       SELECT 
-        COALESCE(SUM(quantity), 0) as "totalQuantity",
-        COALESCE(AVG(quantity), 0) as "averageQuantity",
+        COALESCE(SUM("plannedOutputQuantity"), 0) as "totalQuantity",
+        COALESCE(AVG("plannedOutputQuantity"), 0) as "averageQuantity",
         COALESCE(SUM(cost), 0) as "totalCost",
         COALESCE(AVG(cost), 0) as "averageCost",
         COUNT(CASE WHEN status = 'PLANNED' THEN 1 END) as planned,
@@ -86,10 +102,9 @@ export async function GET(req: NextRequest) {
         COUNT(CASE WHEN status = 'COMPLETED' THEN 1 END) as completed,
         COUNT(CASE WHEN status = 'CANCELLED' THEN 1 END) as cancelled
       FROM productions p
-      LEFT JOIN products prod ON p."productId" = prod.id
       ${whereClause}
     `;
-    const statsResult = await client.query(statsQuery, values.slice(0, paramIndex - 3));
+    const statsResult = await client.query(statsQuery, values.slice(0, paramIndex - 2));
     const stats = statsResult.rows[0];
 
     await client.end();
@@ -127,7 +142,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST /api/production - Yeni üretim kaydı oluştur
+// POST /api/production - Yeni üretim kaydı oluştur (YENİ SİSTEM)
 export async function POST(req: NextRequest) {
   const client = await getDbClient();
   
@@ -135,43 +150,51 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { 
       code,
-      productId,
-      quantity,
+      automationRecipeId,
+      outputProductName,
+      plannedOutputQuantity,
+      materials = [],
       plannedDate,
-      startDate,
-      endDate,
-      cost,
-      notes,
-      materials = []
+      operatorName,
+      notes
     } = body;
 
-    // Kod benzersizliği kontrolü
-    if (code) {
-      const existingResult = await client.query(
-        'SELECT id FROM productions WHERE code = $1',
-        [code]
-      );
-      if (existingResult.rows.length > 0) {
-        await client.end();
-        return NextResponse.json(
-          { success: false, error: 'Bu üretim kodu zaten kullanılıyor' },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Ürün kontrolü
-    const productResult = await client.query(
-      'SELECT id FROM products WHERE id = $1',
-      [productId]
-    );
-
-    if (productResult.rows.length === 0) {
+    // Validation
+    if (!outputProductName || !plannedOutputQuantity || materials.length === 0) {
       await client.end();
       return NextResponse.json(
-        { success: false, error: 'Ürün bulunamadı' },
-        { status: 404 }
+        { success: false, error: 'Çıktı ürün adı, miktar ve en az bir girdi malzeme gereklidir' },
+        { status: 400 }
       );
+    }
+
+    // Kod benzersizliği kontrolü
+    const generatedCode = code || `PRD-${Date.now()}`;
+    const existingResult = await client.query(
+      'SELECT id FROM productions WHERE code = $1',
+      [generatedCode]
+    );
+    if (existingResult.rows.length > 0) {
+      await client.end();
+      return NextResponse.json(
+        { success: false, error: 'Bu üretim kodu zaten kullanılıyor' },
+        { status: 400 }
+      );
+    }
+
+    // Malzeme kontrolü
+    for (const material of materials) {
+      const materialResult = await client.query(
+        'SELECT id, name FROM products WHERE id = $1',
+        [material.materialId]
+      );
+      if (materialResult.rows.length === 0) {
+        await client.end();
+        return NextResponse.json(
+          { success: false, error: `Malzeme bulunamadı: ${material.materialId}` },
+          { status: 404 }
+        );
+      }
     }
 
     // Transaction başlat
@@ -181,46 +204,68 @@ export async function POST(req: NextRequest) {
       // Üretim kaydını oluştur
       const productionResult = await client.query(
         `INSERT INTO productions (
-          code, "productId", quantity, "plannedDate", "startDate", "endDate",
-          cost, notes, status, "createdAt", "updatedAt"
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PLANNED', NOW(), NOW())
+          code, "automationRecipeId", "outputProductName", "plannedOutputQuantity",
+          "plannedDate", "operatorName", notes, status, "createdAt", "updatedAt"
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'PLANNED', NOW(), NOW())
         RETURNING *`,
         [
-          code || `PROD-${Date.now()}`,
-          productId,
-          parseFloat(quantity),
+          generatedCode,
+          automationRecipeId || null,
+          outputProductName,
+          parseFloat(plannedOutputQuantity),
           new Date(plannedDate),
-          startDate ? new Date(startDate) : null,
-          endDate ? new Date(endDate) : null,
-          cost ? parseFloat(cost) : null,
-          notes
+          operatorName || null,
+          notes || null
         ]
       );
 
       const production = productionResult.rows[0];
 
       // Malzemeleri ekle
-      if (materials.length > 0) {
-        for (const material of materials) {
-          await client.query(
-            `INSERT INTO production_materials (
-              "productionId", "materialId", quantity, unit, "createdAt", "updatedAt"
-            ) VALUES ($1, $2, $3, $4, NOW(), NOW())`,
-            [production.id, material.materialId, parseFloat(material.quantity), material.unit]
-          );
-        }
+      for (const material of materials) {
+        await client.query(
+          `INSERT INTO production_materials (
+            "productionId", "materialId", quantity, unit, "labValues", "lotNumber", "supplierName"
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            production.id,
+            material.materialId,
+            parseFloat(material.quantity),
+            material.unit,
+            material.labValues ? JSON.stringify(material.labValues) : null,
+            material.lotNumber || null,
+            material.supplierName || null
+          ]
+        );
       }
 
       await client.query('COMMIT');
 
-      // Get full data with product
+      // Get full data with materials
       const fullDataResult = await client.query(
         `SELECT 
           p.*,
-          json_build_object('code', prod.code, 'name', prod.name, 'unit', prod.unit) as product
+          COALESCE(
+            json_agg(
+              json_build_object(
+                'id', pm.id,
+                'materialId', pm."materialId",
+                'materialName', prod.name,
+                'materialCode', prod.code,
+                'quantity', pm.quantity,
+                'unit', pm.unit,
+                'labValues', pm."labValues",
+                'lotNumber', pm."lotNumber",
+                'supplierName', pm."supplierName"
+              )
+            ) FILTER (WHERE pm.id IS NOT NULL),
+            '[]'::json
+          ) as materials
         FROM productions p
-        LEFT JOIN products prod ON p."productId" = prod.id
-        WHERE p.id = $1`,
+        LEFT JOIN production_materials pm ON p.id = pm."productionId"
+        LEFT JOIN products prod ON pm."materialId" = prod.id
+        WHERE p.id = $1
+        GROUP BY p.id`,
         [production.id]
       );
 
