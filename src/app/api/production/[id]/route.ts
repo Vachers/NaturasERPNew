@@ -4,12 +4,12 @@ import { getDbClient } from "@/lib/db-direct";
 // GET /api/production/[id] - Tek üretim kaydını getir
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const client = await getDbClient();
   
   try {
-    const { id } = params;
+    const { id } = await params;
 
     const result = await client.query(
       `SELECT 
@@ -65,12 +65,12 @@ export async function GET(
 // PUT /api/production/[id] - Üretim kaydını güncelle
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const client = await getDbClient();
   
   try {
-    const { id } = params;
+    const { id } = await params;
     const body = await req.json();
     const {
       status,
@@ -241,12 +241,12 @@ export async function PUT(
 // DELETE /api/production/[id] - Üretim kaydını sil
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const client = await getDbClient();
   
   try {
-    const { id } = params;
+    const { id } = await params;
 
     // Check if production exists
     const existingResult = await client.query(
