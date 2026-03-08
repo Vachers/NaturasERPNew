@@ -56,10 +56,8 @@ const sidebarItems: MenuItem[] = [
   {
     title: "Üretim", href: "/dashboard/production", icon: Factory,
     children: [
-      { title: "Üretim Özet", href: "/dashboard/production/summary" },
-      { title: "Üretim Planı", href: "/dashboard/production/planning" },
-      { title: "Hareketler", href: "/dashboard/production/movements" },
-      { title: "Reçeteler", href: "/dashboard/production/recipes" },
+      { title: "Üretim Listesi", href: "/dashboard/production" },
+      { title: "Yeni Üretim", href: "/dashboard/production/new" },
     ],
   },
   {
