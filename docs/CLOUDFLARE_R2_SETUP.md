@@ -15,14 +15,13 @@
 5. Location: **Automatic** (en yakın bölgeyi otomatik seçer)
 6. **Create bucket** butonuna tıkla
 
-### Adım 3: Public Access Ayarla
-1. Oluşturduğun bucket'a tıkla
-2. **Settings** sekmesine git
-3. **Public Access** bölümünde **Allow Access** butonuna tıkla
-4. **Custom Domain** ekle (opsiyonel):
-   - Eğer kendi domain'in varsa: `cdn.yourdomain.com` gibi bir subdomain ekle
-   - Yoksa: Cloudflare'in verdiği `*.r2.dev` domain'ini kullan
-5. Public URL'i not al (örnek: `https://pub-xxxxx.r2.dev`)
+### Adım 3: Bucket Hazır (Public Access Gerekmez)
+Bucket'ın oluşturuldu ve kullanıma hazır! Public access açmana gerek yok çünkü sistem **Signed URLs** kullanacak. Bu daha güvenli bir yöntem ve Cloudflare'in önerdiği yaklaşım.
+
+**Signed URLs nedir?**
+- Her dosya için geçici, güvenli bir URL oluşturulur
+- URL'ler 7 gün geçerlidir
+- Bucket private kalır, sadece yetkili kişiler erişebilir
 
 ### Adım 4: API Token Oluştur
 1. Cloudflare Dashboard'da **R2** sekmesine git
@@ -47,14 +46,13 @@ Vercel'de environment variables ekle:
 1. Vercel Dashboard'a git: https://vercel.com/dashboard
 2. Projenizi seç
 3. **Settings** → **Environment Variables** sekmesine git
-4. Şu değişkenleri ekle:
+4. Şu 4 değişkeni ekle:
 
 ```
 CLOUDFLARE_R2_ACCOUNT_ID=your_account_id
 CLOUDFLARE_R2_ACCESS_KEY_ID=your_access_key_id
 CLOUDFLARE_R2_SECRET_ACCESS_KEY=your_secret_access_key
 CLOUDFLARE_R2_BUCKET_NAME=paretoerp-files
-CLOUDFLARE_R2_PUBLIC_URL=https://pub-xxxxx.r2.dev
 ```
 
 5. Her değişken için **Production**, **Preview**, ve **Development** ortamlarını seç
@@ -69,7 +67,6 @@ CLOUDFLARE_R2_ACCOUNT_ID=your_account_id
 CLOUDFLARE_R2_ACCESS_KEY_ID=your_access_key_id
 CLOUDFLARE_R2_SECRET_ACCESS_KEY=your_secret_access_key
 CLOUDFLARE_R2_BUCKET_NAME=paretoerp-files
-CLOUDFLARE_R2_PUBLIC_URL=https://pub-xxxxx.r2.dev
 ```
 
 ## 4. NPM Paketlerini Yükle
@@ -116,7 +113,7 @@ const response = await fetch('/api/upload', {
 });
 
 const result = await response.json();
-// result.data.url → Dosyanın public URL'i
+// result.data.url → Dosyanın signed URL'i (7 gün geçerli)
 // result.data.key → Dosyanın R2'deki key'i (silmek için gerekli)
 
 // Delete
@@ -138,6 +135,13 @@ paretoerp-files/
 ├── current-accounts/   # Cari hesap belgeleri
 └── avatars/           # Kullanıcı avatarları
 ```
+
+## 7. Signed URLs Hakkında
+
+- Dosyalar yüklendiğinde otomatik olarak 7 günlük signed URL oluşturulur
+- URL'ler database'e kaydedilir
+- 7 gün sonra URL expire olur, yeni URL almak için API'yi tekrar çağırabilirsin
+- Bucket private kalır, sadece signed URL ile erişim mümkün
 
 ## Maliyet Tahmini
 

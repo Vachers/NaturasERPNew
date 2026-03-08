@@ -23,9 +23,10 @@
 - Location: Automatic
 - Create bucket
 
-**c) Public Access aç:**
-- Bucket'a tıkla → Settings → Public Access → Allow Access
-- Public URL'i kopyala (örnek: `https://pub-xxxxx.r2.dev`)
+**c) Bucket Hazır:**
+- Public access açmana gerek yok
+- Sistem signed URLs kullanacak (daha güvenli)
+- Bucket private kalacak
 
 **d) API Token oluştur:**
 - R2 → Manage R2 API Tokens → Create API Token
@@ -50,7 +51,6 @@ CLOUDFLARE_R2_ACCOUNT_ID=<Account ID'nizi buraya>
 CLOUDFLARE_R2_ACCESS_KEY_ID=<Access Key ID'nizi buraya>
 CLOUDFLARE_R2_SECRET_ACCESS_KEY=<Secret Access Key'inizi buraya>
 CLOUDFLARE_R2_BUCKET_NAME=paretoerp-files
-CLOUDFLARE_R2_PUBLIC_URL=<Public URL'inizi buraya (https://pub-xxxxx.r2.dev)>
 ```
 
 ### 3. Local Development için .env.local Güncelle
@@ -62,7 +62,6 @@ CLOUDFLARE_R2_ACCOUNT_ID=your_account_id
 CLOUDFLARE_R2_ACCESS_KEY_ID=your_access_key_id
 CLOUDFLARE_R2_SECRET_ACCESS_KEY=your_secret_access_key
 CLOUDFLARE_R2_BUCKET_NAME=paretoerp-files
-CLOUDFLARE_R2_PUBLIC_URL=https://pub-xxxxx.r2.dev
 ```
 
 ### 4. GitHub'a Push ve Deploy
