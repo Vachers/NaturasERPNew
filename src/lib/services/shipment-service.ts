@@ -1285,6 +1285,8 @@ export async function deleteShipment(id: string): Promise<void> {
     const shipmentResult = await client.query('SELECT * FROM shipments WHERE id = $1', [id])
     if (shipmentResult.rows.length === 0) throw new Error('Sevkiyat bulunamadı')
     
+    const shipment = shipmentResult.rows[0]
+    
     // Delete related records first (to avoid foreign key constraints)
     await client.query('DELETE FROM shipment_audit_logs WHERE "shipmentId" = $1', [id])
     await client.query('DELETE FROM shipment_trackings WHERE "shipmentId" = $1', [id])
@@ -1295,6 +1297,12 @@ export async function deleteShipment(id: string): Promise<void> {
     await client.query('DELETE FROM stock_reservations WHERE "shipmentId" = $1', [id])
     await client.query('DELETE FROM stock_movements WHERE "shipmentId" = $1', [id])
     await client.query('DELETE FROM shipment_items WHERE "shipmentId" = $1', [id])
+    
+    // Delete cari movements (borç/alacak hareketleri) - reference field contains shipment code
+    await client.query('DELETE FROM cari_movements WHERE reference = $1', [shipment.code])
+    
+    // Delete account activities - referenceId contains shipment id
+    await client.query('DELETE FROM account_activities WHERE "referenceId" = $1 AND "referenceType" = $2', [id, 'SHIPMENT'])
     
     // Delete the shipment itself
     await client.query('DELETE FROM shipments WHERE id = $1', [id])
