@@ -15,9 +15,12 @@ export async function GET(request: NextRequest) {
       SELECT 
         d.*,
         lc.name as company_name,
-        lc.code as company_code
+        lc.code as company_code,
+        COALESCE(AVG(s.driver_rating), 0) as rating,
+        COUNT(DISTINCT s.id) as total_trips
       FROM logistics_drivers d
       LEFT JOIN logistics_companies lc ON d.logistics_company_id = lc.id
+      LEFT JOIN shipments s ON d.id = s.driver_id
       WHERE 1=1
     `
     const params: any[] = []
@@ -47,7 +50,7 @@ export async function GET(request: NextRequest) {
       paramIndex++
     }
     
-    query += ` ORDER BY d.full_name ASC`
+    query += ` GROUP BY d.id, lc.name, lc.code ORDER BY d.full_name ASC`
     
     const result = await client.query(query, params)
     
@@ -55,26 +58,28 @@ export async function GET(request: NextRequest) {
       success: true,
       data: result.rows.map(row => ({
         id: row.id,
-        logisticsCompanyId: row.logistics_company_id,
-        fullName: row.full_name,
-        idNumber: row.id_number,
+        logistics_company_id: row.logistics_company_id,
+        full_name: row.full_name,
+        id_number: row.id_number,
         phone: row.phone,
-        phoneSecondary: row.phone_secondary,
+        phone_secondary: row.phone_secondary,
         email: row.email,
         address: row.address,
-        licenseNumber: row.license_number,
-        licenseType: row.license_type,
-        licenseExpiryDate: row.license_expiry_date,
-        srcNumber: row.src_number,
-        srcExpiryDate: row.src_expiry_date,
-        truckPlate: row.truck_plate,
-        trailerPlate: row.trailer_plate,
+        license_number: row.license_number,
+        license_type: row.license_type,
+        license_expiry_date: row.license_expiry_date,
+        src_number: row.src_number,
+        src_expiry_date: row.src_expiry_date,
+        truck_plate: row.truck_plate,
+        trailer_plate: row.trailer_plate,
         notes: row.notes,
-        isActive: row.is_active,
-        companyName: row.company_name,
-        companyCode: row.company_code,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at
+        is_active: row.is_active,
+        company_name: row.company_name,
+        company_code: row.company_code,
+        rating: parseFloat(row.rating) || 0,
+        total_trips: parseInt(row.total_trips) || 0,
+        created_at: row.created_at,
+        updated_at: row.updated_at
       }))
     })
   } catch (error: any) {
