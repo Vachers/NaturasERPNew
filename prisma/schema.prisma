@@ -1296,6 +1296,14 @@ model cariler {
   account_relationships_from  account_relationships[] @relation("FromAccount")
   account_relationships_to    account_relationships[] @relation("ToAccount")
   account_activities      account_activities[]
+  
+  // Accounting module relations
+  accountingTransactions  Transaction[]       @relation("AccountingTransactions")
+  accountingInvoices      Invoice[]           @relation("AccountingInvoices")
+  accountingChecks        Check[]             @relation("AccountingChecks")
+  accountingNotes         PromissoryNote[]    @relation("AccountingNotes")
+  accountingPaymentPlans  PaymentPlan[]       @relation("AccountingPaymentPlans")
+  accountingReceipts      Receipt[]           @relation("AccountingReceipts")
 }
 
 model playing_with_neon {
@@ -3838,4 +3846,1217 @@ model ShipmentDocument {
 
   @@index([shipmentId])
   @@map("shipment_documents")
+}
+
+// ===================================================================
+// ADVANCED ACCOUNTING MODULE - MODELS
+// ===================================================================
+
+// 1. Transaction (Ana İşlem Tablosu)
+model Transaction {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  type                  TransactionType
+  category              TransactionCategory
+  
+  // Tutar bilgileri
+  amount                Float
+  currency              String              @default("TRY")
+  exchangeRate          Float?              @default(1.0)
+  amountInTRY           Float
+  
+  // Tarih bilgileri
+  transactionDate       DateTime            @default(now())
+  dueDate               DateTime?
+  paidDate              DateTime?
+  
+  // İlişkili hesaplar
+  currentAccountId      String?
+  bankAccountId         String?
+  costCenterId          String?
+  
+  // Ödeme bilgileri
+  paymentMethod         PaymentMethod?
+  paymentStatus         PaymentStatus       @default(PENDING)
+  
+  // Döküman bilgileri
+  documentType          DocumentType?
+  documentNumber        String?
+  documentDate          DateTime?
+  invoiceId             String?
+  
+  // Açıklama ve referans
+  description           String
+  reference             String?
+  notes                 String?
+  
+  // Onay süreci
+  requiresApproval      Boolean             @default(false)
+  approvalStatus        ApprovalStatus      @default(PENDING)
+  
+  // Entegrasyon
+  sourceModule          String?
+  sourceId              String?
+  isAutomatic           Boolean             @default(false)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdBy             String
+  updatedBy             String?
+  
+  // İlişkiler
+  currentAccount        cariler?            @relation("AccountingTransactions", fields: [currentAccountId], references: [id])
+  bankAccount           BankAccount?        @relation(fields: [bankAccountId], references: [id])
+  costCenter            CostCenter?         @relation(fields: [costCenterId], references: [id])
+  invoice               Invoice?            @relation(fields: [invoiceId], references: [id])
+  
+  approvals             Approval[]
+  taxRecords            TaxRecord[]
+  attachments           TransactionAttachment[]
+  auditLogs             TransactionAuditLog[]
+  
+  @@map("transactions")
+}
+
+// 2. BankAccount (Banka Hesabı)
+model BankAccount {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  name                  String
+  
+  // Banka bilgileri
+  bankName              String
+  branchName            String?
+  branchCode            String?
+  accountNumber         String
+  iban                  String?
+  swift                 String?
+  
+  // Hesap bilgileri
+  accountType           BankAccountType     @default(CHECKING)
+  currency              String              @default("TRY")
+  currentBalance        Float               @default(0)
+  
+  // Durum
+  isActive              Boolean             @default(true)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  // İlişkiler
+  transactions          Transaction[]
+  bankMovements         BankMovement[]
+  bankTransfersFrom     BankTransfer[]      @relation("FromAccount")
+  bankTransfersTo       BankTransfer[]      @relation("ToAccount")
+  reconciliations       BankReconciliation[]
+  taxPayments           TaxPayment[]
+  checks                Check[]
+  promissoryNotes       PromissoryNote[]
+  creditCardPayments    CreditCardPayment[]
+  
+  @@map("bank_accounts")
+}
+
+// 3. BankMovement (Banka Hareketi)
+model BankMovement {
+  id                    String              @id @default(cuid())
+  bankAccountId         String
+  
+  // Hareket bilgileri
+  type                  BankMovementType
+  amount                Float
+  date                  DateTime
+  valueDate             DateTime?
+  
+  // Açıklama
+  description           String
+  reference             String?
+  
+  // Eşleştirme
+  transactionId         String?
+  isMatched             Boolean             @default(false)
+  matchedAt             DateTime?
+  matchedBy             String?
+  
+  // Mutabakat
+  reconciliationId      String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  // İlişkiler
+  bankAccount           BankAccount         @relation(fields: [bankAccountId], references: [id])
+  reconciliation        BankReconciliation? @relation(fields: [reconciliationId], references: [id])
+  
+  @@map("bank_movements")
+}
+
+// 4. BankTransfer (Banka Transferi)
+model BankTransfer {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  
+  // Transfer bilgileri
+  fromAccountId         String
+  toAccountId           String
+  amount                Float
+  transferDate          DateTime            @default(now())
+  
+  // Açıklama
+  description           String
+  reference             String?
+  
+  // Durum
+  status                TransferStatus      @default(PENDING)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdBy             String
+  
+  // İlişkiler
+  fromAccount           BankAccount         @relation("FromAccount", fields: [fromAccountId], references: [id])
+  toAccount             BankAccount         @relation("ToAccount", fields: [toAccountId], references: [id])
+  
+  @@map("bank_transfers")
+}
+
+// 5. BankReconciliation (Banka Mutabakat)
+model BankReconciliation {
+  id                    String              @id @default(cuid())
+  bankAccountId         String
+  
+  // Dönem bilgileri
+  periodStart           DateTime
+  periodEnd             DateTime
+  
+  // Bakiye bilgileri
+  openingBalance        Float
+  closingBalance        Float
+  systemBalance         Float
+  difference            Float
+  
+  // Durum
+  status                ReconciliationStatus @default(IN_PROGRESS)
+  
+  // İstatistikler
+  totalMatched          Int                 @default(0)
+  totalUnmatched        Int                 @default(0)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  completedAt           DateTime?
+  completedBy           String?
+  
+  // İlişkiler
+  bankAccount           BankAccount         @relation(fields: [bankAccountId], references: [id])
+  movements             BankMovement[]
+  
+  @@map("bank_reconciliations")
+}
+
+// 6. Invoice (Fatura)
+model Invoice {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  type                  InvoiceType
+  
+  // Fatura bilgileri
+  invoiceNumber         String
+  invoiceDate           DateTime
+  dueDate               DateTime?
+  
+  // Cari hesap
+  currentAccountId      String
+  
+  // Tutar bilgileri
+  subtotal              Float
+  vatAmount             Float
+  vatRate               Float               @default(0.20)
+  discountAmount        Float?              @default(0)
+  totalAmount           Float
+  currency              String              @default("TRY")
+  
+  // Ödeme durumu
+  paidAmount            Float               @default(0)
+  remainingAmount       Float
+  status                InvoiceStatus       @default(PENDING)
+  
+  // E-Fatura
+  eInvoiceUUID          String?
+  eInvoiceStatus        String?
+  
+  // Açıklama
+  description           String?
+  notes                 String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdBy             String
+  
+  // İlişkiler
+  currentAccount        cariler             @relation("AccountingInvoices", fields: [currentAccountId], references: [id])
+  items                 InvoiceItem[]
+  transactions          Transaction[]
+  attachments           InvoiceAttachment[]
+  
+  @@map("invoices")
+}
+
+// 7. InvoiceItem (Fatura Kalemi)
+model InvoiceItem {
+  id                    String              @id @default(cuid())
+  invoiceId             String
+  
+  // Ürün/Hizmet bilgileri
+  description           String
+  quantity              Float
+  unit                  String
+  unitPrice             Float
+  
+  // Vergi
+  vatRate               Float               @default(0.20)
+  vatAmount             Float
+  
+  // Toplam
+  totalAmount           Float
+  
+  // İlişkiler
+  invoice               Invoice             @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  
+  @@map("invoice_items")
+}
+
+// 8. TaxRecord (Vergi Kaydı)
+model TaxRecord {
+  id                    String              @id @default(cuid())
+  transactionId         String?
+  
+  // Vergi bilgileri
+  taxType               TaxType
+  taxRate               Float
+  taxBase               Float
+  taxAmount             Float
+  
+  // Dönem
+  period                String              // YYYY-MM format
+  year                  Int
+  month                 Int
+  
+  // Durum
+  status                TaxStatus           @default(CALCULATED)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  // İlişkiler
+  transaction           Transaction?        @relation(fields: [transactionId], references: [id])
+  
+  @@map("tax_records")
+}
+
+// 9. TaxPayment (Vergi Ödemesi)
+model TaxPayment {
+  id                    String              @id @default(cuid())
+  
+  // Vergi bilgileri
+  taxType               TaxType
+  period                String              // YYYY-MM format
+  year                  Int
+  month                 Int
+  
+  // Tutar bilgileri
+  amount                Float
+  paymentDate           DateTime
+  
+  // Ödeme bilgileri
+  paymentMethod         PaymentMethod
+  bankAccountId         String?
+  reference             String?
+  
+  // Açıklama
+  description           String?
+  notes                 String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdBy             String
+  
+  // İlişkiler
+  bankAccount           BankAccount?        @relation(fields: [bankAccountId], references: [id])
+  
+  @@map("tax_payments")
+}
+
+// 10. ExpenseCategory (Gider Kategorisi)
+model ExpenseCategory {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  name                  String
+  
+  // Hiyerarşi
+  parentId              String?
+  level                 Int                 @default(1)
+  path                  String?             // Hierarchical path
+  
+  // Bütçe
+  hasBudget             Boolean             @default(false)
+  
+  // Durum
+  isActive              Boolean             @default(true)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  // İlişkiler
+  parent                ExpenseCategory?    @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children              ExpenseCategory[]   @relation("CategoryHierarchy")
+  budgets               Budget[]
+  
+  @@map("expense_categories")
+}
+
+// 11. CostCenter (Masraf Merkezi)
+model CostCenter {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  name                  String
+  
+  // Hiyerarşi
+  parentId              String?
+  level                 Int                 @default(1)
+  
+  // Yönetici
+  managerId             String?
+  
+  // Durum
+  isActive              Boolean             @default(true)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  // İlişkiler
+  parent                CostCenter?         @relation("CostCenterHierarchy", fields: [parentId], references: [id])
+  children              CostCenter[]        @relation("CostCenterHierarchy")
+  transactions          Transaction[]
+  budgets               Budget[]
+  
+  @@map("cost_centers")
+}
+
+// 12. Budget (Bütçe)
+model Budget {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  name                  String
+  
+  // Dönem
+  periodType            PeriodType
+  year                  Int
+  month                 Int?
+  quarter               Int?
+  startDate             DateTime
+  endDate               DateTime
+  
+  // Kategori ve masraf merkezi
+  categoryId            String?
+  costCenterId          String?
+  
+  // Bütçe tutarları
+  plannedAmount         Float
+  actualAmount          Float               @default(0)
+  remainingAmount       Float
+  utilizationRate       Float               @default(0)
+  
+  // Uyarı eşikleri
+  warningThreshold      Float               @default(0.80)
+  criticalThreshold     Float               @default(1.00)
+  
+  // Durum
+  status                BudgetStatus        @default(ACTIVE)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdBy             String
+  
+  // İlişkiler
+  category              ExpenseCategory?    @relation(fields: [categoryId], references: [id])
+  costCenter            CostCenter?         @relation(fields: [costCenterId], references: [id])
+  alerts                BudgetAlert[]
+  
+  @@map("budgets")
+}
+
+// 13. BudgetAlert (Bütçe Uyarısı)
+model BudgetAlert {
+  id                    String              @id @default(cuid())
+  budgetId              String
+  
+  // Uyarı bilgileri
+  alertType             BudgetAlertType
+  threshold             Float
+  currentUtilization    Float
+  
+  // Durum
+  status                AlertStatus         @default(ACTIVE)
+  acknowledgedAt        DateTime?
+  acknowledgedBy        String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  
+  // İlişkiler
+  budget                Budget              @relation(fields: [budgetId], references: [id])
+  
+  @@map("budget_alerts")
+}
+
+// 14. Check (Çek)
+model Check {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  type                  CheckType
+  
+  // Çek bilgileri
+  serialNumber          String
+  checkNumber           String
+  bankName              String
+  branchName            String?
+  accountNumber         String?
+  
+  // Tutar ve tarih
+  amount                Float
+  currency              String              @default("TRY")
+  issueDate             DateTime
+  dueDate               DateTime
+  
+  // Cari hesap
+  currentAccountId      String
+  
+  // Durum
+  status                CheckStatus         @default(PORTFOLIO)
+  
+  // Tahsilat/Ödeme bilgileri
+  collectionDate        DateTime?
+  collectionBankId      String?
+  
+  // Ciro bilgileri
+  endorsements          String?             // JSON array
+  
+  // Açıklama
+  description           String?
+  notes                 String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdBy             String
+  
+  // İlişkiler
+  currentAccount        cariler             @relation("AccountingChecks", fields: [currentAccountId], references: [id])
+  collectionBank        BankAccount?        @relation(fields: [collectionBankId], references: [id])
+  
+  @@map("checks")
+}
+
+// 15. PromissoryNote (Senet)
+model PromissoryNote {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  type                  NoteType
+  
+  // Senet bilgileri
+  serialNumber          String
+  noteNumber            String
+  
+  // Tutar ve tarih
+  amount                Float
+  currency              String              @default("TRY")
+  issueDate             DateTime
+  dueDate               DateTime
+  
+  // Taraflar
+  drawerName            String              // Keşideci
+  payeeName             String              // Lehtar
+  currentAccountId      String
+  
+  // Durum
+  status                NoteStatus          @default(PORTFOLIO)
+  
+  // Tahsilat/Ödeme bilgileri
+  collectionDate        DateTime?
+  collectionBankId      String?
+  
+  // Ciro bilgileri
+  endorsements          String?             // JSON array
+  
+  // Açıklama
+  description           String?
+  notes                 String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdBy             String
+  
+  // İlişkiler
+  currentAccount        cariler             @relation("AccountingNotes", fields: [currentAccountId], references: [id])
+  collectionBank        BankAccount?        @relation(fields: [collectionBankId], references: [id])
+  
+  @@map("promissory_notes")
+}
+
+// 16. CreditCard (Kredi Kartı)
+model CreditCard {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  name                  String
+  
+  // Kart bilgileri
+  bankName              String
+  cardNumber            String              // Son 4 hane
+  cardType              CreditCardType
+  
+  // Limit bilgileri
+  creditLimit           Float
+  availableLimit        Float
+  usedLimit             Float               @default(0)
+  
+  // Dönem bilgileri
+  statementDay          Int                 // Hesap kesim günü
+  paymentDay            Int                 // Son ödeme günü
+  
+  // Durum
+  isActive              Boolean             @default(true)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  // İlişkiler
+  expenses              CreditCardExpense[]
+  payments              CreditCardPayment[]
+  
+  @@map("credit_cards")
+}
+
+// 17. CreditCardExpense (Kredi Kartı Harcaması)
+model CreditCardExpense {
+  id                    String              @id @default(cuid())
+  creditCardId          String
+  
+  // Harcama bilgileri
+  amount                Float
+  currency              String              @default("TRY")
+  expenseDate           DateTime
+  
+  // Kategori
+  categoryId            String?
+  
+  // Açıklama
+  merchant              String?
+  description           String
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdBy             String
+  
+  // İlişkiler
+  creditCard            CreditCard          @relation(fields: [creditCardId], references: [id])
+  
+  @@map("credit_card_expenses")
+}
+
+// 18. CreditCardPayment (Kredi Kartı Ödemesi)
+model CreditCardPayment {
+  id                    String              @id @default(cuid())
+  creditCardId          String
+  
+  // Ödeme bilgileri
+  amount                Float
+  paymentDate           DateTime
+  
+  // Banka hesabı
+  bankAccountId         String?
+  
+  // Açıklama
+  description           String?
+  reference             String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdBy             String
+  
+  // İlişkiler
+  creditCard            CreditCard          @relation(fields: [creditCardId], references: [id])
+  bankAccount           BankAccount?        @relation(fields: [bankAccountId], references: [id])
+  
+  @@map("credit_card_payments")
+}
+
+// 19. PaymentReminder (Ödeme Hatırlatması)
+model PaymentReminder {
+  id                    String              @id @default(cuid())
+  transactionId         String?
+  invoiceId             String?
+  checkId               String?
+  noteId                String?
+  
+  // Hatırlatma bilgileri
+  reminderType          ReminderType
+  dueDate               DateTime
+  amount                Float
+  
+  // Hatırlatma zamanları
+  firstReminderDate     DateTime
+  secondReminderDate    DateTime?
+  finalReminderDate     DateTime?
+  
+  // Durum
+  status                ReminderStatus      @default(ACTIVE)
+  priority              ReminderPriority    @default(NORMAL)
+  
+  // Bildirim
+  notificationSent      Boolean             @default(false)
+  lastNotificationDate  DateTime?
+  notificationCount     Int                 @default(0)
+  
+  // Erteleme
+  snoozedUntil          DateTime?
+  
+  // Açıklama
+  description           String
+  notes                 String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  @@map("payment_reminders")
+}
+
+// 20. Approval (Onay)
+model Approval {
+  id                    String              @id @default(cuid())
+  transactionId         String
+  
+  // Onay bilgileri
+  level                 Int                 @default(1)
+  requiredLevel         Int
+  
+  // Onaylayıcı
+  approverId            String
+  approverName          String
+  
+  // Durum
+  status                ApprovalStatus
+  
+  // Tarihler
+  submittedAt           DateTime            @default(now())
+  respondedAt           DateTime?
+  
+  // Red nedeni
+  rejectionReason       String?
+  
+  // Açıklama
+  comments              String?
+  
+  // İlişkiler
+  transaction           Transaction         @relation(fields: [transactionId], references: [id])
+  
+  @@map("approvals")
+}
+
+// 21. ApprovalRule (Onay Kuralı)
+model ApprovalRule {
+  id                    String              @id @default(cuid())
+  name                  String
+  
+  // Kural kriterleri
+  transactionType       TransactionType?
+  category              TransactionCategory?
+  minAmount             Float?
+  maxAmount             Float?
+  
+  // Onay seviyeleri
+  requiredLevels        Int                 @default(1)
+  approvers             String              // JSON array of user IDs
+  
+  // Durum
+  isActive              Boolean             @default(true)
+  priority              Int                 @default(1)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  @@map("approval_rules")
+}
+
+// 22. ExchangeRate (Döviz Kuru)
+model ExchangeRate {
+  id                    String              @id @default(cuid())
+  
+  // Döviz bilgileri
+  currency              String
+  date                  DateTime
+  
+  // Kurlar
+  buyRate               Float
+  sellRate              Float
+  averageRate           Float
+  
+  // Kaynak
+  source                RateSource          @default(MANUAL)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  @@unique([currency, date])
+  @@map("exchange_rates")
+}
+
+// 23. PaymentPlan (Ödeme Planı)
+model PaymentPlan {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  
+  // Plan bilgileri
+  totalAmount           Float
+  installmentCount      Int
+  
+  // Cari hesap
+  currentAccountId      String
+  
+  // Durum
+  status                PaymentPlanStatus   @default(ACTIVE)
+  
+  // Açıklama
+  description           String
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdBy             String
+  
+  // İlişkiler
+  currentAccount        cariler             @relation("AccountingPaymentPlans", fields: [currentAccountId], references: [id])
+  installments          PaymentInstallment[]
+  
+  @@map("payment_plans")
+}
+
+// 24. PaymentInstallment (Taksit)
+model PaymentInstallment {
+  id                    String              @id @default(cuid())
+  paymentPlanId         String
+  
+  // Taksit bilgileri
+  installmentNumber     Int
+  amount                Float
+  dueDate               DateTime
+  
+  // Ödeme durumu
+  isPaid                Boolean             @default(false)
+  paidDate              DateTime?
+  paidAmount            Float?
+  transactionId         String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  // İlişkiler
+  paymentPlan           PaymentPlan         @relation(fields: [paymentPlanId], references: [id], onDelete: Cascade)
+  
+  @@map("payment_installments")
+}
+
+// 25. PeriodClosure (Dönem Kapama)
+model PeriodClosure {
+  id                    String              @id @default(cuid())
+  
+  // Dönem bilgileri
+  periodType            PeriodType
+  year                  Int
+  month                 Int?
+  quarter               Int?
+  startDate             DateTime
+  endDate               DateTime
+  
+  // Finansal özetler
+  totalIncome           Float
+  totalExpense          Float
+  netProfit             Float
+  
+  // Durum
+  status                ClosureStatus       @default(OPEN)
+  
+  // Kapama bilgileri
+  closedAt              DateTime?
+  closedBy              String?
+  reopenedAt            DateTime?
+  reopenedBy            String?
+  reopenReason          String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  @@map("period_closures")
+}
+
+// 26. TransactionAuditLog (İşlem Denetim Kaydı)
+model TransactionAuditLog {
+  id                    String              @id @default(cuid())
+  transactionId         String
+  
+  // Aksiyon bilgileri
+  action                AuditAction
+  
+  // Değişiklikler
+  oldValues             String?             // JSON
+  newValues             String?             // JSON
+  
+  // Kullanıcı bilgileri
+  userId                String
+  userName              String
+  ipAddress             String?
+  userAgent             String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  
+  // İlişkiler
+  transaction           Transaction         @relation(fields: [transactionId], references: [id])
+  
+  @@map("transaction_audit_logs")
+}
+
+// 27. TransactionAttachment (İşlem Eki)
+model TransactionAttachment {
+  id                    String              @id @default(cuid())
+  transactionId         String
+  
+  // Dosya bilgileri
+  fileName              String
+  fileType              String
+  fileSize              Int
+  fileUrl               String
+  
+  // Açıklama
+  description           String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  uploadedBy            String
+  
+  // İlişkiler
+  transaction           Transaction         @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  
+  @@map("transaction_attachments")
+}
+
+// 28. InvoiceAttachment (Fatura Eki)
+model InvoiceAttachment {
+  id                    String              @id @default(cuid())
+  invoiceId             String
+  
+  // Dosya bilgileri
+  fileName              String
+  fileType              String
+  fileSize              Int
+  fileUrl               String
+  
+  // Açıklama
+  description           String?
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  uploadedBy            String
+  
+  // İlişkiler
+  invoice               Invoice             @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  
+  @@map("invoice_attachments")
+}
+
+// 29. AccountingSettings (Muhasebe Ayarları)
+model AccountingSettings {
+  id                    String              @id @default(cuid())
+  
+  // Genel ayarlar
+  defaultCurrency       String              @default("TRY")
+  fiscalYearStart       Int                 @default(1)  // Ay (1-12)
+  
+  // KDV ayarları
+  defaultVATRate        Float               @default(0.20)
+  
+  // Onay ayarları
+  approvalEnabled       Boolean             @default(false)
+  approvalThreshold     Float?
+  
+  // Hatırlatma ayarları
+  reminderDaysBefore    Int                 @default(7)
+  reminderEnabled       Boolean             @default(true)
+  
+  // Bütçe ayarları
+  budgetWarningThreshold    Float           @default(0.80)
+  budgetCriticalThreshold   Float           @default(1.00)
+  
+  // Döviz ayarları
+  autoFetchRates        Boolean             @default(true)
+  rateSource            RateSource          @default(TCMB)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  @@map("accounting_settings")
+}
+
+// 30. Receipt (Makbuz)
+model Receipt {
+  id                    String              @id @default(cuid())
+  code                  String              @unique
+  
+  // Makbuz bilgileri
+  receiptNumber         String
+  receiptDate           DateTime            @default(now())
+  
+  // İşlem bilgisi
+  transactionId         String?
+  
+  // Tutar
+  amount                Float
+  currency              String              @default("TRY")
+  
+  // Cari hesap
+  currentAccountId      String
+  
+  // Açıklama
+  description           String
+  
+  // PDF
+  pdfUrl                String?
+  
+  // Durum
+  status                ReceiptStatus       @default(ACTIVE)
+  
+  // Sistem bilgileri
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdBy             String
+  
+  // İlişkiler
+  currentAccount        cariler             @relation("AccountingReceipts", fields: [currentAccountId], references: [id])
+  
+  @@map("receipts")
+}
+
+// ===================================================================
+// ADVANCED ACCOUNTING MODULE - ENUMS
+// ===================================================================
+
+enum TransactionType {
+  INCOMING_PAYMENT      // Gelen ödeme
+  OUTGOING_PAYMENT      // Giden ödeme
+  BANK_TRANSFER         // Banka transferi
+  EXPENSE               // Gider
+  INCOME                // Gelir
+  TAX_PAYMENT           // Vergi ödemesi
+  SALARY_PAYMENT        // Maaş ödemesi
+  ADJUSTMENT            // Düzeltme
+}
+
+enum TransactionCategory {
+  OPERATIONAL           // Operasyonel
+  PERSONNEL             // Personel
+  TAX                   // Vergi
+  INVESTMENT            // Yatırım
+  FINANCING             // Finansman
+  OTHER                 // Diğer
+}
+
+enum PaymentStatus {
+  PENDING               // Beklemede
+  PARTIAL               // Kısmi Ödendi
+  PAID                  // Ödendi
+  CANCELLED             // İptal
+  OVERDUE               // Vadesi Geçmiş
+}
+
+enum BankAccountType {
+  CHECKING              // Vadesiz
+  SAVINGS               // Vadeli
+  CREDIT                // Kredi
+  INVESTMENT            // Yatırım
+}
+
+enum BankMovementType {
+  DEPOSIT               // Yatırma
+  WITHDRAWAL            // Çekme
+  TRANSFER_IN           // Gelen Transfer
+  TRANSFER_OUT          // Giden Transfer
+  FEE                   // Masraf
+  INTEREST              // Faiz
+  OTHER                 // Diğer
+}
+
+enum TransferStatus {
+  PENDING               // Beklemede
+  COMPLETED             // Tamamlandı
+  CANCELLED             // İptal
+}
+
+enum ReconciliationStatus {
+  IN_PROGRESS           // Devam Ediyor
+  COMPLETED             // Tamamlandı
+  REVIEWED              // Gözden Geçirildi
+}
+
+enum InvoiceType {
+  SALES                 // Satış Faturası
+  PURCHASE              // Alış Faturası
+  RETURN                // İade Faturası
+  PROFORMA              // Proforma Fatura
+}
+
+enum InvoiceStatus {
+  PENDING               // Beklemede
+  PARTIAL               // Kısmi Ödendi
+  PAID                  // Ödendi
+  OVERDUE               // Vadesi Geçmiş
+  CANCELLED             // İptal
+}
+
+enum TaxType {
+  VAT_PAYABLE           // Hesaplanan KDV
+  VAT_DEDUCTIBLE        // İndirilecek KDV
+  WITHHOLDING           // Stopaj
+  INCOME_TAX            // Gelir Vergisi
+  CORPORATE_TAX         // Kurumlar Vergisi
+  STAMP_TAX             // Damga Vergisi
+}
+
+enum TaxStatus {
+  CALCULATED            // Hesaplandı
+  DECLARED              // Beyan Edildi
+  PAID                  // Ödendi
+}
+
+enum PeriodType {
+  MONTHLY               // Aylık
+  QUARTERLY             // Çeyreklik
+  YEARLY                // Yıllık
+}
+
+enum BudgetStatus {
+  DRAFT                 // Taslak
+  ACTIVE                // Aktif
+  CLOSED                // Kapalı
+  REVISED               // Revize Edildi
+}
+
+enum BudgetAlertType {
+  WARNING               // Uyarı (%80)
+  CRITICAL              // Kritik (%100)
+  EXCEEDED              // Aşıldı (>%100)
+}
+
+enum CheckType {
+  RECEIVED              // Alınan Çek
+  ISSUED                // Verilen Çek
+}
+
+enum CheckStatus {
+  PORTFOLIO             // Portföyde
+  BANK                  // Bankada
+  COLLECTED             // Tahsil Edildi
+  PAID                  // Ödendi
+  RETURNED              // İade
+  BOUNCED               // Karşılıksız
+  ENDORSED              // Ciro Edildi
+  CANCELLED             // İptal
+}
+
+enum NoteType {
+  RECEIVED              // Alınan Senet
+  ISSUED                // Verilen Senet
+}
+
+enum NoteStatus {
+  PORTFOLIO             // Portföyde
+  BANK                  // Bankada
+  COLLECTED             // Tahsil Edildi
+  PAID                  // Ödendi
+  RETURNED              // İade
+  PROTESTED             // Protestolu
+  ENDORSED              // Ciro Edildi
+  CANCELLED             // İptal
+}
+
+enum CreditCardType {
+  CORPORATE             // Kurumsal
+  PERSONAL              // Bireysel
+}
+
+enum ReminderType {
+  PAYMENT_DUE           // Ödeme Vadesi
+  INVOICE_DUE           // Fatura Vadesi
+  CHECK_DUE             // Çek Vadesi
+  NOTE_DUE              // Senet Vadesi
+  TAX_DECLARATION       // Vergi Beyanı
+  BUDGET_THRESHOLD      // Bütçe Eşiği
+}
+
+enum ReminderStatus {
+  ACTIVE                // Aktif
+  SNOOZED               // Ertelendi
+  COMPLETED             // Tamamlandı
+  DISMISSED             // Kapatıldı
+  OVERDUE               // Vadesi Geçti
+}
+
+enum ReminderPriority {
+  LOW                   // Düşük
+  NORMAL                // Normal
+  HIGH                  // Yüksek
+  URGENT                // Acil
+}
+
+enum RateSource {
+  TCMB                  // Merkez Bankası
+  MANUAL                // Manuel Giriş
+  API                   // API
+}
+
+enum PaymentPlanStatus {
+  ACTIVE                // Aktif
+  COMPLETED             // Tamamlandı
+  CANCELLED             // İptal
+}
+
+enum ClosureStatus {
+  OPEN                  // Açık
+  CLOSED                // Kapalı
+  REVIEWED              // Gözden Geçirildi
+}
+
+enum ReceiptStatus {
+  ACTIVE                // Aktif
+  CANCELLED             // İptal
 }

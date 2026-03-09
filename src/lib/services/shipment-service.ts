@@ -1189,18 +1189,16 @@ export async function createShipment(data: any): Promise<any> {
       if (totalAmount > 0) {
         await client.query(`
           INSERT INTO cari_movements (
-            id, "cariId", "movementType", amount, currency,
-            description, "referenceType", "referenceId",
-            "movementDate", "createdAt"
+            id, "cariId", type, amount, date, description, reference, "createdAt"
           ) VALUES (
-            gen_random_uuid(), $1, $2, $3, 'TRY', $4, 'SHIPMENT', $5, NOW(), NOW()
+            gen_random_uuid(), $1, $2, $3, NOW(), $4, $5, NOW()
           )
         `, [
           data.cariId,
-          data.type === 'GELEN' ? 'BORC' : 'ALACAK',
+          data.type === 'GELEN' ? 'DEBIT' : 'CREDIT',
           totalAmount,
           `${data.type === 'GELEN' ? 'Mal Alımı' : 'Mal Satışı'} - ${code}`,
-          shipment.id
+          code
         ])
       }
     }
@@ -1210,11 +1208,11 @@ export async function createShipment(data: any): Promise<any> {
     const totalQty = data.items ? data.items.reduce((sum: number, item: any) => sum + item.quantity, 0) : 0
     
     await client.query(`
-      INSERT INTO cari_activities (
-        id, "cariId", "activityType", title, description,
-        "referenceType", "referenceId", "createdAt", "createdBy"
+      INSERT INTO account_activities (
+        id, "accountId", type, category, title, description,
+        "referenceId", "referenceType", "userId", "userName", "userRole", "createdAt"
       ) VALUES (
-        gen_random_uuid(), $1, 'TRANSACTION', $2, $3, 'SHIPMENT', $4, NOW(), 'system'
+        gen_random_uuid(), $1, 'ISLEM', 'SATIS_ALIS', $2, $3, $4, 'SHIPMENT', 'system', 'System', 'SYSTEM', NOW()
       )
     `, [
       data.cariId,
