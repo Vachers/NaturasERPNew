@@ -920,7 +920,9 @@ export async function getShipment(id: string): Promise<any> {
   const client = await getDbClient()
   try {
     const shipmentResult = await client.query(
-      `SELECT s.*, c.name as "cariName", c.code as "cariCode"
+      `SELECT s.*, c.name as "cariName", c.code as "cariCode",
+              s."truckPlate", s."trailerPlate", s."driverFullName", 
+              s."driverIdNumber", s."driverPhone"
        FROM shipments s 
        LEFT JOIN cariler c ON s."cariId" = c.id 
        WHERE s.id = $1`,
@@ -962,32 +964,37 @@ export async function listShipments(filters: any = {}): Promise<any> {
   const client = await getDbClient()
   try {
     let query = `
-      SELECT 
+      SELECT
         s.*,
         c.name as "cariName",
-        json_build_object('id', c.id, 'name', c.name, 'code', c.code) as cari
-      FROM shipments s 
-      LEFT JOIN cariler c ON s."cariId" = c.id 
+        json_build_object('id', c.id, 'name', c.name, 'code', c.code) as cari,
+        (
+          SELECT COALESCE(SUM(si.quantity), 0)
+          FROM shipment_items si
+          WHERE si."shipmentId" = s.id
+        ) as "totalQuantity"
+      FROM shipments s
+      LEFT JOIN cariler c ON s."cariId" = c.id
       WHERE 1=1`
     const params: any[] = []
     let paramIndex = 1
-    
-    if (filters.status) { 
+
+    if (filters.status) {
       query += ` AND s.status = $${paramIndex}`
       params.push(filters.status)
-      paramIndex++ 
+      paramIndex++
     }
-    if (filters.type) { 
+    if (filters.type) {
       query += ` AND s.type = $${paramIndex}`
       params.push(filters.type)
-      paramIndex++ 
+      paramIndex++
     }
-    if (filters.cariId) { 
+    if (filters.cariId) {
       query += ` AND s."cariId" = $${paramIndex}`
       params.push(filters.cariId)
-      paramIndex++ 
+      paramIndex++
     }
-    
+
     // Month and Year filter
     if (filters.month && filters.year) {
       query += ` AND EXTRACT(MONTH FROM s."departureDate") = $${paramIndex}`
@@ -1005,7 +1012,7 @@ export async function listShipments(filters: any = {}): Promise<any> {
       params.push(filters.year)
       paramIndex++
     }
-    
+
     // Date range filter (if month/year not specified)
     if (filters.startDate && !filters.month && !filters.year) {
       query += ` AND s."departureDate" >= $${paramIndex}`
@@ -1017,29 +1024,30 @@ export async function listShipments(filters: any = {}): Promise<any> {
       params.push(filters.endDate)
       paramIndex++
     }
-    
+
     query += ` ORDER BY s."createdAt" DESC`
-    
-    if (filters.limit) { 
+
+    if (filters.limit) {
       query += ` LIMIT $${paramIndex}`
       params.push(filters.limit)
-      paramIndex++ 
+      paramIndex++
     }
-    if (filters.offset) { 
+    if (filters.offset) {
       query += ` OFFSET $${paramIndex}`
       params.push(filters.offset)
     }
-    
+
     const result = await client.query(query, params)
-    
-    return { 
-      shipments: result.rows, 
-      total: result.rows.length 
+
+    return {
+      shipments: result.rows,
+      total: result.rows.length
     }
   } finally {
     await client.end()
   }
 }
+
 
 
 /**
@@ -1124,12 +1132,88 @@ export async function createShipment(data: any): Promise<any> {
     if (data.costItems && data.costItems.length > 0) {
       for (const cost of data.costItems) {
         await client.query(
-          `INSERT INTO shipment_costs (id, shipment_id, cost_type, amount, description, created_at)
+          `INSERT INTO shipment_costs (id, "shipmentId", cost_type, amount, description, created_at)
            VALUES (gen_random_uuid(), $1, $2, $3, $4, NOW())`,
           [shipment.id, cost.costType, cost.amount, cost.description || null]
         )
       }
     }
+    
+    // === ENTEGRASYONLAR ===
+    
+    // 1. STOK HAREKETİ: Gelen mal için stok artışı
+    if (data.type === 'GELEN' && data.arrivalWarehouseId && data.items && data.items.length > 0) {
+      for (const item of data.items) {
+        // Stok hareketi kaydet
+        await client.query(`
+          INSERT INTO stock_movements (
+            id, "productId", "warehouseId", "movementType", 
+            quantity, unit, "referenceType", "referenceId", 
+            "createdAt", "createdBy"
+          ) VALUES (
+            gen_random_uuid(), $1, $2, 'IN', $3, $4, 'SHIPMENT', $5, NOW(), 'system'
+          )
+        `, [item.productId, data.arrivalWarehouseId, item.quantity, item.unit, shipment.id])
+        
+        // Stok tablosunu güncelle
+        await client.query(`
+          INSERT INTO stocks ("productId", "warehouseId", quantity, unit, "updatedAt")
+          VALUES ($1, $2, $3, $4, NOW())
+          ON CONFLICT ("productId", "warehouseId") 
+          DO UPDATE SET 
+            quantity = stocks.quantity + EXCLUDED.quantity,
+            "updatedAt" = NOW()
+        `, [item.productId, data.arrivalWarehouseId, item.quantity, item.unit])
+      }
+    }
+    
+    // 2. CARİ BORÇ/ALACAK HAREKETİ
+    if (data.items && data.items.length > 0) {
+      // Toplam tutarı hesapla (KDV dahil)
+      let totalAmount = 0
+      for (const item of data.items) {
+        const itemTotal = (item.unitPrice || 0) * item.quantity
+        const vatAmount = item.hasVat ? itemTotal * (item.vatRate || 0) / 100 : 0
+        totalAmount += itemTotal + vatAmount
+      }
+      
+      // Cari hareket kaydet
+      if (totalAmount > 0) {
+        await client.query(`
+          INSERT INTO cari_movements (
+            id, "cariId", "movementType", amount, currency,
+            description, "referenceType", "referenceId",
+            "movementDate", "createdAt"
+          ) VALUES (
+            gen_random_uuid(), $1, $2, $3, 'TRY', $4, 'SHIPMENT', $5, NOW(), NOW()
+          )
+        `, [
+          data.cariId,
+          data.type === 'GELEN' ? 'BORC' : 'ALACAK',
+          totalAmount,
+          `${data.type === 'GELEN' ? 'Mal Alımı' : 'Mal Satışı'} - ${code}`,
+          shipment.id
+        ])
+      }
+    }
+    
+    // 3. CARİ AKTİVİTE KAYDI
+    const itemCount = data.items ? data.items.length : 0
+    const totalQty = data.items ? data.items.reduce((sum: number, item: any) => sum + item.quantity, 0) : 0
+    
+    await client.query(`
+      INSERT INTO cari_activities (
+        id, "cariId", "activityType", title, description,
+        "referenceType", "referenceId", "createdAt", "createdBy"
+      ) VALUES (
+        gen_random_uuid(), $1, 'TRANSACTION', $2, $3, 'SHIPMENT', $4, NOW(), 'system'
+      )
+    `, [
+      data.cariId,
+      data.type === 'GELEN' ? 'Mal Alımı' : 'Mal Satışı',
+      `Sevkiyat: ${code} - ${itemCount} kalem, ${totalQty.toFixed(2)} birim`,
+      shipment.id
+    ])
     
     await client.query('COMMIT')
     return shipment

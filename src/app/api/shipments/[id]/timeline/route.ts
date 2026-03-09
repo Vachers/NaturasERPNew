@@ -12,16 +12,19 @@ export async function GET(
     // Get shipment tracking records
     const trackingResult = await client.query(
       `SELECT 
-        st.*,
-        json_build_object(
-          'id', u.id,
-          'name', u.name,
-          'email', u.email
-        ) as user
+        st.id,
+        st."shipmentId",
+        st."driverId",
+        st.latitude,
+        st.longitude,
+        st.address,
+        st.status,
+        st.description,
+        st.timestamp,
+        st."estimatedTime"
       FROM shipment_trackings st
-      LEFT JOIN users u ON st."userId" = u.id
       WHERE st."shipmentId" = $1
-      ORDER BY st."createdAt" ASC`,
+      ORDER BY st.timestamp ASC`,
       [id]
     )
     

@@ -103,18 +103,36 @@ export default function TabLogistics({ shipment }: TabLogisticsProps) {
             <h3 className="font-semibold text-lg">Araç Bilgileri</h3>
           </div>
 
-          {shipment.vehicleId || shipment.vehiclePlate ? (
+          {(shipment as any).truckPlate || (shipment as any).driverFullName ? (
             <div className="grid grid-cols-2 gap-6">
-              {shipment.vehicleId && (
+              {(shipment as any).truckPlate && (
                 <div>
-                  <Label className="text-sm text-gray-500">Araç ID</Label>
-                  <p className="font-medium mt-1">{shipment.vehicleId}</p>
+                  <Label className="text-sm text-gray-500">Çekici Plaka</Label>
+                  <p className="font-medium mt-1">{(shipment as any).truckPlate}</p>
                 </div>
               )}
-              {shipment.vehiclePlate && (
+              {(shipment as any).trailerPlate && (
                 <div>
-                  <Label className="text-sm text-gray-500">Plaka</Label>
-                  <p className="font-medium mt-1">{shipment.vehiclePlate}</p>
+                  <Label className="text-sm text-gray-500">Dorse Plaka</Label>
+                  <p className="font-medium mt-1">{(shipment as any).trailerPlate}</p>
+                </div>
+              )}
+              {(shipment as any).driverFullName && (
+                <div>
+                  <Label className="text-sm text-gray-500">Sürücü Adı</Label>
+                  <p className="font-medium mt-1">{(shipment as any).driverFullName}</p>
+                </div>
+              )}
+              {(shipment as any).driverIdNumber && (
+                <div>
+                  <Label className="text-sm text-gray-500">TC Kimlik No</Label>
+                  <p className="font-medium mt-1">{(shipment as any).driverIdNumber}</p>
+                </div>
+              )}
+              {(shipment as any).driverPhone && (
+                <div>
+                  <Label className="text-sm text-gray-500">Telefon</Label>
+                  <p className="font-medium mt-1">{(shipment as any).driverPhone}</p>
                 </div>
               )}
             </div>

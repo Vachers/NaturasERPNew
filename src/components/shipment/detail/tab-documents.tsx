@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -12,14 +12,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { FileText, Download, Loader2, AlertCircle } from "lucide-react"
-import { toast } from "sonner"
-import type { ShipmentDetail, ShipmentDocumentDetail } from "@/types/shipment"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { FileText, Download, Eye, AlertCircle } from "lucide-react"
+import type { ShipmentDetail } from "@/types/shipment"
 
 /**
  * Documents Tab Component
- * Displays document list (waybill, delivery receipt, dispatch note)
- * Provides PDF download functionality
+ * Displays uploaded documents (invoices, waybills, weighbridge tickets, etc.)
+ * Provides view and download functionality
  * 
  * Requirements: 4.4, 5.2
  */
@@ -29,91 +34,20 @@ interface TabDocumentsProps {
 }
 
 const DOCUMENT_TYPE_LABELS: Record<string, string> = {
-  WAYBILL: "İrsaliye",
-  DELIVERY_RECEIPT: "Teslimat Makbuzu",
-  DISPATCH_NOTE: "Sevk Notu",
-}
-
-const DOCUMENT_STATUS_LABELS: Record<string, string> = {
-  DRAFT: "Taslak",
-  SENT: "Gönderildi",
-  APPROVED: "Onaylandı",
-  REJECTED: "Reddedildi",
-}
-
-const DOCUMENT_STATUS_COLORS: Record<string, string> = {
-  DRAFT: "bg-gray-500",
-  SENT: "bg-blue-500",
-  APPROVED: "bg-green-500",
-  REJECTED: "bg-red-500",
+  invoice: "Fatura",
+  waybill: "İrsaliye",
+  weighbridge: "Kantar Fişi",
+  delivery_note: "Teslimat Belgesi",
+  other: "Diğer",
 }
 
 export default function TabDocuments({ shipment }: TabDocumentsProps) {
-  const [documents, setDocuments] = useState<ShipmentDocumentDetail[]>([])
-  const [loading, setLoading] = useState(true)
-  const [downloading, setDownloading] = useState<string | null>(null)
-
-  /**
-   * Fetch documents from API
-   */
-  const fetchDocuments = async () => {
-    try {
-      setLoading(true)
-      const response = await fetch(`/api/shipments/${shipment.id}/documents`)
-      const data = await response.json()
-
-      if (data.success && data.data) {
-        setDocuments(data.data)
-      } else {
-        console.error("Failed to fetch documents:", data.error)
-      }
-    } catch (error) {
-      console.error("Fetch documents error:", error)
-      toast.error("Belgeler yüklenirken hata oluştu")
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  /**
-   * Download document as PDF
-   */
-  const handleDownload = async (documentId: string, documentNumber: string) => {
-    try {
-      setDownloading(documentId)
-      const response = await fetch(
-        `/api/shipments/${shipment.id}/documents/pdf?documentId=${documentId}`
-      )
-
-      if (!response.ok) {
-        throw new Error("Download failed")
-      }
-
-      // Get the blob from response
-      const blob = await response.blob()
-
-      // Create download link
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement("a")
-      a.href = url
-      a.download = `${documentNumber}.pdf`
-      document.body.appendChild(a)
-      a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
-
-      toast.success("Belge indirildi")
-    } catch (error) {
-      console.error("Download error:", error)
-      toast.error("Belge indirilemedi")
-    } finally {
-      setDownloading(null)
-    }
-  }
-
-  useEffect(() => {
-    fetchDocuments()
-  }, [shipment.id])
+  const [viewingDoc, setViewingDoc] = useState<any>(null)
+  
+  // Parse documents from JSON field
+  const documents = shipment.documents ? 
+    (typeof shipment.documents === 'string' ? JSON.parse(shipment.documents) : shipment.documents) 
+    : []
 
   const formatDate = (date: string) => {
     return new Date(date).toLocaleDateString("tr-TR", {
@@ -125,16 +59,10 @@ export default function TabDocuments({ shipment }: TabDocumentsProps) {
     })
   }
 
-  if (loading) {
-    return (
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
-          </div>
-        </CardContent>
-      </Card>
-    )
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return bytes + ' B'
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
   }
 
   if (documents.length === 0) {
@@ -143,10 +71,7 @@ export default function TabDocuments({ shipment }: TabDocumentsProps) {
         <CardContent className="pt-6">
           <div className="flex flex-col items-center justify-center py-12 text-gray-500">
             <FileText className="h-12 w-12 mb-4 text-gray-400" />
-            <p>Bu sevkiyat için henüz belge oluşturulmamış</p>
-            <p className="text-sm text-gray-400 mt-2">
-              Belgeler sevkiyat durumu değiştiğinde otomatik oluşturulur
-            </p>
+            <p>Bu sevkiyat için belge yüklenmemiş</p>
           </div>
         </CardContent>
       </Card>
@@ -162,55 +87,51 @@ export default function TabDocuments({ shipment }: TabDocumentsProps) {
             <TableHeader>
               <TableRow>
                 <TableHead>Belge Türü</TableHead>
-                <TableHead>Belge Numarası</TableHead>
-                <TableHead>Başlık</TableHead>
-                <TableHead>Durum</TableHead>
-                <TableHead>Oluşturma Tarihi</TableHead>
+                <TableHead>Dosya Adı</TableHead>
+                <TableHead>Boyut</TableHead>
+                <TableHead>Yüklenme Tarihi</TableHead>
                 <TableHead className="text-right">İşlemler</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {documents.map((doc) => (
-                <TableRow key={doc.id}>
+              {documents.map((doc: any, index: number) => (
+                <TableRow key={index}>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <FileText className="h-4 w-4 text-gray-500" />
                       <span className="font-medium">
-                        {DOCUMENT_TYPE_LABELS[doc.documentType] || doc.documentType}
+                        {DOCUMENT_TYPE_LABELS[doc.type] || doc.type}
                       </span>
                     </div>
                   </TableCell>
                   <TableCell>
-                    <code className="text-sm bg-gray-100 px-2 py-1 rounded">
-                      {doc.documentNumber}
-                    </code>
+                    <span className="text-sm">{doc.name}</span>
                   </TableCell>
-                  <TableCell>{doc.title}</TableCell>
                   <TableCell>
-                    <Badge className={DOCUMENT_STATUS_COLORS[doc.status]}>
-                      {DOCUMENT_STATUS_LABELS[doc.status] || doc.status}
-                    </Badge>
+                    <span className="text-sm text-gray-500">
+                      {formatFileSize(doc.size || 0)}
+                    </span>
                   </TableCell>
-                  <TableCell>{formatDate(doc.generatedAt)}</TableCell>
+                  <TableCell>{formatDate(doc.uploadedAt)}</TableCell>
                   <TableCell className="text-right">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleDownload(doc.id, doc.documentNumber)}
-                      disabled={downloading === doc.id}
-                    >
-                      {downloading === doc.id ? (
-                        <>
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                          İndiriliyor...
-                        </>
-                      ) : (
-                        <>
-                          <Download className="h-4 w-4 mr-2" />
-                          PDF İndir
-                        </>
-                      )}
-                    </Button>
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setViewingDoc(doc)}
+                      >
+                        <Eye className="h-4 w-4 mr-1" />
+                        Göster
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => window.open(doc.url, '_blank')}
+                      >
+                        <Download className="h-4 w-4 mr-1" />
+                        İndir
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -222,52 +143,56 @@ export default function TabDocuments({ shipment }: TabDocumentsProps) {
       {/* Document Summary */}
       <Card>
         <CardContent className="pt-6">
-          <div className="grid grid-cols-4 gap-6">
+          <div className="grid grid-cols-5 gap-6">
             <div>
               <p className="text-sm text-gray-500">Toplam Belge</p>
               <p className="text-2xl font-bold mt-1">{documents.length}</p>
             </div>
             <div>
+              <p className="text-sm text-gray-500">Fatura</p>
+              <p className="text-2xl font-bold mt-1">
+                {documents.filter((d: any) => d.type === "invoice").length}
+              </p>
+            </div>
+            <div>
               <p className="text-sm text-gray-500">İrsaliye</p>
               <p className="text-2xl font-bold mt-1">
-                {documents.filter((d) => d.documentType === "WAYBILL").length}
+                {documents.filter((d: any) => d.type === "waybill").length}
               </p>
             </div>
             <div>
-              <p className="text-sm text-gray-500">Teslimat Makbuzu</p>
+              <p className="text-sm text-gray-500">Kantar Fişi</p>
               <p className="text-2xl font-bold mt-1">
-                {documents.filter((d) => d.documentType === "DELIVERY_RECEIPT").length}
+                {documents.filter((d: any) => d.type === "weighbridge").length}
               </p>
             </div>
             <div>
-              <p className="text-sm text-gray-500">Sevk Notu</p>
+              <p className="text-sm text-gray-500">Diğer</p>
               <p className="text-2xl font-bold mt-1">
-                {documents.filter((d) => d.documentType === "DISPATCH_NOTE").length}
+                {documents.filter((d: any) => d.type === "other" || d.type === "delivery_note").length}
               </p>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Info Card */}
-      <Card className="border-blue-200 bg-blue-50">
-        <CardContent className="pt-6">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
-            <div className="text-sm text-blue-900">
-              <p className="font-medium mb-1">Otomatik Belge Üretimi</p>
-              <p className="text-blue-700">
-                Belgeler sevkiyat durumu değiştiğinde otomatik olarak oluşturulur:
-              </p>
-              <ul className="list-disc list-inside mt-2 space-y-1 text-blue-700">
-                <li>İrsaliye: Sevkiyat onaylandığında veya teslim edildiğinde</li>
-                <li>Teslimat Makbuzu: Sevkiyat teslim edildiğinde</li>
-                <li>Sevk Notu: Sevkiyat yola çıktığında</li>
-              </ul>
-            </div>
+      {/* Document Viewer Dialog */}
+      <Dialog open={!!viewingDoc} onOpenChange={() => setViewingDoc(null)}>
+        <DialogContent className="max-w-4xl h-[80vh]">
+          <DialogHeader>
+            <DialogTitle>{viewingDoc?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="flex-1 overflow-hidden">
+            {viewingDoc && (
+              <iframe
+                src={viewingDoc.url}
+                className="w-full h-full border-0"
+                title={viewingDoc.name}
+              />
+            )}
           </div>
-        </CardContent>
-      </Card>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

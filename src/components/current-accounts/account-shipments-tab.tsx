@@ -37,6 +37,7 @@ interface Shipment {
   notes: string | null;
   priority: string;
   urgencyLevel: string;
+  totalQuantity?: number;
   documents: Array<{
     url: string;
     name: string;
@@ -246,6 +247,7 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
                   <TableHead>Varis Tarihi</TableHead>
                   <TableHead>Durum</TableHead>
                   <TableHead>Oncelik</TableHead>
+                  <TableHead className="text-right">Miktar</TableHead>
                   <TableHead className="text-right">Agirlik</TableHead>
                   <TableHead className="text-right">Maliyet</TableHead>
                   <TableHead className="text-center">Belgeler</TableHead>
@@ -255,7 +257,7 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
               <TableBody>
                 {filteredShipments.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={11} className="h-24 text-center">
+                    <TableCell colSpan={12} className="h-24 text-center">
                       <div className="flex flex-col items-center gap-2">
                         <Package className="h-8 w-8 text-muted-foreground" />
                         <p className="text-muted-foreground">Sevkiyat bulunamadi</p>
@@ -286,6 +288,7 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
                         <TableCell>{shipment.arrivalDate ? formatDate(shipment.arrivalDate) : '-'}</TableCell>
                         <TableCell><Badge variant={statusInfo.variant as any}>{statusInfo.label}</Badge></TableCell>
                         <TableCell><Badge variant="outline">{PRIORITY_MAP[shipment.priority] || shipment.priority}</Badge></TableCell>
+                        <TableCell className="text-right">{shipment.totalQuantity ? shipment.totalQuantity.toFixed(2) : '-'}</TableCell>
                         <TableCell className="text-right">{shipment.weight ? formatWeight(shipment.weight) : '-'}</TableCell>
                         <TableCell className="text-right">{shipment.cost ? formatCurrency(shipment.cost) : '-'}</TableCell>
                         <TableCell className="text-center">

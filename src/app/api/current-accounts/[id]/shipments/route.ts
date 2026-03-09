@@ -34,7 +34,9 @@ export async function GET(
     const [countRes, shipmentsRes] = await Promise.all([
       client.query('SELECT COUNT(*) FROM shipments WHERE ' + wh, values),
       client.query(
-        'SELECT * FROM shipments WHERE ' + wh + ' ORDER BY "departureDate" DESC LIMIT $' + idx + ' OFFSET $' + (idx + 1),
+        `SELECT s.*, 
+         (SELECT COALESCE(SUM(si.quantity), 0) FROM shipment_items si WHERE si."shipmentId" = s.id) as "totalQuantity"
+         FROM shipments s WHERE ` + wh + ' ORDER BY s."departureDate" DESC LIMIT $' + idx + ' OFFSET $' + (idx + 1),
         [...values, pageSize, (page - 1) * pageSize]
       ),
     ])
