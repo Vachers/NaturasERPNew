@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   Search, Truck, Package, MapPin, ArrowRight, Loader2, Eye,
-  MoreHorizontal, CheckCircle, Clock, XCircle, AlertCircle, Weight, DollarSign,
+  MoreHorizontal, CheckCircle, Clock, AlertCircle,
   FileText,
 } from 'lucide-react';
 
@@ -288,7 +288,9 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
                         <TableCell>{shipment.arrivalDate ? formatDate(shipment.arrivalDate) : '-'}</TableCell>
                         <TableCell><Badge variant={statusInfo.variant as any}>{statusInfo.label}</Badge></TableCell>
                         <TableCell><Badge variant="outline">{PRIORITY_MAP[shipment.priority] || shipment.priority}</Badge></TableCell>
-                        <TableCell className="text-right">{shipment.totalQuantity ? shipment.totalQuantity.toFixed(2) : '-'}</TableCell>
+                        <TableCell className="text-right">
+                          {shipment.totalQuantity ? parseFloat(shipment.totalQuantity.toString()).toFixed(2) : '-'}
+                        </TableCell>
                         <TableCell className="text-right">{shipment.weight ? formatWeight(shipment.weight) : '-'}</TableCell>
                         <TableCell className="text-right">{shipment.cost ? formatCurrency(shipment.cost) : '-'}</TableCell>
                         <TableCell className="text-center">

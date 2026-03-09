@@ -7,11 +7,11 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
-  DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
   ArrowLeft, Edit, Plus, MoreVertical, Building2, User, Truck,
-  FileText, Printer, Download, CheckCircle, XCircle,
+  FileText, Printer, Download,
   Receipt, Package, Users, MessageSquare, FolderOpen, Contact, History,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';

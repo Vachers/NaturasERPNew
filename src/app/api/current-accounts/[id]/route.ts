@@ -13,10 +13,24 @@ export async function GET(
     const cariQuery = 'SELECT c.*, ' +
       '(SELECT COUNT(*) FROM cari_movements WHERE "cariId" = c.id) as "movementCount", ' +
       '(SELECT COUNT(*) FROM shipments WHERE "cariId" = c.id) as "shipmentCount", ' +
-      '(SELECT COUNT(*) FROM documents WHERE "cariId" = c.id) as "documentCount" ' +
+      '(SELECT COUNT(*) FROM documents WHERE "cariId" = c.id) as "documentCount", ' +
+      '(SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'BORC\') as "totalDebitAmount", ' +
+      '(SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'ALACAK\') as "totalCreditAmount" ' +
       'FROM cariler c WHERE c.id = $1'
 
     const cariResult = await client.query(cariQuery, [id])
+    
+    if (cariResult.rows.length === 0) {
+      await client.end()
+      return NextResponse.json({ success: false, error: "Cari hesap bulunamadi" }, { status: 404 })
+    }
+
+    const cari = cariResult.rows[0]
+    
+    // Calculate current balance: ALACAK - BORC (positive = we owe them, negative = they owe us)
+    const totalDebit = parseFloat(cari.totalDebitAmount || '0')
+    const totalCredit = parseFloat(cari.totalCreditAmount || '0')
+    const currentBalance = totalCredit - totalDebit
 
     if (cariResult.rows.length === 0) {
       await client.end()
@@ -48,6 +62,9 @@ export async function GET(
         movementCount: parseInt(cari.movementCount || '0'),
         shipmentCount: parseInt(cari.shipmentCount || '0'),
         documentCount: parseInt(cari.documentCount || '0'),
+        totalDebitAmount: totalDebit,
+        totalCreditAmount: totalCredit,
+        currentBalance: currentBalance,
       }
     })
   } catch (error: any) {

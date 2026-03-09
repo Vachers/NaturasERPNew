@@ -2,7 +2,7 @@
 
 import { Badge } from "@/components/ui/badge";
 import {
-  TrendingUp, TrendingDown, CreditCard, DollarSign,
+  TrendingUp, TrendingDown, CreditCard,
   Target, AlertTriangle, CheckCircle, AlertCircle
 } from "lucide-react";
 import { CurrentAccount, RiskLevel } from "@/types/current-accounts";
