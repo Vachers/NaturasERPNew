@@ -17,6 +17,14 @@ interface StepDocumentsCostProps {
   updateState: (updates: Partial<WizardState>) => void
 }
 
+const DOCUMENT_TYPES = [
+  { value: "invoice", label: "Fatura" },
+  { value: "waybill", label: "İrsaliye" },
+  { value: "weighbridge", label: "Kantar Fişi" },
+  { value: "delivery_note", label: "Teslimat Belgesi" },
+  { value: "other", label: "Diğer" },
+]
+
 const COST_TYPES = [
   { value: "NAKLIYE", label: "Nakliye Ücreti" },
   { value: "KANTAR", label: "Kantar Farkı" },
@@ -36,6 +44,7 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
   const [costType, setCostType] = useState("")
   const [costAmount, setCostAmount] = useState("")
   const [costDescription, setCostDescription] = useState("")
+  const [selectedDocType, setSelectedDocType] = useState<string>("other")
 
   const isPaidByUs = wizardState.paymentType === "paid"
 
@@ -103,13 +112,16 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
     const newDocument: ShipmentDocument = {
       url,
       name: fileName,
-      type: 'document',
+      type: selectedDocType as any,
       size: 0,
       uploadedAt: new Date().toISOString(),
     }
     
     const currentDocuments = wizardState.documents || []
     updateState({ documents: [...currentDocuments, newDocument] })
+    
+    // Reset document type to default
+    setSelectedDocType("other")
   }
 
   const handleRemoveDocument = async (url: string) => {
@@ -143,6 +155,22 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
             Fatura, irsaliye, teslimat belgesi gibi dosyaları yükleyebilirsiniz.
           </p>
 
+          <div className="space-y-2">
+            <Label>Belge Tipi</Label>
+            <Select value={selectedDocType} onValueChange={setSelectedDocType}>
+              <SelectTrigger>
+                <SelectValue placeholder="Belge tipi seçin" />
+              </SelectTrigger>
+              <SelectContent>
+                {DOCUMENT_TYPES.map((type) => (
+                  <SelectItem key={type.value} value={type.value}>
+                    {type.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           <FileUpload
             onUpload={handleDocumentUpload}
             folder="shipments"
@@ -155,29 +183,35 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
             <div className="space-y-2">
               <Label>Yüklenen Belgeler ({wizardState.documents.length})</Label>
               <div className="space-y-2">
-                {wizardState.documents.map((doc, index) => (
-                  <div key={index} className="flex items-center justify-between bg-white border rounded p-2">
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <FileText className="h-4 w-4 text-blue-600 flex-shrink-0" />
-                      <a 
-                        href={doc.url} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="text-sm text-blue-600 hover:underline truncate"
+                {wizardState.documents.map((doc, index) => {
+                  const docTypeLabel = DOCUMENT_TYPES.find(t => t.value === doc.type)?.label || doc.type
+                  return (
+                    <div key={index} className="flex items-center justify-between bg-white border rounded p-3">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <FileText className="h-5 w-5 text-blue-600 flex-shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <a 
+                            href={doc.url} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="text-sm text-blue-600 hover:underline truncate block"
+                          >
+                            {doc.name}
+                          </a>
+                          <span className="text-xs text-gray-500">{docTypeLabel}</span>
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRemoveDocument(doc.url)}
+                        className="flex-shrink-0"
                       >
-                        {doc.name}
-                      </a>
+                        <X className="h-4 w-4 text-red-600" />
+                      </Button>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleRemoveDocument(doc.url)}
-                      className="flex-shrink-0"
-                    >
-                      <X className="h-4 w-4 text-red-600" />
-                    </Button>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           )}

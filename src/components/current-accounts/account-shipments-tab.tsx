@@ -17,6 +17,7 @@ import {
 import {
   Search, Truck, Package, MapPin, ArrowRight, Loader2, Eye,
   MoreHorizontal, CheckCircle, Clock, XCircle, AlertCircle, Weight, DollarSign,
+  FileText,
 } from 'lucide-react';
 
 interface Shipment {
@@ -36,6 +37,11 @@ interface Shipment {
   notes: string | null;
   priority: string;
   urgencyLevel: string;
+  documents: Array<{
+    url: string;
+    name: string;
+    type: string;
+  }> | null;
   createdAt: string;
 }
 
@@ -242,13 +248,14 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
                   <TableHead>Oncelik</TableHead>
                   <TableHead className="text-right">Agirlik</TableHead>
                   <TableHead className="text-right">Maliyet</TableHead>
+                  <TableHead className="text-center">Belgeler</TableHead>
                   <TableHead className="w-12"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredShipments.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="h-24 text-center">
+                    <TableCell colSpan={11} className="h-24 text-center">
                       <div className="flex flex-col items-center gap-2">
                         <Package className="h-8 w-8 text-muted-foreground" />
                         <p className="text-muted-foreground">Sevkiyat bulunamadi</p>
@@ -258,6 +265,7 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
                 ) : (
                   filteredShipments.map((shipment) => {
                     const statusInfo = STATUS_MAP[shipment.status] || STATUS_MAP.PLANNED;
+                    const docCount = shipment.documents?.length || 0;
                     return (
                       <TableRow key={shipment.id}>
                         <TableCell className="font-medium">{shipment.code}</TableCell>
@@ -276,6 +284,16 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
                         <TableCell><Badge variant="outline">{PRIORITY_MAP[shipment.priority] || shipment.priority}</Badge></TableCell>
                         <TableCell className="text-right">{shipment.weight ? formatWeight(shipment.weight) : '-'}</TableCell>
                         <TableCell className="text-right">{shipment.cost ? formatCurrency(shipment.cost) : '-'}</TableCell>
+                        <TableCell className="text-center">
+                          {docCount > 0 ? (
+                            <div className="flex items-center justify-center gap-1">
+                              <FileText className="h-4 w-4 text-blue-600" />
+                              <span className="text-sm font-medium text-blue-600">{docCount}</span>
+                            </div>
+                          ) : (
+                            <span className="text-gray-400">-</span>
+                          )}
+                        </TableCell>
                         <TableCell>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>

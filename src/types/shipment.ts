@@ -134,7 +134,7 @@ export interface VehicleInfo {
 export interface ShipmentDocument {
   url: string
   name: string
-  type: string
+  type: 'invoice' | 'waybill' | 'weighbridge' | 'delivery_note' | 'other'
   size: number
   uploadedAt: string
 }
