@@ -1144,26 +1144,34 @@ export async function createShipment(data: any): Promise<any> {
     // 1. STOK HAREKETİ: Gelen mal için stok artışı
     if (data.type === 'GELEN' && data.arrivalWarehouseId && data.items && data.items.length > 0) {
       for (const item of data.items) {
-        // Stok hareketi kaydet
-        await client.query(`
-          INSERT INTO stock_movements (
-            id, "productId", "warehouseId", "movementType", 
-            quantity, unit, "referenceType", "referenceId", 
-            "createdAt", "createdBy"
-          ) VALUES (
-            gen_random_uuid(), $1, $2, 'IN', $3, $4, 'SHIPMENT', $5, NOW(), 'system'
-          )
-        `, [item.productId, data.arrivalWarehouseId, item.quantity, item.unit, shipment.id])
-        
-        // Stok tablosunu güncelle
-        await client.query(`
+        // Önce stock kaydını al veya oluştur
+        const stockResult = await client.query(`
           INSERT INTO stocks ("productId", "warehouseId", quantity, unit, "updatedAt")
           VALUES ($1, $2, $3, $4, NOW())
           ON CONFLICT ("productId", "warehouseId") 
           DO UPDATE SET 
             quantity = stocks.quantity + EXCLUDED.quantity,
             "updatedAt" = NOW()
+          RETURNING id
         `, [item.productId, data.arrivalWarehouseId, item.quantity, item.unit])
+        
+        const stockId = stockResult.rows[0].id
+        
+        // Stok hareketi kaydet
+        await client.query(`
+          INSERT INTO stock_movements (
+            id, "stockId", type, quantity, reference, description, 
+            date, "createdAt", "shipmentId", "isAutomatic"
+          ) VALUES (
+            gen_random_uuid(), $1, 'IN', $2, $3, $4, NOW(), NOW(), $5, true
+          )
+        `, [
+          stockId, 
+          item.quantity, 
+          'SHIPMENT',
+          `Gelen sevkiyat: ${code}`,
+          shipment.id
+        ])
       }
     }
     
