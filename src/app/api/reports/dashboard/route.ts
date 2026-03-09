@@ -4,11 +4,11 @@ import { getDbClient } from "@/lib/db-direct";
 export async function GET(req: NextRequest) {
   const client = await getDbClient();
   try {
-    // 1. Cari hesap istatistikleri - calculate from cari_movements
+    // 1. Cari hesap istatistikleri
     const cariStats = await client.query(
       'SELECT ' +
       'COUNT(*) as "totalAccounts", ' +
-      'COUNT(CASE WHEN is_active = true THEN 1 END) as "activeAccounts", ' +
+      'COUNT(CASE WHEN "isActive" = true THEN 1 END) as "activeAccounts", ' +
       'COUNT(CASE WHEN type = \'MUSTERI\' THEN 1 END) as "customerCount", ' +
       'COUNT(CASE WHEN type = \'TEDARIKCI\' THEN 1 END) as "supplierCount" ' +
       'FROM cariler'
@@ -21,9 +21,9 @@ export async function GET(req: NextRequest) {
       'COALESCE(SUM(CASE WHEN balance < 0 THEN ABS(balance) ELSE 0 END), 0) as "totalPayable", ' +
       'COALESCE(SUM(balance), 0) as "netBalance" ' +
       'FROM (' +
-      '  SELECT cari_id, ' +
-      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE cari_id = c.id AND type = \'ALACAK\') - ' +
-      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE cari_id = c.id AND type = \'BORC\') as balance ' +
+      '  SELECT "cariId", ' +
+      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'ALACAK\') - ' +
+      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'BORC\') as balance ' +
       '  FROM cariler c' +
       ') as balances'
     );
@@ -33,9 +33,9 @@ export async function GET(req: NextRequest) {
       'SELECT ' +
       'COUNT(*) as "totalStockItems", ' +
       'COALESCE(SUM(s.quantity), 0) as "totalQuantity", ' +
-      'COUNT(CASE WHEN s.quantity <= COALESCE(s.min_level, 10) THEN 1 END) as "lowStockCount", ' +
+      'COUNT(CASE WHEN s.quantity <= COALESCE(s."minLevel", 10) THEN 1 END) as "lowStockCount", ' +
       'COUNT(CASE WHEN s.quantity = 0 THEN 1 END) as "outOfStockCount" ' +
-      'FROM stocks s LEFT JOIN products p ON s.product_id = p.id'
+      'FROM stocks s LEFT JOIN products p ON s."productId" = p.id'
     );
 
     // 3. Sevkiyat istatistikleri
@@ -74,25 +74,25 @@ export async function GET(req: NextRequest) {
 
     // 6. Son stok hareketleri
     const recentMovements = await client.query(
-      'SELECT sm.id, sm.type, sm.quantity, sm.description, sm.created_at as "createdAt", sm.reference, ' +
+      'SELECT sm.id, sm.type, sm.quantity, sm.description, sm."createdAt" as "createdAt", sm.reference, ' +
       'p.code as "productCode", p.name as "productName", ' +
       'w.name as "warehouseName" ' +
       'FROM stock_movements sm ' +
-      'LEFT JOIN stocks s ON sm.stock_id = s.id ' +
-      'LEFT JOIN products p ON s.product_id = p.id ' +
-      'LEFT JOIN warehouses w ON s.warehouse_id = w.id ' +
-      'ORDER BY sm.created_at DESC LIMIT 5'
+      'LEFT JOIN stocks s ON sm."stockId" = s.id ' +
+      'LEFT JOIN products p ON s."productId" = p.id ' +
+      'LEFT JOIN warehouses w ON s."warehouseId" = w.id ' +
+      'ORDER BY sm."createdAt" DESC LIMIT 5'
     );
 
     // 7. Depo sayısı ve ürün sayısı
-    const warehouseCount = await client.query('SELECT COUNT(*) as count FROM warehouses WHERE is_active = true');
-    const productCount = await client.query('SELECT COUNT(*) as count FROM products WHERE is_active = true');
+    const warehouseCount = await client.query('SELECT COUNT(*) as count FROM warehouses WHERE "isActive" = true');
+    const productCount = await client.query('SELECT COUNT(*) as count FROM products WHERE "isActive" = true');
 
     // 8. Personel istatistikleri
     let personnelStats = { totalEmployees: 0, activeEmployees: 0, departmentCount: 0 };
     try {
       const empResult = await client.query(
-        'SELECT COUNT(*) as total, COUNT(CASE WHEN is_active = true THEN 1 END) as active FROM employees'
+        'SELECT COUNT(*) as total, COUNT(CASE WHEN "isActive" = true THEN 1 END) as active FROM employees'
       );
       const deptResult = await client.query('SELECT COUNT(*) as count FROM departments');
       personnelStats = {
@@ -105,13 +105,13 @@ export async function GET(req: NextRequest) {
     // 9. Aylık cari hareket trendi (son 6 ay)
     const movementTrend = await client.query(
       'SELECT ' +
-      'TO_CHAR(date_trunc(\'month\', created_at), \'YYYY-MM\') as month, ' +
+      'TO_CHAR(date_trunc(\'month\', "createdAt"), \'YYYY-MM\') as month, ' +
       'COALESCE(SUM(CASE WHEN type = \'BORC\' THEN amount ELSE 0 END), 0) as "totalDebit", ' +
       'COALESCE(SUM(CASE WHEN type = \'ALACAK\' THEN amount ELSE 0 END), 0) as "totalCredit", ' +
       'COUNT(*) as "movementCount" ' +
       'FROM cari_movements ' +
-      'WHERE created_at >= NOW() - INTERVAL \'6 months\' ' +
-      'GROUP BY date_trunc(\'month\', created_at) ' +
+      'WHERE "createdAt" >= NOW() - INTERVAL \'6 months\' ' +
+      'GROUP BY date_trunc(\'month\', "createdAt") ' +
       'ORDER BY month ASC'
     );
 
@@ -121,7 +121,7 @@ export async function GET(req: NextRequest) {
       'COUNT(*) as count, ' +
       'COALESCE(SUM(s.quantity), 0) as "totalQuantity" ' +
       'FROM stocks s ' +
-      'LEFT JOIN products p ON s.product_id = p.id ' +
+      'LEFT JOIN products p ON s."productId" = p.id ' +
       'GROUP BY p.category ORDER BY "totalQuantity" DESC LIMIT 10'
     );
 
@@ -131,17 +131,17 @@ export async function GET(req: NextRequest) {
       'COALESCE(SUM(CASE WHEN sm.type = \'IN\' THEN sm.quantity ELSE 0 END), 0) as "totalIn", ' +
       'COALESCE(SUM(CASE WHEN sm.type = \'OUT\' THEN sm.quantity ELSE 0 END), 0) as "totalOut" ' +
       'FROM stock_movements sm ' +
-      'LEFT JOIN stocks s ON sm.stock_id = s.id ' +
-      'LEFT JOIN products p ON s.product_id = p.id ' +
+      'LEFT JOIN stocks s ON sm."stockId" = s.id ' +
+      'LEFT JOIN products p ON s."productId" = p.id ' +
       'GROUP BY p.code, p.name ORDER BY "movementCount" DESC LIMIT 5'
     );
 
-    // 12. Cari tür dağılımı - calculate balance from cari_movements
+    // 12. Cari tür dağılımı
     const cariByType = await client.query(
       'SELECT c.type, COUNT(*) as count, ' +
       'COALESCE(SUM(' +
-      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE cari_id = c.id AND type = \'ALACAK\') - ' +
-      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE cari_id = c.id AND type = \'BORC\')' +
+      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'ALACAK\') - ' +
+      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'BORC\')' +
       '), 0) as "totalBalance" ' +
       'FROM cariler c GROUP BY c.type ORDER BY count DESC'
     );
