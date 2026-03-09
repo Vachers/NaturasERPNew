@@ -10,12 +10,24 @@ export async function GET(req: NextRequest) {
     let result: any = {};
 
     if (reportType === "cari" || reportType === "overview") {
-      // Cari hesap detaylı rapor
+      // Cari hesap detaylı rapor - calculate balance from cari_movements
       const topDebtors = await client.query(
-        'SELECT id, code, name, type, "currentBalance" FROM cariler WHERE "currentBalance" > 0 ORDER BY "currentBalance" DESC LIMIT 10'
+        'SELECT c.id, c.code, c.name, c.type, ' +
+        '(SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'ALACAK\') - ' +
+        '(SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'BORC\') as "currentBalance" ' +
+        'FROM cariler c ' +
+        'WHERE (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'ALACAK\') - ' +
+        '(SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'BORC\') > 0 ' +
+        'ORDER BY "currentBalance" DESC LIMIT 10'
       );
       const topCreditors = await client.query(
-        'SELECT id, code, name, type, "currentBalance" FROM cariler WHERE "currentBalance" < 0 ORDER BY "currentBalance" ASC LIMIT 10'
+        'SELECT c.id, c.code, c.name, c.type, ' +
+        '(SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'ALACAK\') - ' +
+        '(SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'BORC\') as "currentBalance" ' +
+        'FROM cariler c ' +
+        'WHERE (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'ALACAK\') - ' +
+        '(SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'BORC\') < 0 ' +
+        'ORDER BY "currentBalance" ASC LIMIT 10'
       );
       const monthlyMovements = await client.query(
         'SELECT TO_CHAR(date_trunc(\'month\', "createdAt"), \'YYYY-MM\') as month, ' +
