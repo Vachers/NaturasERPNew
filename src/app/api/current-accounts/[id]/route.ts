@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getDbClient } from "@/lib/db-direct"
 
-// GET - Fetch single account
+// GET - Fetch single account with balance calculation
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
