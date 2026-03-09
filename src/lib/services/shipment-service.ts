@@ -920,18 +920,32 @@ export async function getShipment(id: string): Promise<any> {
   const client = await getDbClient()
   try {
     const shipmentResult = await client.query(
-      `SELECT s.*, json_build_object('id', c.id, 'name', c.name, 'code', c.code) as cari
-       FROM shipments s LEFT JOIN cariler c ON s."cariId" = c.id WHERE s.id = $1`,
+      `SELECT s.*, c.name as "cariName", c.code as "cariCode"
+       FROM shipments s 
+       LEFT JOIN cariler c ON s."cariId" = c.id 
+       WHERE s.id = $1`,
       [id]
     )
     if (shipmentResult.rows.length === 0) throw new Error('Sevkiyat bulunamadı')
     const shipment = shipmentResult.rows[0]
+    
+    // Get items with product names
     const itemsResult = await client.query(
-      `SELECT si.*, json_build_object('id', p.id, 'name', p.name, 'code', p.code) as product
-       FROM shipment_items si LEFT JOIN products p ON si."productId" = p.id WHERE si."shipmentId" = $1`,
+      `SELECT si.*, p.name as "productName", p.code as "productCode", p.unit as "productUnit"
+       FROM shipment_items si 
+       LEFT JOIN products p ON si."productId" = p.id 
+       WHERE si."shipmentId" = $1`,
       [id]
     )
     shipment.items = itemsResult.rows
+    
+    // Get costs
+    const costsResult = await client.query(
+      `SELECT * FROM shipment_costs WHERE "shipmentId" = $1`,
+      [id]
+    )
+    shipment.costs = costsResult.rows
+    
     return shipment
   } finally {
     await client.end()
