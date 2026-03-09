@@ -25,9 +25,11 @@ import type { ShipmentDetail, CostSummary, CostDeviation } from "@/types/shipmen
 
 interface TabCostProps {
   shipment: ShipmentDetail
+  editMode?: boolean
+  onReload?: () => void
 }
 
-export default function TabCost({ shipment }: TabCostProps) {
+export default function TabCost({ shipment, editMode = false, onReload }: TabCostProps) {
   const [costSummary, setCostSummary] = useState<CostSummary | null>(null)
   const [costDeviation, setCostDeviation] = useState<CostDeviation | null>(null)
   const [loading, setLoading] = useState(true)

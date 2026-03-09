@@ -31,6 +31,8 @@ import type { ShipmentDetail } from "@/types/shipment"
 
 interface TabDocumentsProps {
   shipment: ShipmentDetail
+  editMode?: boolean
+  onReload?: () => void
 }
 
 const DOCUMENT_TYPE_LABELS: Record<string, string> = {
@@ -41,7 +43,7 @@ const DOCUMENT_TYPE_LABELS: Record<string, string> = {
   other: "Diğer",
 }
 
-export default function TabDocuments({ shipment }: TabDocumentsProps) {
+export default function TabDocuments({ shipment, editMode = false, onReload }: TabDocumentsProps) {
   const [viewingDoc, setViewingDoc] = useState<any>(null)
   
   // Parse documents from JSON field

@@ -24,6 +24,8 @@ import type { ShipmentDetail, StockAvailability } from "@/types/shipment"
 
 interface TabProductsProps {
   shipment: ShipmentDetail
+  editMode?: boolean
+  onReload?: () => void
 }
 
 interface ProductWithStock {
@@ -36,7 +38,7 @@ interface ProductWithStock {
   loading: boolean
 }
 
-export default function TabProducts({ shipment }: TabProductsProps) {
+export default function TabProducts({ shipment, editMode = false, onReload }: TabProductsProps) {
   const [productsWithStock, setProductsWithStock] = useState<ProductWithStock[]>([])
 
   /**

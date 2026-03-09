@@ -17,6 +17,8 @@ import type { ShipmentDetail } from "@/types/shipment"
 
 interface TabLogisticsProps {
   shipment: ShipmentDetail
+  editMode?: boolean
+  onReload?: () => void
 }
 
 const URGENCY_LABELS: Record<string, string> = {
@@ -26,7 +28,7 @@ const URGENCY_LABELS: Record<string, string> = {
   IMMEDIATE: "Acil",
 }
 
-export default function TabLogistics({ shipment }: TabLogisticsProps) {
+export default function TabLogistics({ shipment, editMode = false, onReload }: TabLogisticsProps) {
   const formatDate = (date: string | null | undefined) => {
     if (!date) return "-"
     return new Date(date).toLocaleDateString("tr-TR", {
