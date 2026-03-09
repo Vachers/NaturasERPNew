@@ -67,10 +67,22 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
 
   const handleArrivalDateChange = (date: Date | undefined) => {
     if (date) {
-      updateState({ arrivalDate: format(date, "yyyy-MM-dd") })
+      // If time is already set, preserve it; otherwise set to current time
+      const existingDate = wizardState.arrivalDate ? new Date(wizardState.arrivalDate) : new Date()
+      date.setHours(existingDate.getHours())
+      date.setMinutes(existingDate.getMinutes())
+      updateState({ arrivalDate: date.toISOString() })
     } else {
       updateState({ arrivalDate: undefined })
     }
+  }
+
+  const handleArrivalTimeChange = (time: string) => {
+    const [hours, minutes] = time.split(':').map(Number)
+    const date = arrivalDate ? new Date(arrivalDate) : (departureDate ? new Date(departureDate) : new Date())
+    date.setHours(hours)
+    date.setMinutes(minutes)
+    updateState({ arrivalDate: date.toISOString() })
   }
 
   const departureDate = wizardState.departureDate ? new Date(wizardState.departureDate) : undefined
@@ -150,25 +162,44 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
 
         <div className="space-y-2">
           <Label>Beklenen Teslimat Tarihi (Opsiyonel)</Label>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant="outline"
-                className="w-full justify-start text-left font-normal"
-              >
-                <CalendarIcon className="mr-2 h-4 w-4" />
-                {arrivalDate ? format(arrivalDate, "PPP", { locale: tr }) : "Tarih seçin"}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0">
-              <Calendar
-                mode="single"
-                selected={arrivalDate}
-                onSelect={handleArrivalDateChange}
-                disabled={(date) => departureDate ? date < departureDate : false}
-              />
-            </PopoverContent>
-          </Popover>
+          <div className="flex gap-2">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="flex-1 justify-start text-left font-normal"
+                >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {arrivalDate ? format(arrivalDate, "PPP", { locale: tr }) : "Tarih seçin"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0">
+                <Calendar
+                  mode="single"
+                  selected={arrivalDate}
+                  onSelect={handleArrivalDateChange}
+                  disabled={(date) => {
+                    // For incoming shipments, allow same day delivery
+                    // Only disable dates before departure date
+                    if (!departureDate) return false
+                    const depDate = new Date(departureDate)
+                    depDate.setHours(0, 0, 0, 0)
+                    const checkDate = new Date(date)
+                    checkDate.setHours(0, 0, 0, 0)
+                    return checkDate < depDate
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+            <Input
+              type="time"
+              className="w-32"
+              value={arrivalDate ? format(arrivalDate, "HH:mm") : ""}
+              onChange={(e) => handleArrivalTimeChange(e.target.value)}
+              placeholder="Saat"
+            />
+          </div>
+          <p className="text-xs text-gray-500">Gelen sevkiyatlarda aynı gün teslim edilebilir</p>
         </div>
       </div>
 
