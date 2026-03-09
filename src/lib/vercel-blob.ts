@@ -17,8 +17,9 @@ export async function uploadToBlob(
   const fileName = `${timestamp}-${randomStr}.${extension}`;
   const pathname = folder ? `${folder}/${fileName}` : fileName;
 
-  // Upload to Vercel Blob (uses store's default access setting)
+  // Upload to Vercel Blob with token authentication
   const blob = await put(pathname, file, {
+    access: 'public',
     token: process.env.BLOB_READ_WRITE_TOKEN,
   });
 

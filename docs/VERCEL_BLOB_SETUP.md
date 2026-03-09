@@ -1,6 +1,6 @@
 # Vercel Blob Storage Kurulum Rehberi
 
-## Çok Kolay! 3 Adımda Kurulum
+## Çok Kolay! 4 Adımda Kurulum
 
 ### Adım 1: Vercel Dashboard'da Blob Oluştur
 
@@ -11,11 +11,20 @@
 5. Database adı: `paretoerp-files` (veya istediğin bir isim)
 6. **"Create"** butonuna tıkla
 
-### Adım 2: Environment Variable Otomatik Eklendi!
+### Adım 2: Store'u Public Yap
+
+1. Oluşturduğun Blob storage'a tıkla
+2. **"Settings"** sekmesine git
+3. **"Access Control"** bölümünde **"Public Access"** seç
+4. **"Save"** butonuna tıkla
+
+NOT: Public access gerekli çünkü yüklenen dosyaların URL'lerini doğrudan kullanıyoruz.
+
+### Adım 3: Environment Variable Otomatik Eklendi!
 
 Vercel otomatik olarak `BLOB_READ_WRITE_TOKEN` environment variable'ını tüm projelerine ekledi. Hiçbir şey yapman gerekmiyor!
 
-### Adım 3: Deploy Et
+### Adım 4: Deploy Et
 
 ```bash
 git add .
