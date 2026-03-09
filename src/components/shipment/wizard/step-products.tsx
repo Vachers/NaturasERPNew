@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Plus, Trash2, AlertCircle, Package } from "lucide-react"
@@ -102,8 +103,12 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
       productName: product.name,
       quantity: parseFloat(quantity),
       unit: product.unit,
-      weight: 0, // Can be calculated or entered separately
-      unitPrice: product.unitPrice || 0, // Default price from product, can be edited
+      weight: 0,
+      unitPrice: product.unitPrice || 0,
+      hasVat: false,
+      vatRate: 0,
+      vatAmount: 0,
+      totalWithVat: (product.unitPrice || 0) * parseFloat(quantity),
       notes: "",
     }
 
@@ -138,9 +143,56 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
     if (isNaN(price) || price < 0) return
 
     updateState({
-      items: wizardState.items.map(item =>
-        item.id === itemId ? { ...item, unitPrice: price } : item
-      )
+      items: wizardState.items.map(item => {
+        if (item.id === itemId) {
+          const subtotal = price * item.quantity
+          const vatAmount = item.hasVat ? (subtotal * item.vatRate) / 100 : 0
+          return { 
+            ...item, 
+            unitPrice: price,
+            vatAmount,
+            totalWithVat: subtotal + vatAmount
+          }
+        }
+        return item
+      })
+    })
+  }
+
+  const handleVatToggle = (itemId: string, hasVat: boolean) => {
+    updateState({
+      items: wizardState.items.map(item => {
+        if (item.id === itemId) {
+          const subtotal = item.unitPrice * item.quantity
+          const vatAmount = hasVat ? (subtotal * (item.vatRate || 20)) / 100 : 0
+          return {
+            ...item,
+            hasVat,
+            vatRate: hasVat ? (item.vatRate || 20) : 0,
+            vatAmount,
+            totalWithVat: subtotal + vatAmount
+          }
+        }
+        return item
+      })
+    })
+  }
+
+  const handleVatRateChange = (itemId: string, vatRate: number) => {
+    updateState({
+      items: wizardState.items.map(item => {
+        if (item.id === itemId) {
+          const subtotal = item.unitPrice * item.quantity
+          const vatAmount = (subtotal * vatRate) / 100
+          return {
+            ...item,
+            vatRate,
+            vatAmount,
+            totalWithVat: subtotal + vatAmount
+          }
+        }
+        return item
+      })
     })
   }
 
@@ -291,23 +343,27 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
             Eklenen Ürünler ({wizardState.items.length})
           </h3>
           
-          <div className="border rounded-lg overflow-hidden">
+          <div className="border rounded-lg overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Ürün</TableHead>
-                  <TableHead>Miktar</TableHead>
-                  <TableHead>Birim</TableHead>
-                  <TableHead>Mevcut Stok</TableHead>
-                  <TableHead>Birim Fiyat</TableHead>
-                  <TableHead>Toplam</TableHead>
-                  <TableHead className="w-[50px]"></TableHead>
+                  <TableHead className="w-24">Miktar</TableHead>
+                  <TableHead className="w-20">Birim</TableHead>
+                  <TableHead className="w-28">Birim Fiyat</TableHead>
+                  <TableHead className="w-28">Ara Toplam</TableHead>
+                  <TableHead className="w-20 text-center">KDV</TableHead>
+                  <TableHead className="w-24">KDV Oranı</TableHead>
+                  <TableHead className="w-28">KDV Tutarı</TableHead>
+                  <TableHead className="w-32">Genel Toplam</TableHead>
+                  <TableHead className="w-12"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {wizardState.items.map((item) => {
                   const stockInfo = getStockInfo(item.productId)
                   const insufficient = isInsufficientStock(item)
+                  const subtotal = item.quantity * item.unitPrice
                   
                   return (
                     <TableRow 
@@ -319,9 +375,16 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
                           {insufficient && (
                             <AlertCircle className="h-4 w-4 text-red-600 flex-shrink-0" />
                           )}
-                          <span className={insufficient ? "text-red-900 font-medium" : ""}>
-                            {item.productName}
-                          </span>
+                          <div>
+                            <span className={insufficient ? "text-red-900 font-medium" : ""}>
+                              {item.productName}
+                            </span>
+                            {stockInfo && (
+                              <div className="text-xs text-gray-500">
+                                Stok: {stockInfo.currentStock} {item.unit}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </TableCell>
                       <TableCell>
@@ -329,29 +392,53 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
                           type="number"
                           value={item.quantity}
                           onChange={(e) => handleQuantityChange(item.id, e.target.value)}
-                          className="w-24"
+                          className="w-full"
                           min="0"
                           step="0.01"
                         />
                       </TableCell>
                       <TableCell>{item.unit}</TableCell>
                       <TableCell>
-                        <span className={insufficient ? "text-red-600 font-semibold" : ""}>
-                          {stockInfo?.currentStock || 0} {item.unit}
-                        </span>
-                      </TableCell>
-                      <TableCell>
                         <Input
                           type="number"
                           value={item.unitPrice}
                           onChange={(e) => handlePriceChange(item.id, e.target.value)}
-                          className="w-28"
+                          className="w-full"
                           min="0"
                           step="0.01"
                         />
                       </TableCell>
-                      <TableCell className="font-semibold">
-                        {(item.quantity * item.unitPrice).toFixed(2)} ₺
+                      <TableCell className="font-medium">
+                        {subtotal.toFixed(2)} ₺
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <Checkbox
+                          checked={item.hasVat}
+                          onCheckedChange={(checked) => handleVatToggle(item.id, checked as boolean)}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        {item.hasVat && (
+                          <Select
+                            value={item.vatRate.toString()}
+                            onValueChange={(value) => handleVatRateChange(item.id, parseInt(value))}
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="1">%1</SelectItem>
+                              <SelectItem value="10">%10</SelectItem>
+                              <SelectItem value="20">%20</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-blue-600 font-medium">
+                        {item.hasVat ? `${item.vatAmount.toFixed(2)} ₺` : '-'}
+                      </TableCell>
+                      <TableCell className="font-bold text-green-700">
+                        {item.totalWithVat.toFixed(2)} ₺
                       </TableCell>
                       <TableCell>
                         <Button
@@ -382,7 +469,7 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
 
           {/* Summary */}
           <div className="bg-gray-50 border rounded-lg p-4">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
               <div>
                 <span className="text-gray-500">Toplam Ürün:</span>
                 <div className="font-semibold text-lg">{wizardState.items.length}</div>
@@ -394,8 +481,25 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
                 </div>
               </div>
               <div>
-                <span className="text-gray-500">Toplam Tutar:</span>
+                <span className="text-gray-500">Ara Toplam:</span>
                 <div className="font-semibold text-lg">
+                  {wizardState.items.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0).toFixed(2)} ₺
+                </div>
+              </div>
+              <div>
+                <span className="text-gray-500">Toplam KDV:</span>
+                <div className="font-semibold text-lg text-blue-600">
+                  {wizardState.items.reduce((sum, item) => sum + item.vatAmount, 0).toFixed(2)} ₺
+                </div>
+              </div>
+              <div>
+                <span className="text-gray-500">Genel Toplam:</span>
+                <div className="font-semibold text-xl text-green-700">
+                  {wizardState.items.reduce((sum, item) => sum + item.totalWithVat, 0).toFixed(2)} ₺
+                </div>
+              </div>
+            </div>
+          </div>
                   {wizardState.items.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0).toFixed(2)} ₺
                 </div>
               </div>

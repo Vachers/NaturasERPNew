@@ -46,6 +46,10 @@ export interface WizardState {
     unit: string
     weight: number
     unitPrice: number
+    hasVat: boolean
+    vatRate: number
+    vatAmount: number
+    totalWithVat: number
     notes?: string
   }>
   

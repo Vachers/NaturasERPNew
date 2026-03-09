@@ -283,8 +283,9 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
             className="w-full"
             onClick={async () => {
               const info = wizardState.vehicleInfo
-              if (!info?.truckPlate || !info?.driverFullName) {
-                alert("Çekici plaka ve sürücü adı zorunludur")
+              // Vehicle info is optional, can be added later
+              if (info && info.truckPlate && !info.driverFullName) {
+                alert("Çekici plaka girildiğinde sürücü adı da girilmelidir")
                 return
               }
 
@@ -320,7 +321,7 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-900">
         <p>
           <strong>Not:</strong> Çıkış noktası, varış noktası, varış deposu ve sevkiyat tarihi zorunludur. 
-          {wizardState.paymentType === "cash_on_delivery" && " Karşı ödemeli sevkiyatlarda çekici plaka zorunludur."}
+          Araç bilgileri opsiyoneldir ve sonradan eklenebilir.
         </p>
       </div>
     </div>
