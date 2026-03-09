@@ -24,7 +24,7 @@ export async function uploadToBlob(
   return {
     url: blob.url,
     pathname: blob.pathname,
-    size: blob.size,
+    size: file.size,
     contentType: file.type,
   };
 }
