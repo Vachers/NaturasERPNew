@@ -131,6 +131,14 @@ export interface VehicleInfo {
   driverPhone?: string
 }
 
+export interface ShipmentDocument {
+  url: string
+  name: string
+  type: string
+  size: number
+  uploadedAt: string
+}
+
 export interface VehicleRecord {
   id: string
   truckPlate: string
@@ -156,6 +164,7 @@ export interface EnhancedShipmentInput extends CreateShipmentInput {
   shippingCost?: number
   paymentStatus?: boolean
   supplierWaybillNo?: string
+  documents?: ShipmentDocument[]
   items: EnhancedShipmentItemInput[]
 }
 

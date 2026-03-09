@@ -7,8 +7,10 @@ import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Plus, Trash2, DollarSign, FileText } from "lucide-react"
+import { Plus, Trash2, DollarSign, FileText, Upload, X } from "lucide-react"
+import { FileUpload } from "@/components/ui/file-upload"
 import type { WizardState } from "./shipment-wizard"
+import type { ShipmentDocument } from "@/types/shipment"
 
 interface StepDocumentsCostProps {
   wizardState: WizardState
@@ -96,8 +98,92 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
     }
   }
 
+  const handleDocumentUpload = (url: string, pathname: string) => {
+    const fileName = pathname.split('/').pop() || 'document'
+    const newDocument: ShipmentDocument = {
+      url,
+      name: fileName,
+      type: 'document',
+      size: 0,
+      uploadedAt: new Date().toISOString(),
+    }
+    
+    const currentDocuments = wizardState.documents || []
+    updateState({ documents: [...currentDocuments, newDocument] })
+  }
+
+  const handleRemoveDocument = async (url: string) => {
+    // Delete from Vercel Blob
+    try {
+      await fetch('/api/upload/delete', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      })
+    } catch (error) {
+      console.error('Error deleting document:', error)
+    }
+
+    // Remove from state
+    const currentDocuments = wizardState.documents || []
+    updateState({ documents: currentDocuments.filter(doc => doc.url !== url) })
+  }
+
   return (
     <div className="space-y-6">
+      {/* Document Upload Section */}
+      <div className="space-y-4 border rounded-lg p-4 bg-gray-50">
+        <div className="flex items-center gap-2">
+          <Upload className="h-5 w-5 text-gray-600" />
+          <h3 className="font-semibold text-lg">Belgeler (Opsiyonel)</h3>
+        </div>
+
+        <div className="space-y-3">
+          <p className="text-sm text-gray-600">
+            Fatura, irsaliye, teslimat belgesi gibi dosyaları yükleyebilirsiniz.
+          </p>
+
+          <FileUpload
+            onUpload={handleDocumentUpload}
+            folder="shipments"
+            accept="image/*,application/pdf"
+            maxSize={10}
+          />
+
+          {/* Uploaded Documents List */}
+          {wizardState.documents && wizardState.documents.length > 0 && (
+            <div className="space-y-2">
+              <Label>Yüklenen Belgeler ({wizardState.documents.length})</Label>
+              <div className="space-y-2">
+                {wizardState.documents.map((doc, index) => (
+                  <div key={index} className="flex items-center justify-between bg-white border rounded p-2">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      <FileText className="h-4 w-4 text-blue-600 flex-shrink-0" />
+                      <a 
+                        href={doc.url} 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="text-sm text-blue-600 hover:underline truncate"
+                      >
+                        {doc.name}
+                      </a>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleRemoveDocument(doc.url)}
+                      className="flex-shrink-0"
+                    >
+                      <X className="h-4 w-4 text-red-600" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Invoice Information (if paid by us) - OPTIONAL */}
       {isPaidByUs && (
         <div className="space-y-4 border rounded-lg p-4 bg-yellow-50">

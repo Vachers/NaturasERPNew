@@ -73,6 +73,13 @@ export interface WizardState {
   shippingCost?: number
   supplierWeighbridge?: number
   naturasWeighbridge?: number
+  documents?: Array<{
+    url: string
+    name: string
+    type: string
+    size: number
+    uploadedAt: string
+  }>
   costItems: Array<{
     id: string
     costType: string
