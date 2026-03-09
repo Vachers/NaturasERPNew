@@ -1057,10 +1057,11 @@ export async function createShipment(data: any): Promise<any> {
         "invoiceNumber", "invoiceTitle", "taxNumber", "taxOffice", "shippingCost",
         "supplierWeighbridge", "naturasWeighbridge",
         "truckPlate", "trailerPlate", "driverFullName", "driverIdNumber", "driverPhone",
+        weight, documents,
         "createdAt", "updatedAt"
       )
        VALUES (
-        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW(), NOW()
+        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, NOW(), NOW()
        ) RETURNING *`,
       [
         code, 
@@ -1087,7 +1088,9 @@ export async function createShipment(data: any): Promise<any> {
         data.vehicleInfo?.trailerPlate || null,
         data.vehicleInfo?.driverFullName || null,
         data.vehicleInfo?.driverIdNumber || null,
-        data.vehicleInfo?.driverPhone || null
+        data.vehicleInfo?.driverPhone || null,
+        data.weight || null,
+        JSON.stringify(data.documents || [])
       ]
     )
     const shipment = shipmentResult.rows[0]
@@ -1096,9 +1099,20 @@ export async function createShipment(data: any): Promise<any> {
     if (data.items && data.items.length > 0) {
       for (const item of data.items) {
         await client.query(
-          `INSERT INTO shipment_items (id, "shipmentId", "productId", quantity, unit, unit_price, weight)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6)`,
-          [shipment.id, item.productId, item.quantity, item.unit, item.unitPrice || null, item.weight || null]
+          `INSERT INTO shipment_items (id, "shipmentId", "productId", quantity, unit, unit_price, weight, has_vat, vat_rate)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8)`,
+          [shipment.id, item.productId, item.quantity, item.unit, item.unitPrice || null, item.weight || null, item.hasVat || false, item.vatRate || 0]
+        )
+      }
+    }
+    
+    // Insert cost items
+    if (data.costItems && data.costItems.length > 0) {
+      for (const cost of data.costItems) {
+        await client.query(
+          `INSERT INTO shipment_costs (id, shipment_id, cost_type, amount, description, created_at)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, NOW())`,
+          [shipment.id, cost.costType, cost.amount, cost.description || null]
         )
       }
     }

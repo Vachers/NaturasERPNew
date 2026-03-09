@@ -278,12 +278,15 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
         volume: wizardState.volume,
         estimatedCost: wizardState.estimatedCost,
         arrivalWarehouseId: wizardState.arrivalWarehouseId,
+        documents: wizardState.documents || [],
         items: wizardState.items.map(item => ({
           productId: item.productId,
           quantity: item.quantity,
           unit: item.unit,
           unitPrice: item.unitPrice,
           weight: item.weight,
+          hasVat: item.hasVat,
+          vatRate: item.vatRate,
         })),
         costItems: wizardState.costItems.map(cost => ({
           costType: cost.costType,
