@@ -500,11 +500,6 @@ export default function StepProducts({ wizardState, updateState }: StepProductsP
               </div>
             </div>
           </div>
-                  {wizardState.items.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0).toFixed(2)} ₺
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       ) : (
         <Alert>
