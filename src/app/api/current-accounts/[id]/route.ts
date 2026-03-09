@@ -32,13 +32,6 @@ export async function GET(
     const totalCredit = parseFloat(cari.totalCreditAmount || '0')
     const currentBalance = totalCredit - totalDebit
 
-    if (cariResult.rows.length === 0) {
-      await client.end()
-      return NextResponse.json({ success: false, error: "Cari hesap bulunamadi" }, { status: 404 })
-    }
-
-    const cari = cariResult.rows[0]
-
     // Fetch recent movements
     const movResult = await client.query(
       'SELECT * FROM cari_movements WHERE "cariId" = $1 ORDER BY date DESC LIMIT 10',
