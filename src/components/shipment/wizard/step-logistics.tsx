@@ -289,6 +289,11 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
                 return
               }
 
+              if (!info) {
+                alert("Araç bilgileri girilmedi")
+                return
+              }
+
               try {
                 const response = await fetch("/api/logistics/drivers", {
                   method: "POST",
