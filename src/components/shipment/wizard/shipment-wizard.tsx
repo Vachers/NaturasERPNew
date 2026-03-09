@@ -80,7 +80,7 @@ export interface WizardState {
   documents?: Array<{
     url: string
     name: string
-    type: string
+    type: 'invoice' | 'waybill' | 'weighbridge' | 'delivery_note' | 'other'
     size: number
     uploadedAt: string
   }>
