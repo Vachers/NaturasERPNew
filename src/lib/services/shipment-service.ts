@@ -1287,7 +1287,25 @@ export async function deleteShipment(id: string): Promise<void> {
     
     const shipment = shipmentResult.rows[0]
     
-    // Delete related records first (to avoid foreign key constraints)
+    // REVERSE STOCK MOVEMENTS: Get all stock movements for this shipment and reverse them
+    const stockMovementsResult = await client.query(
+      'SELECT * FROM stock_movements WHERE "shipmentId" = $1',
+      [id]
+    )
+    
+    for (const movement of stockMovementsResult.rows) {
+      // Reverse the stock quantity change
+      const reverseAmount = movement.type === 'IN' ? -movement.quantity : movement.quantity
+      
+      await client.query(
+        `UPDATE stocks 
+         SET quantity = quantity + $1, "updatedAt" = NOW()
+         WHERE id = $2`,
+        [reverseAmount, movement.stockId]
+      )
+    }
+    
+    // Delete related records (to avoid foreign key constraints)
     await client.query('DELETE FROM shipment_audit_logs WHERE "shipmentId" = $1', [id])
     await client.query('DELETE FROM shipment_trackings WHERE "shipmentId" = $1', [id])
     await client.query('DELETE FROM shipment_approvals WHERE "shipmentId" = $1', [id])

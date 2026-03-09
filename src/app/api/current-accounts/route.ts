@@ -65,7 +65,9 @@ export async function GET(req: NextRequest) {
         c.*,
         (SELECT COUNT(*) FROM cari_movements WHERE "cariId" = c.id) as "movementCount",
         (SELECT COUNT(*) FROM shipments WHERE "cariId" = c.id) as "shipmentCount",
-        (SELECT COUNT(*) FROM documents WHERE "cariId" = c.id) as "documentCount"
+        (SELECT COUNT(*) FROM documents WHERE "cariId" = c.id) as "documentCount",
+        (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = 'ALACAK') as "totalCreditAmount",
+        (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = 'BORC') as "totalDebitAmount"
       FROM cariler c
       ${whereClause}
       ORDER BY c."${sortBy}" ${sortOrder}
@@ -74,14 +76,22 @@ export async function GET(req: NextRequest) {
     values.push(pageSize, (page - 1) * pageSize)
     
     const accountsResult = await client.query(accountsQuery, values)
-    const accounts = accountsResult.rows.map(account => ({
-      ...account,
-      _count: {
-        cari_movements: parseInt(account.movementCount || 0),
-        shipments: parseInt(account.shipmentCount || 0),
-        documents: parseInt(account.documentCount || 0)
+    const accounts = accountsResult.rows.map(account => {
+      // Calculate current balance: ALACAK - BORC (positive = we owe them, negative = they owe us)
+      const totalCredit = parseFloat(account.totalCreditAmount || '0')
+      const totalDebit = parseFloat(account.totalDebitAmount || '0')
+      const currentBalance = totalCredit - totalDebit
+      
+      return {
+        ...account,
+        currentBalance: currentBalance, // Override with calculated balance
+        _count: {
+          cari_movements: parseInt(account.movementCount || 0),
+          shipments: parseInt(account.shipmentCount || 0),
+          documents: parseInt(account.documentCount || 0)
+        }
       }
-    }))
+    })
 
     await client.end()
 
