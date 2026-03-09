@@ -1214,7 +1214,7 @@ export async function createShipment(data: any): Promise<any> {
         id, "accountId", type, category, title, description,
         "referenceId", "referenceType", "userId", "userName", "userRole", "createdAt"
       ) VALUES (
-        gen_random_uuid(), $1, 'ISLEM', 'SATIS_ALIS', $2, $3, $4, 'SHIPMENT', 'system', 'System', 'SYSTEM', NOW()
+        gen_random_uuid(), $1, 'SISTEM_EYLEMI', 'MALI', $2, $3, $4, 'SHIPMENT', 'system', 'System', 'SYSTEM', NOW()
       )
     `, [
       data.cariId,
