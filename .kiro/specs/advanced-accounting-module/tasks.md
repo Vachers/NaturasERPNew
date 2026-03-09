@@ -21,7 +21,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
   - _Dependencies: None_
 
 
-- [-] 2. Type Tanımları ve Arayüzler
+- [x] 2. Type Tanımları ve Arayüzler
   - src/types/accounting.ts dosyasını oluştur
   - Transaction, Payment, Invoice, BankAccount için type tanımları
   - TaxRecord, ExpenseCategory, CostCenter, Budget için type tanımları
@@ -36,7 +36,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
   - _Dependencies: Task 1_
 
 - [ ] 3. Core Service Layer - PaymentService
-  - [~] 3.1 PaymentService temel yapısını oluştur
+  - [x] 3.1 PaymentService temel yapısını oluştur
     - src/lib/services/accounting/payment-service.ts dosyasını oluştur
     - PaymentService class'ını tanımla
     - Prisma client entegrasyonunu yap

@@ -1189,16 +1189,18 @@ export async function createShipment(data: any): Promise<any> {
       if (totalAmount > 0) {
         await client.query(`
           INSERT INTO cari_movements (
-            id, "cariId", type, amount, date, description, reference, "createdAt"
+            id, "cariId", type, amount, date, description, 
+            reference, "isPaid", "remainingAmount", "createdAt", "updatedAt"
           ) VALUES (
-            gen_random_uuid(), $1, $2, $3, NOW(), $4, $5, NOW()
+            gen_random_uuid(), $1, $2, $3, NOW(), $4, $5, false, $6, NOW(), NOW()
           )
         `, [
           data.cariId,
           data.type === 'GELEN' ? 'BORC' : 'ALACAK',
           totalAmount,
           `${data.type === 'GELEN' ? 'Mal Alımı' : 'Mal Satışı'} - ${code}`,
-          code
+          code,
+          totalAmount
         ])
       }
     }

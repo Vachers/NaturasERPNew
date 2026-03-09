@@ -1193,3 +1193,315 @@ export const ReminderSchema = z.object({
   message: 'En az bir referans (işlem, fatura, çek veya senet) seçilmelidir',
   path: ['transactionId'],
 });
+
+// ===================================================================
+// FILTER & QUERY TYPES
+// ===================================================================
+
+export interface TransactionFilters {
+  type?: TransactionType;
+  category?: TransactionCategory;
+  status?: PaymentStatus;
+  currentAccountId?: string;
+  bankAccountId?: string;
+  costCenterId?: string;
+  startDate?: Date;
+  endDate?: Date;
+  minAmount?: number;
+  maxAmount?: number;
+  search?: string;
+}
+
+export interface InvoiceFilters {
+  type?: InvoiceType;
+  status?: InvoiceStatus;
+  currentAccountId?: string;
+  startDate?: Date;
+  endDate?: Date;
+  overdue?: boolean;
+  search?: string;
+}
+
+export interface BankAccountFilters {
+  accountType?: BankAccountType;
+  currency?: string;
+  isActive?: boolean;
+  search?: string;
+}
+
+export interface CheckFilters {
+  type?: CheckType;
+  status?: CheckStatus;
+  currentAccountId?: string;
+  startDate?: Date;
+  endDate?: Date;
+  overdue?: boolean;
+  search?: string;
+}
+
+export interface BudgetFilters {
+  periodType?: PeriodType;
+  year?: number;
+  status?: BudgetStatus;
+  categoryId?: string;
+  costCenterId?: string;
+  overUtilized?: boolean;
+}
+
+export interface ReminderFilters {
+  type?: ReminderType;
+  status?: ReminderStatus;
+  priority?: ReminderPriority;
+  startDate?: Date;
+  endDate?: Date;
+  overdue?: boolean;
+}
+
+// ===================================================================
+// PAGINATION & SORTING
+// ===================================================================
+
+export interface PaginationParams {
+  page: number;
+  pageSize: number;
+}
+
+export interface SortParams {
+  sortBy: string;
+  sortOrder: 'asc' | 'desc';
+}
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+// ===================================================================
+// REPORT TYPES
+// ===================================================================
+
+export interface IncomeStatement {
+  period: {
+    startDate: Date;
+    endDate: Date;
+  };
+  income: {
+    total: number;
+    byCategory: ExpenseByCategory[];
+  };
+  expenses: {
+    total: number;
+    byCategory: ExpenseByCategory[];
+  };
+  netProfit: number;
+  profitMargin: number;
+}
+
+export interface CashFlowStatement {
+  period: {
+    startDate: Date;
+    endDate: Date;
+  };
+  openingBalance: number;
+  closingBalance: number;
+  operatingActivities: {
+    inflows: number;
+    outflows: number;
+    net: number;
+  };
+  investingActivities: {
+    inflows: number;
+    outflows: number;
+    net: number;
+  };
+  financingActivities: {
+    inflows: number;
+    outflows: number;
+    net: number;
+  };
+  netCashFlow: number;
+  dailyData: CashFlowData[];
+}
+
+export interface BalanceSheet {
+  date: Date;
+  assets: {
+    current: {
+      cash: number;
+      bankAccounts: number;
+      receivables: number;
+      total: number;
+    };
+    total: number;
+  };
+  liabilities: {
+    current: {
+      payables: number;
+      taxes: number;
+      total: number;
+    };
+    total: number;
+  };
+  equity: {
+    capital: number;
+    retainedEarnings: number;
+    currentProfit: number;
+    total: number;
+  };
+}
+
+export interface ExpenseAnalysis {
+  period: {
+    startDate: Date;
+    endDate: Date;
+  };
+  totalExpense: number;
+  byCategory: ExpenseByCategory[];
+  byCostCenter: {
+    costCenterId: string;
+    costCenterName: string;
+    amount: number;
+    percentage: number;
+  }[];
+  topExpenses: {
+    description: string;
+    amount: number;
+    date: Date;
+    category: string;
+  }[];
+  trend: {
+    date: string;
+    amount: number;
+  }[];
+}
+
+export interface AgingReport {
+  asOfDate: Date;
+  type: 'RECEIVABLE' | 'PAYABLE';
+  accounts: AccountAgingData[];
+  summary: {
+    current: number;
+    days30: number;
+    days60: number;
+    days90: number;
+    over90: number;
+    total: number;
+  };
+}
+
+export interface CostCenterReport {
+  period: {
+    startDate: Date;
+    endDate: Date;
+  };
+  costCenterId: string;
+  costCenterName: string;
+  budget?: number;
+  actual: number;
+  variance?: number;
+  utilizationRate?: number;
+  transactions: Transaction[];
+  byCategory: ExpenseByCategory[];
+}
+
+export interface BudgetReport {
+  period: {
+    startDate: Date;
+    endDate: Date;
+  };
+  budgets: {
+    budgetId: string;
+    budgetName: string;
+    category?: string;
+    costCenter?: string;
+    planned: number;
+    actual: number;
+    remaining: number;
+    utilizationRate: number;
+    status: 'ON_TRACK' | 'WARNING' | 'CRITICAL' | 'EXCEEDED';
+  }[];
+  summary: {
+    totalPlanned: number;
+    totalActual: number;
+    totalRemaining: number;
+    averageUtilization: number;
+  };
+}
+
+export interface VATReport {
+  period: string;
+  year: number;
+  month: number;
+  payableVAT: {
+    total: number;
+    transactions: Transaction[];
+  };
+  deductibleVAT: {
+    total: number;
+    transactions: Transaction[];
+  };
+  netVAT: number;
+  status: 'PAYABLE' | 'REFUNDABLE';
+}
+
+export interface TaxSummary {
+  period: {
+    startDate: Date;
+    endDate: Date;
+  };
+  byType: {
+    taxType: TaxType;
+    calculated: number;
+    paid: number;
+    remaining: number;
+  }[];
+  totalCalculated: number;
+  totalPaid: number;
+  totalRemaining: number;
+}
+
+// ===================================================================
+// API RESPONSE TYPES
+// ===================================================================
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data?: T;
+  error?: {
+    code: string;
+    message: string;
+    details?: any;
+  };
+  meta?: {
+    timestamp: Date;
+    requestId: string;
+  };
+}
+
+export interface ApiError {
+  code: string;
+  message: string;
+  details?: any;
+  statusCode: number;
+}
+
+// ===================================================================
+// UTILITY TYPES
+// ===================================================================
+
+export type CreateInput<T> = Omit<T, 'id' | 'createdAt' | 'updatedAt'>;
+export type UpdateInput<T> = Partial<Omit<T, 'id' | 'createdAt' | 'updatedAt' | 'createdBy'>>;
+
+// ===================================================================
+// CONSTANTS
+// ===================================================================
+
+export const DEFAULT_CURRENCY = 'TRY';
+export const DEFAULT_VAT_RATE = 0.20;
+export const DEFAULT_PAGE_SIZE = 20;
+export const DEFAULT_REMINDER_DAYS = 7;
+export const DEFAULT_WARNING_THRESHOLD = 0.80;
+export const DEFAULT_CRITICAL_THRESHOLD = 1.00;
