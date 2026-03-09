@@ -61,6 +61,7 @@ export const VALID_TRANSITIONS: Record<ShipmentStatus, ShipmentStatus[]> = {
 // =====================================================
 
 export interface CreateShipmentInput {
+  code?: string
   type: ShipmentType
   cariId: string
   origin: string
