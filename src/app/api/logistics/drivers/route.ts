@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getDbClient } from "@/lib/db-direct"
 
-// GET: List all drivers
+// GET: List all drivers with search support
 export async function GET(request: NextRequest) {
   const client = await getDbClient()
   
@@ -24,7 +24,13 @@ export async function GET(request: NextRequest) {
     let paramIndex = 1
     
     if (search) {
-      query += ` AND (d.full_name ILIKE $${paramIndex} OR d.phone ILIKE $${paramIndex})`
+      query += ` AND (
+        d.full_name ILIKE $${paramIndex} OR 
+        d.phone ILIKE $${paramIndex} OR 
+        d.id_number ILIKE $${paramIndex} OR
+        d.truck_plate ILIKE $${paramIndex} OR
+        d.trailer_plate ILIKE $${paramIndex}
+      )`
       params.push(`%${search}%`)
       paramIndex++
     }
@@ -47,7 +53,29 @@ export async function GET(request: NextRequest) {
     
     return NextResponse.json({
       success: true,
-      data: result.rows
+      data: result.rows.map(row => ({
+        id: row.id,
+        logisticsCompanyId: row.logistics_company_id,
+        fullName: row.full_name,
+        idNumber: row.id_number,
+        phone: row.phone,
+        phoneSecondary: row.phone_secondary,
+        email: row.email,
+        address: row.address,
+        licenseNumber: row.license_number,
+        licenseType: row.license_type,
+        licenseExpiryDate: row.license_expiry_date,
+        srcNumber: row.src_number,
+        srcExpiryDate: row.src_expiry_date,
+        truckPlate: row.truck_plate,
+        trailerPlate: row.trailer_plate,
+        notes: row.notes,
+        isActive: row.is_active,
+        companyName: row.company_name,
+        companyCode: row.company_code,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at
+      }))
     })
   } catch (error: any) {
     console.error('Error fetching drivers:', error)
@@ -60,7 +88,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST: Create new driver
+// POST: Create new driver with truck/trailer plates
 export async function POST(request: NextRequest) {
   const client = await getDbClient()
   
@@ -71,8 +99,8 @@ export async function POST(request: NextRequest) {
       INSERT INTO logistics_drivers (
         logistics_company_id, full_name, id_number, phone, phone_secondary,
         email, address, license_number, license_type, license_expiry_date,
-        src_number, src_expiry_date, notes, is_active
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        src_number, src_expiry_date, truck_plate, trailer_plate, notes, is_active
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       RETURNING *
     `, [
       body.logisticsCompanyId || null,
@@ -87,6 +115,8 @@ export async function POST(request: NextRequest) {
       body.licenseExpiryDate || null,
       body.srcNumber || null,
       body.srcExpiryDate || null,
+      body.truckPlate || null,
+      body.trailerPlate || null,
       body.notes || null,
       body.isActive !== undefined ? body.isActive : true
     ])

@@ -22,9 +22,13 @@ async function cleanAllShipments() {
     const costsResult = await client.query('DELETE FROM shipment_costs RETURNING id');
     console.log(`   ✓ ${costsResult.rowCount} shipment_costs silindi`);
     
-    // Stock movements (shipment related)
-    const stockMovResult = await client.query('DELETE FROM stock_movements WHERE "shipmentId" IS NOT NULL RETURNING id');
-    console.log(`   ✓ ${stockMovResult.rowCount} stock_movements (shipment related) silindi`);
+    // Stock movements (ALL - to ensure clean state)
+    const stockMovResult = await client.query('DELETE FROM stock_movements RETURNING id');
+    console.log(`   ✓ ${stockMovResult.rowCount} stock_movements (tümü) silindi`);
+    
+    // Stocks (ALL - to reset inventory)
+    const stocksResult = await client.query('DELETE FROM stocks RETURNING id');
+    console.log(`   ✓ ${stocksResult.rowCount} stocks (tümü) silindi`);
     
     // Cari movements (shipment related - reference starts with 'SV-')
     const cariMovResult = await client.query("DELETE FROM cari_movements WHERE reference LIKE 'SV-%' RETURNING id");
@@ -46,6 +50,7 @@ async function cleanAllShipments() {
     console.log(`   - Sevkiyat kalemleri: ${itemsResult.rowCount}`);
     console.log(`   - Maliyet kayıtları: ${costsResult.rowCount}`);
     console.log(`   - Stok hareketleri: ${stockMovResult.rowCount}`);
+    console.log(`   - Stok kayıtları: ${stocksResult.rowCount}`);
     console.log(`   - Cari hareketler: ${cariMovResult.rowCount}`);
     console.log(`   - Aktivite kayıtları: ${activityResult.rowCount}`);
     

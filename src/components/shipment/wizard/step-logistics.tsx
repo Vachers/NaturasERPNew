@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Button } from "@/components/ui/button"
-import { CalendarIcon, Truck } from "lucide-react"
+import { CalendarIcon, Truck, CheckCircle2 } from "lucide-react"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import type { WizardState } from "./shipment-wizard"
@@ -22,9 +22,20 @@ interface Warehouse {
   name: string
 }
 
+interface DriverRecord {
+  id: string
+  fullName: string
+  idNumber?: string
+  phone?: string
+  truckPlate?: string
+  trailerPlate?: string
+}
+
 export default function StepLogistics({ wizardState, updateState }: StepLogisticsProps) {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [loadingWarehouses, setLoadingWarehouses] = useState(false)
+  const [foundDriver, setFoundDriver] = useState<DriverRecord | null>(null)
+  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
     const fetchWarehouses = async () => {
@@ -49,6 +60,85 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
     fetchWarehouses()
   }, [])
 
+  // Auto-search driver when any field is entered
+  const searchDriver = async (searchValue: string, searchField: string) => {
+    if (!searchValue || searchValue.length < 3) {
+      setFoundDriver(null)
+      return
+    }
+
+    try {
+      const response = await fetch(`/api/logistics/drivers?search=${encodeURIComponent(searchValue)}`)
+      const data = await response.json()
+      
+      if (data.success && data.data && data.data.length > 0) {
+        // Find exact or partial match
+        const match = data.data.find((driver: any) => {
+          const normalizedSearch = searchValue.toLowerCase().trim()
+          
+          if (searchField === 'truckPlate' && driver.truckPlate) {
+            return driver.truckPlate.toLowerCase().includes(normalizedSearch)
+          }
+          if (searchField === 'trailerPlate' && driver.trailerPlate) {
+            return driver.trailerPlate.toLowerCase().includes(normalizedSearch)
+          }
+          if (searchField === 'driverFullName' && driver.fullName) {
+            return driver.fullName.toLowerCase().includes(normalizedSearch)
+          }
+          if (searchField === 'driverIdNumber' && driver.idNumber) {
+            return driver.idNumber.includes(normalizedSearch)
+          }
+          if (searchField === 'driverPhone' && driver.phone) {
+            const cleanPhone = driver.phone.replace(/\D/g, '')
+            return cleanPhone.includes(normalizedSearch)
+          }
+          return false
+        })
+
+        if (match) {
+          setFoundDriver({
+            id: match.id,
+            fullName: match.fullName,
+            idNumber: match.idNumber,
+            phone: match.phone,
+            truckPlate: match.truckPlate,
+            trailerPlate: match.trailerPlate
+          })
+        } else {
+          setFoundDriver(null)
+        }
+      } else {
+        setFoundDriver(null)
+      }
+    } catch (error) {
+      console.error("Failed to search driver:", error)
+      setFoundDriver(null)
+    }
+  }
+
+  // Auto-fill all fields when driver is found
+  const autoFillDriverInfo = (driver: DriverRecord) => {
+    const currentInfo = wizardState.vehicleInfo || { truckPlate: "" }
+    
+    updateState({
+      vehicleInfo: {
+        ...currentInfo,
+        truckPlate: driver.truckPlate || currentInfo.truckPlate,
+        trailerPlate: driver.trailerPlate || currentInfo.trailerPlate,
+        driverFullName: driver.fullName || currentInfo.driverFullName,
+        driverIdNumber: driver.idNumber || currentInfo.driverIdNumber,
+        driverPhone: driver.phone ? driver.phone.replace(/\D/g, '').slice(-10) : currentInfo.driverPhone
+      } as WizardState["vehicleInfo"]
+    })
+  }
+
+  // Watch for found driver and auto-fill
+  useEffect(() => {
+    if (foundDriver) {
+      autoFillDriverInfo(foundDriver)
+    }
+  }, [foundDriver])
+
   const handleVehicleInfoChange = (field: keyof NonNullable<WizardState["vehicleInfo"]>, value: string) => {
     const currentInfo = wizardState.vehicleInfo || { truckPlate: "" }
     updateState({
@@ -57,6 +147,21 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
         [field]: value || undefined
       } as WizardState["vehicleInfo"]
     })
+
+    // Debounced search when user types
+    if (searchTimeout) {
+      clearTimeout(searchTimeout)
+    }
+
+    const timeout = setTimeout(() => {
+      if (value && value.length >= 3) {
+        searchDriver(value, field)
+      } else {
+        setFoundDriver(null)
+      }
+    }, 500) // Wait 500ms after user stops typing
+
+    setSearchTimeout(timeout)
   }
 
   const handleDepartureDateChange = (date: Date | undefined) => {
@@ -222,7 +327,15 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
       {/* Vehicle Info Section - Always show when payment type is selected */}
       {wizardState.paymentType && (
         <div className="border rounded-lg p-4 space-y-4 bg-gray-50">
-          <h4 className="font-semibold">Araç Bilgileri</h4>
+          <div className="flex items-center justify-between">
+            <h4 className="font-semibold">Araç Bilgileri</h4>
+            {foundDriver && (
+              <div className="flex items-center gap-2 text-green-600 text-sm">
+                <CheckCircle2 className="h-4 w-4" />
+                <span>Kayıtlı şöför bulundu - bilgiler otomatik dolduruldu</span>
+              </div>
+            )}
+          </div>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -232,6 +345,7 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
                 placeholder="Örn: 34 ABC 123"
                 value={wizardState.vehicleInfo?.truckPlate || ""}
                 onChange={(e) => handleVehicleInfoChange("truckPlate", e.target.value)}
+                className={foundDriver ? "border-green-500 bg-green-50" : ""}
               />
             </div>
 
@@ -242,6 +356,7 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
                 placeholder="Örn: 34 XYZ 456"
                 value={wizardState.vehicleInfo?.trailerPlate || ""}
                 onChange={(e) => handleVehicleInfoChange("trailerPlate", e.target.value)}
+                className={foundDriver ? "border-green-500 bg-green-50" : ""}
               />
             </div>
           </div>
@@ -254,6 +369,7 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
                 placeholder="Örn: Ahmet Yılmaz"
                 value={wizardState.vehicleInfo?.driverFullName || ""}
                 onChange={(e) => handleVehicleInfoChange("driverFullName", e.target.value)}
+                className={foundDriver ? "border-green-500 bg-green-50" : ""}
               />
             </div>
 
@@ -268,6 +384,7 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
                   const value = e.target.value.replace(/\D/g, "")
                   handleVehicleInfoChange("driverIdNumber", value)
                 }}
+                className={foundDriver ? "border-green-500 bg-green-50" : ""}
               />
             </div>
           </div>
@@ -284,7 +401,7 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
                   const value = e.target.value.replace(/\D/g, "")
                   handleVehicleInfoChange("driverPhone", value)
                 }}
-                className="flex-1"
+                className={`flex-1 ${foundDriver ? "border-green-500 bg-green-50" : ""}`}
               />
               {wizardState.vehicleInfo?.driverPhone && wizardState.vehicleInfo.driverPhone.length === 10 && (
                 <Button
@@ -308,10 +425,20 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
             <p className="text-xs text-gray-500">Format: +90 5xx xxx xx xx</p>
           </div>
 
+          {foundDriver && (
+            <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-900">
+              <p>
+                <strong>✓ Kayıtlı şöför bulundu!</strong> Bilgiler otomatik olarak dolduruldu. 
+                Gerekirse düzenleyebilir veya olduğu gibi devam edebilirsiniz.
+              </p>
+            </div>
+          )}
+
           <Button
             type="button"
             variant="outline"
             className="w-full"
+            disabled={foundDriver !== null}
             onClick={async () => {
               const info = wizardState.vehicleInfo
               
@@ -334,6 +461,8 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
                     fullName: info.driverFullName,
                     idNumber: info.driverIdNumber,
                     phone: info.driverPhone ? `+90${info.driverPhone}` : undefined,
+                    truckPlate: info.truckPlate,
+                    trailerPlate: info.trailerPlate,
                     isActive: true
                   })
                 })
@@ -341,6 +470,7 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
                 const data = await response.json()
                 if (data.success) {
                   alert("✅ Şoför bilgileri kaydedildi!")
+                  setFoundDriver(data.data) // Mark as found to prevent duplicate saves
                 } else {
                   alert("❌ Kayıt başarısız: " + (data.error || "Bilinmeyen hata"))
                 }
@@ -350,7 +480,7 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
               }
             }}
           >
-            💾 Araç Bilgilerini Kaydet
+            {foundDriver ? "✓ Şoför Zaten Kayıtlı" : "💾 Araç Bilgilerini Kaydet"}
           </Button>
         </div>
       )}
