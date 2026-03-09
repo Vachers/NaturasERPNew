@@ -27,7 +27,7 @@ const DOCUMENT_TYPES = [
 
 const COST_TYPES = [
   { value: "NAKLIYE", label: "Nakliye Ücreti" },
-  { value: "KANTAR", label: "Kantar Farkı" },
+  { value: "KANTAR", label: "Kantar Ücreti" },
   { value: "YAKIT", label: "Yakıt Maliyeti" },
   { value: "SIGORTA", label: "Sigorta" },
   { value: "YUKLEME", label: "Yükleme/Boşaltma" },
@@ -449,7 +449,7 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
         {(wizardState as any).supplierWeighbridge && (wizardState as any).naturasWeighbridge && (
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-blue-900">Kantar Farkı:</span>
+              <span className="text-sm font-medium text-blue-900">Kantar Ücreti:</span>
               <span className={`text-lg font-bold ${
                 Math.abs((wizardState as any).supplierWeighbridge - (wizardState as any).naturasWeighbridge) > 50 
                   ? 'text-red-600' 
@@ -468,7 +468,7 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
           <Label htmlFor="notes">Notlar (Opsiyonel)</Label>
           <Textarea
             id="notes"
-            placeholder="Sevkiyat ile ilgili ek notlar, özel talimatlar, kantar farkı açıklaması..."
+            placeholder="Sevkiyat ile ilgili ek notlar, özel talimatlar, kantar ücreti açıklaması..."
             value={wizardState.notes || ""}
             onChange={(e) => handleNotesChange(e.target.value)}
             rows={4}
