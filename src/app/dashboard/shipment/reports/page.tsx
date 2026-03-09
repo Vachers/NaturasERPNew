@@ -8,7 +8,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Loader2, FileText, TrendingUp, Calendar, Building2 } from "lucide-react"
+import { 
+  Loader2, FileText, TrendingUp, Calendar, Building2, 
+  BarChart3, Clock, Package, DollarSign, ArrowRight 
+} from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import type { AccountShipmentReport, MonthlyPerformance, ShipmentStatus } from "@/types/shipment"
 
@@ -23,6 +26,19 @@ const statusLabels: Record<ShipmentStatus, string> = {
   DELIVERED: "Teslim Edildi",
   CANCELLED: "İptal",
   INTEGRATION_ERROR: "Entegrasyon Hatası",
+}
+
+const statusColors: Record<ShipmentStatus, string> = {
+  DRAFT: "bg-gray-100 text-gray-700",
+  PLANNED: "bg-blue-100 text-blue-700",
+  PENDING_APPROVAL: "bg-yellow-100 text-yellow-700",
+  APPROVED: "bg-green-100 text-green-700",
+  REJECTED: "bg-red-100 text-red-700",
+  IN_TRANSIT: "bg-purple-100 text-purple-700",
+  DELAYED: "bg-orange-100 text-orange-700",
+  DELIVERED: "bg-emerald-100 text-emerald-700",
+  CANCELLED: "bg-gray-100 text-gray-700",
+  INTEGRATION_ERROR: "bg-red-100 text-red-700",
 }
 
 export default function ShipmentReportsPage() {
@@ -101,43 +117,44 @@ export default function ShipmentReportsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6 p-4 md:p-6">
+      {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold">Sevkiyat Raporları</h1>
-        <p className="text-muted-foreground mt-1">
-          Sevkiyat performansı ve analiz raporları
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight">Sevkiyat Raporları</h1>
+        <p className="text-sm text-muted-foreground">Sevkiyat performansı ve analiz raporları</p>
       </div>
 
       {/* Cari Hesap Bazlı Rapor */}
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Building2 className="h-5 w-5" />
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Building2 className="h-4 w-4 text-blue-600" />
             Cari Hesap Bazlı Sevkiyat Raporu
           </CardTitle>
+          <p className="text-xs text-muted-foreground mt-1">Belirli bir cari hesabın sevkiyat detaylarını görüntüleyin</p>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex gap-4">
+          <div className="flex flex-col sm:flex-row gap-3">
             <div className="flex-1">
-              <Label htmlFor="cariId">Cari Hesap ID</Label>
+              <Label htmlFor="cariId" className="text-xs font-medium">Cari Hesap ID</Label>
               <Input
                 id="cariId"
                 placeholder="Cari hesap ID'sini girin"
                 value={cariId}
                 onChange={(e) => setCariId(e.target.value)}
+                className="mt-1"
               />
             </div>
             <div className="flex items-end">
-              <Button onClick={fetchAccountReport} disabled={loadingAccount}>
+              <Button onClick={fetchAccountReport} disabled={loadingAccount} size="sm">
                 {loadingAccount ? (
                   <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <Loader2 className="h-4 w-4 mr-1 animate-spin" />
                     Yükleniyor...
                   </>
                 ) : (
                   <>
-                    <FileText className="h-4 w-4 mr-2" />
+                    <FileText className="h-4 w-4 mr-1" />
                     Rapor Oluştur
                   </>
                 )}
@@ -146,63 +163,94 @@ export default function ShipmentReportsPage() {
           </div>
 
           {accountReport && (
-            <div className="space-y-4 mt-6">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <Card>
-                  <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">{accountReport.totalShipments}</div>
-                    <p className="text-xs text-muted-foreground">Toplam Sevkiyat</p>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">
-                      {accountReport.totalAmount.toLocaleString("tr-TR")} ₺
+            <div className="space-y-4 mt-6 pt-6 border-t">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <Card className="border-l-4 border-l-blue-500">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Toplam Sevkiyat</p>
+                        <p className="text-2xl font-semibold">{accountReport.totalShipments}</p>
+                      </div>
+                      <Package className="h-8 w-8 text-blue-500 opacity-80" />
                     </div>
-                    <p className="text-xs text-muted-foreground">Toplam Tutar</p>
                   </CardContent>
                 </Card>
-                <Card>
-                  <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">
-                      {accountReport.averageDeliveryTime.toFixed(1)} gün
+
+                <Card className="border-l-4 border-l-green-500">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Toplam Tutar</p>
+                        <p className="text-lg font-semibold text-green-600">
+                          {accountReport.totalAmount.toLocaleString("tr-TR", {
+                            style: "currency",
+                            currency: "TRY",
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 0
+                          })}
+                        </p>
+                      </div>
+                      <DollarSign className="h-8 w-8 text-green-500 opacity-80" />
                     </div>
-                    <p className="text-xs text-muted-foreground">Ortalama Teslimat Süresi</p>
                   </CardContent>
                 </Card>
-                <Card>
-                  <CardContent className="pt-6">
-                    <div className="text-lg font-bold">{accountReport.cariName}</div>
-                    <p className="text-xs text-muted-foreground">Cari Hesap</p>
+
+                <Card className="border-l-4 border-l-purple-500">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Ort. Teslimat</p>
+                        <p className="text-2xl font-semibold">{accountReport.averageDeliveryTime.toFixed(1)}</p>
+                        <p className="text-xs text-muted-foreground">gün</p>
+                      </div>
+                      <Clock className="h-8 w-8 text-purple-500 opacity-80" />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-l-4 border-l-indigo-500">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Cari Hesap</p>
+                        <p className="text-sm font-semibold truncate">{accountReport.cariName}</p>
+                      </div>
+                      <Building2 className="h-8 w-8 text-indigo-500 opacity-80" />
+                    </div>
                   </CardContent>
                 </Card>
               </div>
 
-              <div>
-                <h3 className="text-lg font-semibold mb-3">Durum Bazlı Dağılım</h3>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Durum</TableHead>
-                      <TableHead className="text-right">Sevkiyat Sayısı</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {Object.entries(accountReport.shipmentsByStatus)
-                      .filter(([_, count]) => count > 0)
-                      .map(([status, count]) => (
-                        <TableRow key={status}>
-                          <TableCell>
-                            <Badge variant="outline">
-                              {statusLabels[status as ShipmentStatus]}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right font-medium">{count}</TableCell>
-                        </TableRow>
-                      ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold">Durum Bazlı Dağılım</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="bg-muted/50">
+                        <TableHead className="font-semibold text-xs uppercase tracking-wider">Durum</TableHead>
+                        <TableHead className="text-right font-semibold text-xs uppercase tracking-wider">Sevkiyat Sayısı</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {Object.entries(accountReport.shipmentsByStatus)
+                        .filter(([_, count]) => count > 0)
+                        .map(([status, count]) => (
+                          <TableRow key={status} className="hover:bg-muted/50">
+                            <TableCell>
+                              <Badge variant="secondary" className={statusColors[status as ShipmentStatus]}>
+                                {statusLabels[status as ShipmentStatus]}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right font-semibold">{count}</TableCell>
+                          </TableRow>
+                        ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
             </div>
           )}
         </CardContent>
@@ -210,18 +258,19 @@ export default function ShipmentReportsPage() {
 
       {/* Aylık Performans Raporu */}
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Calendar className="h-5 w-5" />
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-purple-600" />
             Aylık Performans Raporu
           </CardTitle>
+          <p className="text-xs text-muted-foreground mt-1">Belirli bir aydaki sevkiyat performansını analiz edin</p>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex gap-4">
+          <div className="flex flex-col sm:flex-row gap-3">
             <div className="flex-1">
-              <Label htmlFor="year">Yıl</Label>
+              <Label htmlFor="year" className="text-xs font-medium">Yıl</Label>
               <Select value={year} onValueChange={setYear}>
-                <SelectTrigger id="year">
+                <SelectTrigger id="year" className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -234,9 +283,9 @@ export default function ShipmentReportsPage() {
               </Select>
             </div>
             <div className="flex-1">
-              <Label htmlFor="month">Ay</Label>
+              <Label htmlFor="month" className="text-xs font-medium">Ay</Label>
               <Select value={month} onValueChange={setMonth}>
-                <SelectTrigger id="month">
+                <SelectTrigger id="month" className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -249,15 +298,15 @@ export default function ShipmentReportsPage() {
               </Select>
             </div>
             <div className="flex items-end">
-              <Button onClick={fetchMonthlyReport} disabled={loadingMonthly}>
+              <Button onClick={fetchMonthlyReport} disabled={loadingMonthly} size="sm">
                 {loadingMonthly ? (
                   <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <Loader2 className="h-4 w-4 mr-1 animate-spin" />
                     Yükleniyor...
                   </>
                 ) : (
                   <>
-                    <TrendingUp className="h-4 w-4 mr-2" />
+                    <TrendingUp className="h-4 w-4 mr-1" />
                     Rapor Oluştur
                   </>
                 )}
@@ -266,69 +315,107 @@ export default function ShipmentReportsPage() {
           </div>
 
           {monthlyReport && (
-            <div className="space-y-4 mt-6">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <Card>
-                  <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">
-                      {monthlyReport.onTimeDeliveryRate.toFixed(1)}%
+            <div className="space-y-4 mt-6 pt-6 border-t">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <Card className="border-l-4 border-l-green-500">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Zamanında Teslimat</p>
+                        <p className="text-2xl font-semibold text-green-600">
+                          {monthlyReport.onTimeDeliveryRate.toFixed(1)}%
+                        </p>
+                      </div>
+                      <TrendingUp className="h-8 w-8 text-green-500 opacity-80" />
                     </div>
-                    <p className="text-xs text-muted-foreground">Zamanında Teslimat Oranı</p>
                   </CardContent>
                 </Card>
-                <Card>
-                  <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">
-                      {monthlyReport.averageCost.toLocaleString("tr-TR")} ₺
+
+                <Card className="border-l-4 border-l-blue-500">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Ortalama Maliyet</p>
+                        <p className="text-lg font-semibold text-blue-600">
+                          {monthlyReport.averageCost.toLocaleString("tr-TR", {
+                            style: "currency",
+                            currency: "TRY",
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 0
+                          })}
+                        </p>
+                      </div>
+                      <DollarSign className="h-8 w-8 text-blue-500 opacity-80" />
                     </div>
-                    <p className="text-xs text-muted-foreground">Ortalama Maliyet</p>
                   </CardContent>
                 </Card>
-                <Card>
-                  <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">{monthlyReport.totalShipments}</div>
-                    <p className="text-xs text-muted-foreground">Toplam Sevkiyat</p>
+
+                <Card className="border-l-4 border-l-purple-500">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Toplam Sevkiyat</p>
+                        <p className="text-2xl font-semibold">{monthlyReport.totalShipments}</p>
+                      </div>
+                      <Package className="h-8 w-8 text-purple-500 opacity-80" />
+                    </div>
                   </CardContent>
                 </Card>
-                <Card>
-                  <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">{monthlyReport.totalDelivered}</div>
-                    <p className="text-xs text-muted-foreground">Teslim Edilen</p>
+
+                <Card className="border-l-4 border-l-emerald-500">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Teslim Edilen</p>
+                        <p className="text-2xl font-semibold text-emerald-600">{monthlyReport.totalDelivered}</p>
+                      </div>
+                      <BarChart3 className="h-8 w-8 text-emerald-500 opacity-80" />
+                    </div>
                   </CardContent>
                 </Card>
               </div>
 
-              <div>
-                <h3 className="text-lg font-semibold mb-3">En Çok Sevkiyat Yapılan Cariler</h3>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Cari Hesap</TableHead>
-                      <TableHead className="text-right">Sevkiyat Sayısı</TableHead>
-                      <TableHead className="text-right">Toplam Tutar</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {monthlyReport.topAccounts.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={3} className="text-center text-muted-foreground">
-                          Bu ay için veri bulunmuyor
-                        </TableCell>
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold">En Çok Sevkiyat Yapılan Cariler</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="bg-muted/50">
+                        <TableHead className="font-semibold text-xs uppercase tracking-wider">Cari Hesap</TableHead>
+                        <TableHead className="text-right font-semibold text-xs uppercase tracking-wider">Sevkiyat</TableHead>
+                        <TableHead className="text-right font-semibold text-xs uppercase tracking-wider">Toplam Tutar</TableHead>
                       </TableRow>
-                    ) : (
-                      monthlyReport.topAccounts.map((account) => (
-                        <TableRow key={account.cariId}>
-                          <TableCell className="font-medium">{account.cariName}</TableCell>
-                          <TableCell className="text-right">{account.shipmentCount}</TableCell>
-                          <TableCell className="text-right">
-                            {account.totalAmount.toLocaleString("tr-TR")} ₺
+                    </TableHeader>
+                    <TableBody>
+                      {monthlyReport.topAccounts.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={3} className="text-center py-12">
+                            <FileText className="h-12 w-12 text-gray-300 mx-auto mb-3" />
+                            <p className="text-sm text-muted-foreground">Bu ay için veri bulunmuyor</p>
                           </TableCell>
                         </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
+                      ) : (
+                        monthlyReport.topAccounts.map((account) => (
+                          <TableRow key={account.cariId} className="hover:bg-muted/50">
+                            <TableCell className="font-medium">{account.cariName}</TableCell>
+                            <TableCell className="text-right font-semibold">{account.shipmentCount}</TableCell>
+                            <TableCell className="text-right font-semibold text-green-600">
+                              {account.totalAmount.toLocaleString("tr-TR", {
+                                style: "currency",
+                                currency: "TRY",
+                                minimumFractionDigits: 0,
+                                maximumFractionDigits: 0
+                              })}
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
             </div>
           )}
         </CardContent>
@@ -336,24 +423,26 @@ export default function ShipmentReportsPage() {
 
       {/* Üretim Emri Bazlı Sevkiyat Takip Raporu */}
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5" />
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <FileText className="h-4 w-4 text-orange-600" />
             Üretim Emri Bazlı Sevkiyat Takip Raporu
           </CardTitle>
+          <p className="text-xs text-muted-foreground mt-1">Üretim emirlerine göre sevkiyat takibi yapın</p>
         </CardHeader>
         <CardContent>
           <div className="text-center py-12">
-            <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-            <p className="text-muted-foreground">
+            <FileText className="h-12 w-12 text-gray-300 mx-auto mb-4" />
+            <p className="text-sm text-muted-foreground mb-4">
               Üretim emri bazlı rapor için sevkiyat listesinde üretim emri filtresini kullanabilirsiniz
             </p>
             <Button
               variant="outline"
-              className="mt-4"
+              size="sm"
               onClick={() => window.location.href = "/dashboard/shipment/list"}
             >
               Sevkiyat Listesine Git
+              <ArrowRight className="h-4 w-4 ml-1" />
             </Button>
           </div>
         </CardContent>
