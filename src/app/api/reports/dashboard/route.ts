@@ -140,8 +140,8 @@ export async function GET(req: NextRequest) {
     const cariByType = await client.query(
       'SELECT c.type, COUNT(*) as count, ' +
       'COALESCE(SUM(' +
-      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'ALACAK\') - ' +
-      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'BORC\')' +
+      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE cari_movements."cariId" = c.id AND cari_movements.type = \'ALACAK\') - ' +
+      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE cari_movements."cariId" = c.id AND cari_movements.type = \'BORC\')' +
       '), 0) as "totalBalance" ' +
       'FROM cariler c GROUP BY c.type ORDER BY count DESC'
     );
