@@ -264,6 +264,7 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
     try {
       // Prepare API payload
       const payload: CreateShipmentInput = {
+        code: wizardState.code,
         type: wizardState.type,
         cariId: wizardState.cariId,
         origin: wizardState.origin,
