@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
       body.logisticsCompanyId || null,
       body.fullName,
       body.idNumber || null,
-      body.phone,
+      body.phone || null,
       body.phoneSecondary || null,
       body.email || null,
       body.address || null,
