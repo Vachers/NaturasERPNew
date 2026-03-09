@@ -97,6 +97,7 @@ export interface CreateShipmentInput {
   productionId?: string
   expectedDeliveryDate?: string | Date
   createdBy?: string
+  documents?: ShipmentDocument[]
   items: CreateShipmentItemInput[]
   costItems?: CostItemInput[]
 }
@@ -108,6 +109,8 @@ export interface CreateShipmentItemInput {
   unit: string
   unitPrice?: number
   weight?: number
+  hasVat?: boolean
+  vatRate?: number
 }
 
 export interface CostItemInput {
