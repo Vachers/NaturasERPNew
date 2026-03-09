@@ -147,14 +147,14 @@ export default function ShipmentDetailPage() {
         </CardHeader>
         <CardContent>
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="grid w-full grid-cols-7">
-              <TabsTrigger value="general">Genel</TabsTrigger>
-              <TabsTrigger value="products">Ürünler</TabsTrigger>
-              <TabsTrigger value="logistics">Lojistik</TabsTrigger>
-              <TabsTrigger value="documents">Belgeler</TabsTrigger>
-              <TabsTrigger value="cost">Maliyet</TabsTrigger>
-              <TabsTrigger value="timeline">Zaman Çizelgesi</TabsTrigger>
-              <TabsTrigger value="logs">Entegrasyon</TabsTrigger>
+            <TabsList className="grid w-full grid-cols-7 gap-1">
+              <TabsTrigger value="general" className="text-xs sm:text-sm">Genel</TabsTrigger>
+              <TabsTrigger value="products" className="text-xs sm:text-sm">Ürünler</TabsTrigger>
+              <TabsTrigger value="logistics" className="text-xs sm:text-sm">Lojistik</TabsTrigger>
+              <TabsTrigger value="documents" className="text-xs sm:text-sm">Belgeler</TabsTrigger>
+              <TabsTrigger value="cost" className="text-xs sm:text-sm">Maliyet</TabsTrigger>
+              <TabsTrigger value="timeline" className="text-xs sm:text-sm">Zaman</TabsTrigger>
+              <TabsTrigger value="logs" className="text-xs sm:text-sm">Entegrasyon</TabsTrigger>
             </TabsList>
 
             <TabsContent value="general" className="mt-6">

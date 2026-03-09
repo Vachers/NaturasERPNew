@@ -85,7 +85,10 @@ export default function TabGeneral({ shipment, onReload }: TabGeneralProps) {
       const response = await fetch(`/api/shipments/${shipment.id}/status`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ 
+          newStatus: newStatus,
+          userId: "system" // TODO: Get from auth context
+        }),
       })
 
       const data = await response.json()
