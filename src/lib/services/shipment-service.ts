@@ -1195,7 +1195,7 @@ export async function createShipment(data: any): Promise<any> {
           )
         `, [
           data.cariId,
-          data.type === 'GELEN' ? 'DEBIT' : 'CREDIT',
+          data.type === 'GELEN' ? 'BORC' : 'ALACAK',
           totalAmount,
           `${data.type === 'GELEN' ? 'Mal Alımı' : 'Mal Satışı'} - ${code}`,
           code
