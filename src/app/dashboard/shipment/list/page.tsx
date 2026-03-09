@@ -1,10 +1,11 @@
 "use client"
 
-import React, { useState, useEffect, useMemo } from "react"
+import React, { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
   Select,
@@ -21,8 +22,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Loader2, Package, TrendingUp, DollarSign, Clock, Download, RefreshCw, CheckSquare } from "lucide-react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Loader2, Package, TrendingUp, DollarSign, Clock, Download, RefreshCw, CheckSquare, Search, MoreVertical, Eye, Pencil, Trash2 } from "lucide-react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useToast } from "@/hooks/use-toast"
 import { ShipmentFiltersPanel } from "@/components/shipment/shipment-filters"
 import type { ShipmentFilters, ShipmentDetail, ShipmentStatus, ReportSummary } from "@/types/shipment"
@@ -54,6 +62,7 @@ const statusLabels: Record<ShipmentStatus, string> = {
 }
 
 export default function ShipmentListPage() {
+  const router = useRouter()
   const [shipments, setShipments] = useState<ShipmentDetail[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -61,6 +70,9 @@ export default function ShipmentListPage() {
   const [bulkStatus, setBulkStatus] = useState<ShipmentStatus>("IN_TRANSIT")
   const [bulkProcessing, setBulkProcessing] = useState(false)
   const [summary, setSummary] = useState<ReportSummary | null>(null)
+  const [searchTerm, setSearchTerm] = useState("")
+  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const { toast } = useToast()
 
   const [filters, setFilters] = useState<ShipmentFilters>({
@@ -137,7 +149,7 @@ export default function ShipmentListPage() {
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
-      setSelectedIds(shipments.map((s) => s.id))
+      setSelectedIds(filteredShipments.map((s) => s.id))
     } else {
       setSelectedIds([])
     }
@@ -271,7 +283,52 @@ export default function ShipmentListPage() {
     })
   }
 
-  const allSelected = shipments.length > 0 && selectedIds.length === shipments.length
+  const handleDelete = async (id: string) => {
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/shipments/${id}`, {
+        method: "DELETE",
+      })
+
+      const data = await res.json()
+
+      if (data.success) {
+        toast({
+          title: "Başarılı",
+          description: "Sevkiyat silindi",
+        })
+        setDeleteConfirm(null)
+        fetchShipments()
+      } else {
+        toast({
+          title: "Hata",
+          description: data.error || "Sevkiyat silinemedi",
+          variant: "destructive",
+        })
+      }
+    } catch (error) {
+      toast({
+        title: "Hata",
+        description: "Sunucu hatası",
+        variant: "destructive",
+      })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const filteredShipments = shipments.filter((shipment) => {
+    if (!searchTerm) return true
+    const search = searchTerm.toLowerCase()
+    return (
+      shipment.code?.toLowerCase().includes(search) ||
+      shipment.cariName?.toLowerCase().includes(search) ||
+      shipment.origin?.toLowerCase().includes(search) ||
+      shipment.destination?.toLowerCase().includes(search)
+    )
+  })
+
+  const allSelected = filteredShipments.length > 0 && selectedIds.length === filteredShipments.length
 
   return (
     <div className="space-y-4 p-4 md:p-6">
@@ -386,16 +443,25 @@ export default function ShipmentListPage() {
       {/* Table */}
       <Card>
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-4">
             <CardTitle className="text-base">
-              {shipments.length} sevkiyat listeleniyor
+              {filteredShipments.length} sevkiyat listeleniyor
             </CardTitle>
             <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Ara..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-8 w-[200px]"
+                />
+              </div>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => handleExport('excel')}
-                disabled={loading || shipments.length === 0}
+                disabled={loading || filteredShipments.length === 0}
               >
                 <Download className="h-3.5 w-3.5 mr-1.5" />
                 Excel
@@ -404,7 +470,7 @@ export default function ShipmentListPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => handleExport('pdf')}
-                disabled={loading || shipments.length === 0}
+                disabled={loading || filteredShipments.length === 0}
               >
                 <Download className="h-3.5 w-3.5 mr-1.5" />
                 PDF
@@ -435,28 +501,31 @@ export default function ShipmentListPage() {
                     Maliyet {filters.sortBy === 'cost' && (filters.sortOrder === 'asc' ? '↑' : '↓')}
                   </TableHead>
                   <TableHead className="text-xs font-semibold">Durum</TableHead>
+                  <TableHead className="text-xs font-semibold text-right">İşlemler</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {loading ? (
                   Array.from({ length: 5 }).map((_, i) => (
                     <TableRow key={i}>
-                      {Array.from({ length: 8 }).map((_, j) => (
+                      {Array.from({ length: 9 }).map((_, j) => (
                         <TableCell key={j}>
                           <div className="h-4 bg-muted animate-pulse rounded w-full" />
                         </TableCell>
                       ))}
                     </TableRow>
                   ))
-                ) : shipments.length === 0 ? (
+                ) : filteredShipments.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-12">
+                    <TableCell colSpan={9} className="text-center py-12">
                       <Package className="h-10 w-10 mx-auto mb-2 text-muted-foreground/30" />
-                      <p className="text-sm text-muted-foreground">Sevkiyat bulunamadı</p>
+                      <p className="text-sm text-muted-foreground">
+                        {searchTerm ? "Arama sonucu bulunamadı" : "Sevkiyat bulunamadı"}
+                      </p>
                     </TableCell>
                   </TableRow>
                 ) : (
-                  shipments.map((shipment) => (
+                  filteredShipments.map((shipment) => (
                     <TableRow key={shipment.id} className="hover:bg-muted/50 transition-colors">
                       <TableCell>
                         <Checkbox
@@ -505,6 +574,34 @@ export default function ShipmentListPage() {
                         <Badge variant="outline" className={statusColors[shipment.status]}>
                           {statusLabels[shipment.status]}
                         </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => router.push(`/dashboard/shipment/${shipment.id}`)}>
+                              <Eye className="h-4 w-4 mr-2" />
+                              Görüntüle
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => router.push(`/dashboard/shipment/${shipment.id}?edit=true`)}>
+                              <Pencil className="h-4 w-4 mr-2" />
+                              Düzenle
+                            </DropdownMenuItem>
+                            {(shipment.status === 'DRAFT' || shipment.status === 'CANCELLED') && (
+                              <DropdownMenuItem
+                                onClick={() => setDeleteConfirm(shipment.id)}
+                                className="text-red-600"
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" />
+                                Sil
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </TableCell>
                     </TableRow>
                   ))
@@ -561,6 +658,41 @@ export default function ShipmentListPage() {
                 </>
               ) : (
                 "Güncelle"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Modal */}
+      <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sevkiyatı Sil</DialogTitle>
+            <DialogDescription>
+              Bu sevkiyatı silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeleteConfirm(null)}
+              disabled={deleting}
+            >
+              İptal
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => deleteConfirm && handleDelete(deleteConfirm)}
+              disabled={deleting}
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Siliniyor...
+                </>
+              ) : (
+                "Sil"
               )}
             </Button>
           </DialogFooter>
