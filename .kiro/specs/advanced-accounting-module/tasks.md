@@ -46,7 +46,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 1, Task 2_
   
-  - [-] 3.2 Gelen ödeme işlemleri
+  - [x] 3.2 Gelen ödeme işlemleri
     - createIncomingPayment metodunu implement et
     - Cari hesap bakiye güncellemesi
     - Banka hesap bakiye güncellemesi
@@ -57,7 +57,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 3.1_
   
-  - [~] 3.3 Giden ödeme işlemleri
+  - [ ] 3.3 Giden ödeme işlemleri
     - createOutgoingPayment metodunu implement et
     - Onay kontrolü entegrasyonu
     - Kategori bazlı sınıflandırma
@@ -68,7 +68,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 3.1_
   
-  - [~] 3.4 Ödeme planı yönetimi
+  - [ ] 3.4 Ödeme planı yönetimi
     - createPaymentPlan metodunu implement et
     - Taksit oluşturma ve yönetimi
     - processInstallment metodunu implement et
@@ -78,7 +78,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 3.1_
   
-  - [~] 3.5 PaymentService property testleri
+  - [ ] 3.5 PaymentService property testleri
     - **Property 1: Gelen ödeme cari hesap bakiyesini artırır**
     - **Validates: Requirements 1.2**
     - fast-check ile property test yaz
@@ -88,7 +88,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 3.2_
   
-  - [~] 3.6 PaymentService unit testleri
+  - [ ] 3.6 PaymentService unit testleri
     - createIncomingPayment test senaryoları
     - createOutgoingPayment test senaryoları
     - createPaymentPlan test senaryoları
@@ -98,7 +98,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 3.2, 3.3, 3.4_
 
 - [ ] 4. Core Service Layer - TaxCalculationService
-  - [~] 4.1 TaxCalculationService temel yapısını oluştur
+  - [ ] 4.1 TaxCalculationService temel yapısını oluştur
     - src/lib/services/accounting/tax-calculation-service.ts dosyasını oluştur
     - TaxCalculationService class'ını tanımla
     - Vergi oranları yönetimi
@@ -107,7 +107,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 1, Task 2_
   
-  - [~] 4.2 KDV hesaplama fonksiyonları
+  - [ ] 4.2 KDV hesaplama fonksiyonları
     - calculateVAT metodunu implement et
     - calculateDeductibleVAT metodunu implement et
     - calculatePayableVAT metodunu implement et
@@ -117,7 +117,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 4.1_
   
-  - [~] 4.3 Stopaj hesaplama fonksiyonları
+  - [ ] 4.3 Stopaj hesaplama fonksiyonları
     - calculateWithholding metodunu implement et
     - Stopaj türlerine göre hesaplama
     - Personel ödemesi stopaj entegrasyonu
@@ -126,7 +126,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 4.1_
   
-  - [~] 4.4 Vergi raporlama
+  - [ ] 4.4 Vergi raporlama
     - generateVATReport metodunu implement et
     - generateWithholdingReport metodunu implement et
     - Dönemsel vergi özeti
@@ -135,7 +135,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 4.2, 4.3_
   
-  - [~] 4.5 Vergi ödeme kaydı
+  - [ ] 4.5 Vergi ödeme kaydı
     - recordTaxPayment metodunu implement et
     - getTaxPaymentsByPeriod metodunu implement et
     - Vergi ödeme hatırlatma entegrasyonu
@@ -144,7 +144,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 4.1_
   
-  - [~] 4.6 TaxCalculationService property testleri
+  - [ ] 4.6 TaxCalculationService property testleri
     - **Property 2: KDV hesaplama tutarlılığı**
     - **Validates: Requirements 8.2**
     - KDV dahil → KDV hariç → KDV dahil round-trip testi
@@ -155,7 +155,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
 
 
 - [ ] 5. Core Service Layer - BankReconciliationService
-  - [~] 5.1 BankReconciliationService temel yapısını oluştur
+  - [ ] 5.1 BankReconciliationService temel yapısını oluştur
     - src/lib/services/accounting/bank-reconciliation-service.ts dosyasını oluştur
     - BankReconciliationService class'ını tanımla
     - Banka hesap yönetimi metodları
@@ -164,7 +164,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 1, Task 2_
   
-  - [~] 5.2 Banka hesap işlemleri
+  - [ ] 5.2 Banka hesap işlemleri
     - createBankAccount metodunu implement et
     - updateBankBalance metodunu implement et
     - getBankAccountBalance metodunu implement et
@@ -174,7 +174,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 5.1_
   
-  - [~] 5.3 Banka mutabakat sistemi
+  - [ ] 5.3 Banka mutabakat sistemi
     - importBankStatement metodunu implement et
     - matchTransactions metodunu implement et
     - manualMatch metodunu implement et
@@ -184,7 +184,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 5.2_
   
-  - [~] 5.4 Mutabakat raporlama
+  - [ ] 5.4 Mutabakat raporlama
     - getReconciliationReport metodunu implement et
     - Mutabakat farkı analizi
     - Eşleşmeyen hareketler raporu
@@ -193,7 +193,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 5.3_
   
-  - [~] 5.5 BankReconciliationService property testleri
+  - [ ] 5.5 BankReconciliationService property testleri
     - **Property 3: Banka transferi bakiye tutarlılığı**
     - **Validates: Requirements 7.7**
     - Transfer sonrası toplam bakiye değişmez
@@ -203,7 +203,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 5.2_
 
 - [ ] 6. Core Service Layer - ReminderService
-  - [~] 6.1 ReminderService temel yapısını oluştur
+  - [ ] 6.1 ReminderService temel yapısını oluştur
     - src/lib/services/accounting/reminder-service.ts dosyasını oluştur
     - ReminderService class'ını tanımla
     - Hatırlatma zamanlama mantığı
@@ -212,7 +212,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 1, Task 2_
   
-  - [~] 6.2 Hatırlatma oluşturma ve zamanlama
+  - [ ] 6.2 Hatırlatma oluşturma ve zamanlama
     - createReminder metodunu implement et
     - scheduleReminder metodunu implement et
     - Otomatik hatırlatma oluşturma (transaction'dan)
@@ -221,7 +221,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 6.1_
   
-  - [~] 6.3 Hatırlatma gönderme sistemi
+  - [ ] 6.3 Hatırlatma gönderme sistemi
     - sendReminders metodunu implement et
     - sendReminderNotification metodunu implement et
     - E-posta ve sistem bildirimi entegrasyonu
@@ -231,7 +231,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 6.2_
   
-  - [~] 6.4 Hatırlatma yönetimi
+  - [ ] 6.4 Hatırlatma yönetimi
     - getUpcomingReminders metodunu implement et
     - getOverdueReminders metodunu implement et
     - dismissReminder metodunu implement et
@@ -242,7 +242,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 6.2_
   
-  - [~] 6.5 ReminderService property testleri
+  - [ ] 6.5 ReminderService property testleri
     - **Property 4: Hatırlatma zamanlama tutarlılığı**
     - **Validates: Requirements 9.2, 9.3**
     - Vade tarihine göre hatırlatma tarihleri doğru hesaplanır
@@ -252,7 +252,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 6.2_
 
 - [ ] 7. Core Service Layer - ApprovalService
-  - [~] 7.1 ApprovalService temel yapısını oluştur
+  - [ ] 7.1 ApprovalService temel yapısını oluştur
     - src/lib/services/accounting/approval-service.ts dosyasını oluştur
     - ApprovalService class'ını tanımla
     - Onay kuralları yönetimi
@@ -261,7 +261,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 1, Task 2_
   
-  - [~] 7.2 Onay kuralları ve kontrol
+  - [ ] 7.2 Onay kuralları ve kontrol
     - createApprovalRule metodunu implement et
     - checkApprovalRequired metodunu implement et
     - Tutar ve kategori bazlı kural kontrolü
@@ -271,7 +271,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 7.1_
   
-  - [~] 7.3 Onay süreci yönetimi
+  - [ ] 7.3 Onay süreci yönetimi
     - submitForApproval metodunu implement et
     - approveTransaction metodunu implement et
     - rejectTransaction metodunu implement et
@@ -281,7 +281,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 7.2_
   
-  - [~] 7.4 Onay sorgulama ve raporlama
+  - [ ] 7.4 Onay sorgulama ve raporlama
     - getPendingApprovals metodunu implement et
     - getApprovalHistory metodunu implement et
     - Onay süresi aşımı kontrolü
@@ -290,7 +290,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 7.3_
   
-  - [~] 7.5 ApprovalService property testleri
+  - [ ] 7.5 ApprovalService property testleri
     - **Property 5: Onay kuralı tutarlılığı**
     - **Validates: Requirements 23.1**
     - Aynı kriterlere sahip işlem her zaman aynı onay gereksinimini döner
@@ -301,7 +301,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
 
 
 - [ ] 8. Core Service Layer - BudgetService ve ReportingService
-  - [~] 8.1 BudgetService implementasyonu
+  - [ ] 8.1 BudgetService implementasyonu
     - src/lib/services/accounting/budget-service.ts dosyasını oluştur
     - createBudget, updateBudget metodları
     - checkBudgetLimit metodunu implement et
@@ -313,7 +313,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 1, Task 2_
   
-  - [~] 8.2 ReportingService implementasyonu
+  - [ ] 8.2 ReportingService implementasyonu
     - src/lib/services/accounting/reporting-service.ts dosyasını oluştur
     - generateIncomeStatement metodunu implement et
     - generateCashFlowStatement metodunu implement et
@@ -325,7 +325,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 1, Task 2_
   
-  - [~] 8.3 Rapor dışa aktarma
+  - [ ] 8.3 Rapor dışa aktarma
     - exportToPDF metodunu implement et (jsPDF kullanarak)
     - exportToExcel metodunu implement et (xlsx kullanarak)
     - Rapor şablonları
@@ -334,7 +334,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 8.2_
   
-  - [~] 8.4 BudgetService property testleri
+  - [ ] 8.4 BudgetService property testleri
     - **Property 6: Bütçe kullanım oranı tutarlılığı**
     - **Validates: Requirements 14.4**
     - Gerçekleşen / Planlanan = Kullanım oranı
@@ -344,7 +344,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 8.1_
 
 - [ ] 9. Core Service Layer - CurrencyService
-  - [~] 9.1 CurrencyService implementasyonu
+  - [ ] 9.1 CurrencyService implementasyonu
     - src/lib/services/accounting/currency-service.ts dosyasını oluştur
     - fetchExchangeRates metodunu implement et (TCMB API)
     - getExchangeRate metodunu implement et
@@ -356,7 +356,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 1, Task 2_
   
-  - [~] 9.2 CurrencyService property testleri
+  - [ ] 9.2 CurrencyService property testleri
     - **Property 7: Döviz çevirme tutarlılığı**
     - **Validates: Requirements 19.4**
     - TRY → USD → TRY round-trip testi
@@ -365,14 +365,14 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 9.1_
 
-- [~] 10. Checkpoint - Core Services Tamamlandı
+- [ ] 10. Checkpoint - Core Services Tamamlandı
   - Tüm core service'lerin unit testlerini çalıştır
   - Service entegrasyonlarını doğrula
   - Kullanıcıya ilerleme raporu sun
   - Varsa sorunları kullanıcıyla tartış
 
 - [ ] 11. API Endpoints - Transaction Management
-  - [~] 11.1 Transaction CRUD endpoints
+  - [ ] 11.1 Transaction CRUD endpoints
     - src/app/api/accounting/transactions/route.ts oluştur
     - POST /api/accounting/transactions (yeni işlem)
     - GET /api/accounting/transactions (liste, filtreleme, pagination)
@@ -387,7 +387,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 3_
   
-  - [~] 11.2 Transaction onay ve durum endpoints
+  - [ ] 11.2 Transaction onay ve durum endpoints
     - src/app/api/accounting/transactions/[id]/approve/route.ts
     - src/app/api/accounting/transactions/[id]/reject/route.ts
     - src/app/api/accounting/transactions/[id]/cancel/route.ts
@@ -398,7 +398,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 11.1, Task 7_
   
-  - [~] 11.3 Transaction API integration testleri
+  - [ ] 11.3 Transaction API integration testleri
     - POST /api/accounting/transactions test senaryoları
     - GET /api/accounting/transactions filtreleme testleri
     - Onay süreci end-to-end testleri
@@ -407,7 +407,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 11.1, 11.2_
 
 - [ ] 12. API Endpoints - Invoice Management
-  - [~] 12.1 Invoice CRUD endpoints
+  - [ ] 12.1 Invoice CRUD endpoints
     - src/app/api/accounting/invoices/route.ts oluştur
     - POST /api/accounting/invoices (yeni fatura)
     - GET /api/accounting/invoices (liste, filtreleme)
@@ -420,7 +420,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 3_
   
-  - [~] 12.2 Invoice items ve payment endpoints
+  - [ ] 12.2 Invoice items ve payment endpoints
     - src/app/api/accounting/invoices/[id]/items/route.ts
     - POST /api/accounting/invoices/:id/items (kalem ekle)
     - PUT /api/accounting/invoices/:id/items/:itemId (kalem güncelle)
@@ -432,7 +432,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 12.1_
   
-  - [~] 12.3 Invoice PDF ve overdue endpoints
+  - [ ] 12.3 Invoice PDF ve overdue endpoints
     - src/app/api/accounting/invoices/[id]/pdf/route.ts
     - src/app/api/accounting/invoices/overdue/route.ts
     - PDF oluşturma (jsPDF)
@@ -443,7 +443,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
 
 
 - [ ] 13. API Endpoints - Bank Management
-  - [~] 13.1 Bank account CRUD endpoints
+  - [ ] 13.1 Bank account CRUD endpoints
     - src/app/api/accounting/banks/route.ts oluştur
     - POST /api/accounting/banks (yeni banka hesabı)
     - GET /api/accounting/banks (liste)
@@ -456,7 +456,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 5_
   
-  - [~] 13.2 Bank movements ve transfer endpoints
+  - [ ] 13.2 Bank movements ve transfer endpoints
     - src/app/api/accounting/banks/[id]/movements/route.ts
     - GET /api/accounting/banks/:id/movements (hareketler)
     - POST /api/accounting/banks/:id/movements (hareket ekle)
@@ -467,7 +467,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 13.1_
   
-  - [~] 13.3 Bank reconciliation endpoints
+  - [ ] 13.3 Bank reconciliation endpoints
     - src/app/api/accounting/banks/[id]/reconciliation/route.ts
     - POST /api/accounting/banks/:id/reconciliation (mutabakat başlat)
     - src/app/api/accounting/banks/[id]/reconciliation/match/route.ts
@@ -480,7 +480,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 13.1, Task 5.3_
 
 - [ ] 14. API Endpoints - Tax, Expense, Cost Center, Budget
-  - [~] 14.1 Tax management endpoints
+  - [ ] 14.1 Tax management endpoints
     - src/app/api/accounting/taxes/vat/route.ts (KDV özeti)
     - src/app/api/accounting/taxes/vat/report/route.ts (KDV raporu)
     - src/app/api/accounting/taxes/payments/route.ts
@@ -492,7 +492,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 4_
   
-  - [~] 14.2 Expense category endpoints
+  - [ ] 14.2 Expense category endpoints
     - src/app/api/accounting/expenses/categories/route.ts
     - POST, GET /api/accounting/expenses/categories
     - src/app/api/accounting/expenses/categories/[id]/route.ts
@@ -504,7 +504,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 1_
   
-  - [~] 14.3 Cost center endpoints
+  - [ ] 14.3 Cost center endpoints
     - src/app/api/accounting/cost-centers/route.ts
     - POST, GET /api/accounting/cost-centers
     - src/app/api/accounting/cost-centers/[id]/route.ts
@@ -516,7 +516,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 1_
   
-  - [~] 14.4 Budget endpoints
+  - [ ] 14.4 Budget endpoints
     - src/app/api/accounting/budgets/route.ts
     - POST, GET /api/accounting/budgets
     - src/app/api/accounting/budgets/[id]/route.ts
@@ -530,7 +530,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 8.1_
 
 - [ ] 15. API Endpoints - Check, Note, Credit Card
-  - [~] 15.1 Check management endpoints
+  - [ ] 15.1 Check management endpoints
     - src/app/api/accounting/checks/route.ts
     - POST, GET /api/accounting/checks
     - src/app/api/accounting/checks/[id]/route.ts
@@ -545,7 +545,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 1_
   
-  - [~] 15.2 Promissory note endpoints
+  - [ ] 15.2 Promissory note endpoints
     - src/app/api/accounting/notes/route.ts
     - POST, GET /api/accounting/notes
     - src/app/api/accounting/notes/[id]/route.ts
@@ -558,7 +558,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 1_
   
-  - [~] 15.3 Credit card endpoints
+  - [ ] 15.3 Credit card endpoints
     - src/app/api/accounting/credit-cards/route.ts
     - POST, GET /api/accounting/credit-cards
     - src/app/api/accounting/credit-cards/[id]/route.ts
@@ -575,7 +575,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
 
 
 - [ ] 16. API Endpoints - Reminders, Approvals, Reports
-  - [~] 16.1 Payment reminder endpoints
+  - [ ] 16.1 Payment reminder endpoints
     - src/app/api/accounting/reminders/route.ts
     - POST, GET /api/accounting/reminders
     - src/app/api/accounting/reminders/upcoming/route.ts
@@ -590,7 +590,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 6_
   
-  - [~] 16.2 Approval endpoints
+  - [ ] 16.2 Approval endpoints
     - src/app/api/accounting/approvals/pending/route.ts
     - src/app/api/accounting/approvals/[id]/approve/route.ts
     - POST /api/accounting/approvals/:id/approve
@@ -604,7 +604,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 7_
   
-  - [~] 16.3 Reporting endpoints
+  - [ ] 16.3 Reporting endpoints
     - src/app/api/accounting/reports/dashboard/route.ts
     - src/app/api/accounting/reports/income-statement/route.ts
     - src/app/api/accounting/reports/cash-flow/route.ts
@@ -620,7 +620,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 8.2_
 
 - [ ] 17. API Endpoints - Currency, Period, Settings
-  - [~] 17.1 Currency endpoints
+  - [ ] 17.1 Currency endpoints
     - src/app/api/accounting/currencies/rates/route.ts
     - GET, POST /api/accounting/currencies/rates
     - src/app/api/accounting/currencies/rates/[currency]/route.ts
@@ -634,7 +634,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 9_
   
-  - [~] 17.2 Period closure endpoints
+  - [ ] 17.2 Period closure endpoints
     - src/app/api/accounting/periods/close/route.ts
     - POST /api/accounting/periods/close
     - src/app/api/accounting/periods/reopen/route.ts
@@ -648,7 +648,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 1_
   
-  - [~] 17.3 Settings endpoints
+  - [ ] 17.3 Settings endpoints
     - src/app/api/accounting/settings/route.ts
     - GET, PUT /api/accounting/settings
     - Muhasebe ayarları yönetimi
@@ -657,14 +657,14 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Low_
     - _Dependencies: Task 1_
 
-- [~] 18. Checkpoint - API Endpoints Tamamlandı
+- [ ] 18. Checkpoint - API Endpoints Tamamlandı
   - Tüm API endpoint'lerin testlerini çalıştır
   - Postman/Thunder Client ile manuel test
   - API dokümantasyonu kontrol
   - Kullanıcıya ilerleme raporu sun
 
 - [ ] 19. UI Components - Dashboard ve Genel Bileşenler
-  - [~] 19.1 Accounting Dashboard sayfası
+  - [ ] 19.1 Accounting Dashboard sayfası
     - src/app/dashboard/accounting/dashboard/page.tsx oluştur
     - Dashboard metrikleri (toplam gelir, gider, kar/zarar)
     - Güncel banka bakiyeleri widget
@@ -676,7 +676,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 16.3_
   
-  - [~] 19.2 Shared accounting components
+  - [ ] 19.2 Shared accounting components
     - src/components/accounting/shared/amount-input.tsx
     - src/components/accounting/shared/currency-selector.tsx
     - src/components/accounting/shared/date-range-picker.tsx
@@ -687,7 +687,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 2_
   
-  - [~] 19.3 Navigation ve layout güncellemeleri
+  - [ ] 19.3 Navigation ve layout güncellemeleri
     - src/components/layout/sidebar.tsx'e muhasebe menüsü ekle
     - Muhasebe alt menü yapısı
     - İkon ve etiketler
@@ -697,7 +697,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
 
 
 - [ ] 20. UI Components - Transaction Management
-  - [~] 20.1 Transaction list sayfası
+  - [ ] 20.1 Transaction list sayfası
     - src/app/dashboard/accounting/transactions/page.tsx oluştur
     - Transaction listesi (DataTable)
     - Filtreleme (tarih, tutar, kategori, cari hesap, durum)
@@ -709,7 +709,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 11, Task 19.2_
   
-  - [~] 20.2 Transaction form bileşenleri
+  - [ ] 20.2 Transaction form bileşenleri
     - src/components/accounting/transactions/transaction-form.tsx
     - Gelen ödeme formu
     - Giden ödeme formu
@@ -723,7 +723,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 11, Task 19.2_
   
-  - [~] 20.3 Transaction detail sayfası
+  - [ ] 20.3 Transaction detail sayfası
     - src/app/dashboard/accounting/transactions/[id]/page.tsx
     - Transaction detay görünümü
     - Onay durumu ve geçmişi
@@ -736,7 +736,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 11, Task 20.1_
   
-  - [~] 20.4 Transaction onay bileşenleri
+  - [ ] 20.4 Transaction onay bileşenleri
     - src/components/accounting/transactions/approval-panel.tsx
     - Onay bekleyen işlemler listesi
     - Onaylama/Reddetme butonları
@@ -748,7 +748,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 11.2, Task 19.2_
 
 - [ ] 21. UI Components - Invoice Management
-  - [~] 21.1 Invoice list sayfası
+  - [ ] 21.1 Invoice list sayfası
     - src/app/dashboard/accounting/invoices/page.tsx oluştur
     - Fatura listesi (DataTable)
     - Filtreleme (tarih, cari hesap, durum, vade)
@@ -759,7 +759,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 12, Task 19.2_
   
-  - [~] 21.2 Invoice form ve detail
+  - [ ] 21.2 Invoice form ve detail
     - src/app/dashboard/accounting/invoices/new/page.tsx
     - src/app/dashboard/accounting/invoices/[id]/page.tsx
     - Fatura oluşturma formu
@@ -773,7 +773,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 12, Task 19.2_
   
-  - [~] 21.3 Invoice payment bileşeni
+  - [ ] 21.3 Invoice payment bileşeni
     - src/components/accounting/invoices/payment-modal.tsx
     - Faturaya ödeme kaydetme modal
     - Kısmi ödeme desteği
@@ -785,7 +785,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 12.2, Task 19.2_
 
 - [ ] 22. UI Components - Bank Management
-  - [~] 22.1 Bank accounts list sayfası
+  - [ ] 22.1 Bank accounts list sayfası
     - src/app/dashboard/accounting/banks/page.tsx oluştur
     - Banka hesapları listesi
     - Hesap bakiyeleri özeti
@@ -796,7 +796,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 13, Task 19.2_
   
-  - [~] 22.2 Bank account detail ve movements
+  - [ ] 22.2 Bank account detail ve movements
     - src/app/dashboard/accounting/banks/[id]/page.tsx
     - Hesap detay bilgileri
     - Banka hareketleri listesi
@@ -807,7 +807,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 13, Task 19.2_
   
-  - [~] 22.3 Bank transfer bileşeni
+  - [ ] 22.3 Bank transfer bileşeni
     - src/components/accounting/banks/transfer-modal.tsx
     - Hesaplar arası transfer formu
     - Kaynak ve hedef hesap seçimi
@@ -818,7 +818,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 13.2, Task 19.2_
   
-  - [~] 22.4 Bank reconciliation bileşenleri
+  - [ ] 22.4 Bank reconciliation bileşenleri
     - src/app/dashboard/accounting/banks/[id]/reconciliation/page.tsx
     - Mutabakat sayfası
     - Banka hareketleri import
@@ -833,7 +833,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
 
 
 - [ ] 23. UI Components - Tax Management
-  - [~] 23.1 Tax dashboard sayfası
+  - [ ] 23.1 Tax dashboard sayfası
     - src/app/dashboard/accounting/taxes/page.tsx oluştur
     - KDV özeti (hesaplanan, indirilecek, ödenecek)
     - Stopaj özeti
@@ -844,7 +844,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 14.1, Task 19.2_
   
-  - [~] 23.2 Tax reports bileşenleri
+  - [ ] 23.2 Tax reports bileşenleri
     - src/components/accounting/taxes/vat-report.tsx
     - src/components/accounting/taxes/withholding-report.tsx
     - KDV raporu tablosu
@@ -856,7 +856,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 14.1, Task 19.2_
   
-  - [~] 23.3 Tax payment form
+  - [ ] 23.3 Tax payment form
     - src/components/accounting/taxes/payment-form.tsx
     - Vergi ödemesi kaydetme formu
     - Vergi türü seçimi
@@ -868,7 +868,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 14.1, Task 19.2_
 
 - [ ] 24. UI Components - Expense, Cost Center, Budget
-  - [~] 24.1 Expense categories sayfası
+  - [ ] 24.1 Expense categories sayfası
     - src/app/dashboard/accounting/expenses/categories/page.tsx
     - Kategori listesi (hiyerarşik tree view)
     - Kategori ekleme/düzenleme modal
@@ -878,7 +878,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 14.2, Task 19.2_
   
-  - [~] 24.2 Expense analysis sayfası
+  - [ ] 24.2 Expense analysis sayfası
     - src/app/dashboard/accounting/expenses/analysis/page.tsx
     - Kategori bazlı gider analizi
     - Gider dağılımı grafikleri (pasta, bar)
@@ -889,7 +889,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 14.2, Task 19.2_
   
-  - [~] 24.3 Cost centers sayfası
+  - [ ] 24.3 Cost centers sayfası
     - src/app/dashboard/accounting/cost-centers/page.tsx
     - Masraf merkezi listesi
     - Masraf merkezi ekleme/düzenleme
@@ -899,7 +899,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 14.3, Task 19.2_
   
-  - [~] 24.4 Cost center detail ve reports
+  - [ ] 24.4 Cost center detail ve reports
     - src/app/dashboard/accounting/cost-centers/[id]/page.tsx
     - Masraf merkezi detayları
     - Masraf merkezi giderleri
@@ -910,7 +910,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 14.3, Task 19.2_
   
-  - [~] 24.5 Budget management sayfası
+  - [ ] 24.5 Budget management sayfası
     - src/app/dashboard/accounting/budgets/page.tsx
     - Bütçe listesi
     - Bütçe oluşturma/düzenleme formu
@@ -921,7 +921,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 14.4, Task 19.2_
   
-  - [~] 24.6 Budget performance bileşenleri
+  - [ ] 24.6 Budget performance bileşenleri
     - src/components/accounting/budgets/performance-chart.tsx
     - src/components/accounting/budgets/utilization-gauge.tsx
     - Bütçe performans grafikleri
@@ -933,7 +933,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 14.4, Task 19.2_
 
 - [ ] 25. UI Components - Check, Note, Credit Card
-  - [~] 25.1 Checks management sayfası
+  - [ ] 25.1 Checks management sayfası
     - src/app/dashboard/accounting/checks/page.tsx
     - Çek listesi (alınan/verilen)
     - Çek durumu filtreleme
@@ -944,7 +944,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 15.1, Task 19.2_
   
-  - [~] 25.2 Check detail ve operations
+  - [ ] 25.2 Check detail ve operations
     - src/app/dashboard/accounting/checks/[id]/page.tsx
     - Çek detayları
     - Durum güncelleme
@@ -955,7 +955,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 15.1, Task 19.2_
   
-  - [~] 25.3 Promissory notes sayfası
+  - [ ] 25.3 Promissory notes sayfası
     - src/app/dashboard/accounting/notes/page.tsx
     - Senet listesi (alınan/verilen)
     - Senet durumu filtreleme
@@ -966,7 +966,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 15.2, Task 19.2_
   
-  - [~] 25.4 Credit cards sayfası
+  - [ ] 25.4 Credit cards sayfası
     - src/app/dashboard/accounting/credit-cards/page.tsx
     - Kredi kartı listesi
     - Kart limitleri ve kullanım oranları
@@ -976,7 +976,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 15.3, Task 19.2_
   
-  - [~] 25.5 Credit card detail ve expenses
+  - [ ] 25.5 Credit card detail ve expenses
     - src/app/dashboard/accounting/credit-cards/[id]/page.tsx
     - Kart detayları
     - Harcama listesi
@@ -990,7 +990,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
 
 
 - [ ] 26. UI Components - Reminders ve Reports
-  - [~] 26.1 Payment reminders sayfası
+  - [ ] 26.1 Payment reminders sayfası
     - src/app/dashboard/accounting/reminders/page.tsx
     - Hatırlatma listesi
     - Yaklaşan hatırlatmalar
@@ -1002,7 +1002,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 16.1, Task 19.2_
   
-  - [~] 26.2 Reports sayfası
+  - [ ] 26.2 Reports sayfası
     - src/app/dashboard/accounting/reports/page.tsx
     - Rapor kategorileri menüsü
     - Gelir-gider tablosu
@@ -1017,7 +1017,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 16.3, Task 19.2_
   
-  - [~] 26.3 Report export bileşenleri
+  - [ ] 26.3 Report export bileşenleri
     - src/components/accounting/reports/export-menu.tsx
     - PDF dışa aktarma
     - Excel dışa aktarma
@@ -1028,7 +1028,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 16.3, Task 19.2_
 
 - [ ] 27. UI Components - Settings ve Period Closure
-  - [~] 27.1 Accounting settings sayfası
+  - [ ] 27.1 Accounting settings sayfası
     - src/app/dashboard/accounting/settings/page.tsx
     - Genel ayarlar (varsayılan para birimi, mali yıl başlangıcı)
     - KDV ayarları (varsayılan oran)
@@ -1041,7 +1041,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 17.3, Task 19.2_
   
-  - [~] 27.2 Period closure sayfası
+  - [ ] 27.2 Period closure sayfası
     - src/app/dashboard/accounting/periods/page.tsx
     - Dönem listesi
     - Dönem kapama formu
@@ -1053,14 +1053,14 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 17.2, Task 19.2_
 
-- [~] 28. Checkpoint - UI Components Tamamlandı
+- [ ] 28. Checkpoint - UI Components Tamamlandı
   - Tüm UI component'lerin görsel testlerini yap
   - Responsive tasarım kontrolü (mobil, tablet, desktop)
   - Accessibility kontrolü
   - Kullanıcıya demo sun
 
 - [ ] 29. Entegrasyon ve Otomasyon
-  - [~] 29.1 Cari hesap entegrasyonu
+  - [ ] 29.1 Cari hesap entegrasyonu
     - Mevcut cariler tablosu ile entegrasyon
     - Transaction oluşturulduğunda cari_movements'a kayıt
     - Cari hesap bakiye güncelleme
@@ -1070,7 +1070,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 3_
   
-  - [~] 29.2 Sevkiyat modülü entegrasyonu
+  - [ ] 29.2 Sevkiyat modülü entegrasyonu
     - Sevkiyat faturası oluşturulduğunda otomatik muhasebe kaydı
     - Fatura tutarı ve KDV hesaplama
     - Cari hesap otomatik ilişkilendirme
@@ -1079,7 +1079,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 3, Task 12_
   
-  - [~] 29.3 Personel modülü entegrasyonu
+  - [ ] 29.3 Personel modülü entegrasyonu
     - Maaş ödemesi yapıldığında otomatik muhasebe kaydı
     - Personel gideri kategorisi
     - Stopaj hesaplama
@@ -1088,7 +1088,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 3, Task 4_
   
-  - [~] 29.4 Hatırlatma cron job
+  - [ ] 29.4 Hatırlatma cron job
     - Günlük hatırlatma kontrolü cron job
     - Vade tarihine göre hatırlatma gönderme
     - E-posta ve bildirim entegrasyonu
@@ -1097,7 +1097,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 6_
   
-  - [~] 29.5 Döviz kuru otomatik güncelleme
+  - [ ] 29.5 Döviz kuru otomatik güncelleme
     - Günlük döviz kuru çekme cron job
     - TCMB API entegrasyonu
     - Hata durumunda bildirim
@@ -1106,7 +1106,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 9_
   
-  - [~] 29.6 Entegrasyon testleri
+  - [ ] 29.6 Entegrasyon testleri
     - Cari hesap entegrasyon testleri
     - Sevkiyat modülü entegrasyon testleri
     - Personel modülü entegrasyon testleri
@@ -1116,7 +1116,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 29.1, 29.2, 29.3_
 
 - [ ] 30. Güvenlik ve Yetkilendirme
-  - [~] 30.1 Rol bazlı yetkilendirme
+  - [ ] 30.1 Rol bazlı yetkilendirme
     - Muhasebe modülü için rol tanımları
     - Permission middleware oluştur
     - API endpoint'lere yetki kontrolü ekle
@@ -1126,7 +1126,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 11-17_
   
-  - [~] 30.2 Audit logging sistemi
+  - [ ] 30.2 Audit logging sistemi
     - Transaction audit log implementasyonu
     - Kullanıcı, IP, tarih bilgisi kaydetme
     - Değişiklik geçmişi (old/new values)
@@ -1136,7 +1136,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 3_
   
-  - [~] 30.3 Veri şifreleme
+  - [ ] 30.3 Veri şifreleme
     - Hassas finansal verilerin şifrelenmesi
     - Banka hesap numarası şifreleme
     - Kredi kartı bilgileri şifreleme
@@ -1147,7 +1147,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
 
 
 - [ ] 31. Performans Optimizasyonu
-  - [~] 31.1 Database indexing
+  - [ ] 31.1 Database indexing
     - Transaction tablosu için indeksler (date, status, currentAccountId)
     - Invoice tablosu için indeksler (date, status, currentAccountId)
     - BankAccount ve BankMovement indeksleri
@@ -1157,7 +1157,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 1_
   
-  - [~] 31.2 Query optimization
+  - [ ] 31.2 Query optimization
     - Prisma query optimizasyonu
     - Select field'ları optimize et
     - Include/select stratejisi
@@ -1167,7 +1167,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 11-17_
   
-  - [~] 31.3 Caching stratejisi
+  - [ ] 31.3 Caching stratejisi
     - Redis entegrasyonu (opsiyonel)
     - Dashboard metrikleri cache
     - Döviz kurları cache
@@ -1177,7 +1177,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 8, Task 9_
   
-  - [~] 31.4 Background jobs
+  - [ ] 31.4 Background jobs
     - Büyük raporlar için background job
     - Rapor hazır olduğunda bildirim
     - Job queue implementasyonu
@@ -1187,7 +1187,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 8.2_
 
 - [ ] 32. Bildirim Sistemi
-  - [~] 32.1 Bildirim servisi
+  - [ ] 32.1 Bildirim servisi
     - src/lib/services/accounting/notification-service.ts oluştur
     - E-posta bildirim fonksiyonu
     - Sistem içi bildirim fonksiyonu
@@ -1197,7 +1197,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 1_
   
-  - [~] 32.2 Bildirim tetikleyicileri
+  - [ ] 32.2 Bildirim tetikleyicileri
     - Bütçe aşımı bildirimi
     - Ödeme vadesi bildirimi
     - Onay bekleyen işlem bildirimi
@@ -1207,7 +1207,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: High_
     - _Dependencies: Task 32.1_
   
-  - [~] 32.3 Bildirim tercihleri UI
+  - [ ] 32.3 Bildirim tercihleri UI
     - Kullanıcı bildirim ayarları sayfası
     - Bildirim kanalları (e-posta, sistem)
     - Bildirim türleri seçimi
@@ -1217,7 +1217,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 32.1_
 
 - [ ] 33. Arama ve Filtreleme
-  - [~] 33.1 Gelişmiş arama implementasyonu
+  - [ ] 33.1 Gelişmiş arama implementasyonu
     - Full-text search (PostgreSQL)
     - Transaction'larda arama
     - Invoice'larda arama
@@ -1227,7 +1227,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 11, Task 12_
   
-  - [~] 33.2 Filtreleme sistemi
+  - [ ] 33.2 Filtreleme sistemi
     - Çoklu kriter filtreleme
     - Tutar aralığı filtresi
     - Tarih aralığı filtresi (preset'ler)
@@ -1238,7 +1238,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 20.1, Task 21.1_
   
-  - [~] 33.3 Sıralama ve dışa aktarma
+  - [ ] 33.3 Sıralama ve dışa aktarma
     - Sıralama fonksiyonalitesi
     - Arama sonuçlarını dışa aktarma
     - _Requirements: 32.6, 32.7_
@@ -1247,7 +1247,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 33.1, Task 33.2_
 
 - [ ] 34. Dokümantasyon ve Yardım
-  - [~] 34.1 API dokümantasyonu
+  - [ ] 34.1 API dokümantasyonu
     - API endpoint'lerin dokümantasyonu
     - Request/Response örnekleri
     - Error code'lar ve açıklamaları
@@ -1257,7 +1257,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 11-17_
   
-  - [~] 34.2 Kullanıcı dokümantasyonu
+  - [ ] 34.2 Kullanıcı dokümantasyonu
     - Kullanım kılavuzu (Markdown)
     - Ekran görüntüleri
     - Adım adım rehberler
@@ -1267,7 +1267,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Low_
     - _Dependencies: Task 19-27_
   
-  - [~] 34.3 Contextual help
+  - [ ] 34.3 Contextual help
     - Her ekran için yardım butonları
     - Tooltip'ler
     - Onboarding tour (intro.js veya benzeri)
@@ -1277,7 +1277,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Dependencies: Task 19-27_
 
 - [ ] 35. Test Coverage ve Quality Assurance
-  - [~] 35.1 Unit test coverage
+  - [ ] 35.1 Unit test coverage
     - Tüm service'ler için unit test
     - Edge case testleri
     - Error handling testleri
@@ -1286,7 +1286,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 3-9_
   
-  - [~] 35.2 Integration test suite
+  - [ ] 35.2 Integration test suite
     - API endpoint integration testleri
     - Database transaction testleri
     - Modül arası entegrasyon testleri
@@ -1294,7 +1294,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Medium_
     - _Dependencies: Task 11-17, Task 29_
   
-  - [~] 35.3 E2E test senaryoları
+  - [ ] 35.3 E2E test senaryoları
     - Kritik kullanıcı akışları için E2E testler
     - Ödeme oluşturma → Onay → Tamamlama
     - Fatura oluşturma → Ödeme → Kapama
@@ -1303,7 +1303,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Low_
     - _Dependencies: Task 19-27_
 
-- [~] 36. Final Checkpoint ve Deployment Hazırlığı
+- [ ] 36. Final Checkpoint ve Deployment Hazırlığı
   - Tüm testleri çalıştır (unit, integration, E2E)
   - Code review ve refactoring
   - Performance testleri

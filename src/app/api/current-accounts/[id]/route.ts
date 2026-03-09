@@ -25,11 +25,11 @@ export async function GET(
       return NextResponse.json({ success: false, error: "Cari hesap bulunamadi" }, { status: 404 })
     }
 
-    const cari = cariResult.rows[0]
+    const accountData = cariResult.rows[0]
     
     // Calculate current balance: ALACAK - BORC (positive = we owe them, negative = they owe us)
-    const totalDebit = parseFloat(cari.totalDebitAmount || '0')
-    const totalCredit = parseFloat(cari.totalCreditAmount || '0')
+    const totalDebit = parseFloat(accountData.totalDebitAmount || '0')
+    const totalCredit = parseFloat(accountData.totalCreditAmount || '0')
     const currentBalance = totalCredit - totalDebit
 
     // Fetch recent movements
@@ -49,12 +49,12 @@ export async function GET(
     return NextResponse.json({
       success: true,
       data: {
-        ...cari,
-        type: typeMap[cari.type] || cari.type,
+        ...accountData,
+        type: typeMap[accountData.type] || accountData.type,
         recentMovements: movResult.rows,
-        movementCount: parseInt(cari.movementCount || '0'),
-        shipmentCount: parseInt(cari.shipmentCount || '0'),
-        documentCount: parseInt(cari.documentCount || '0'),
+        movementCount: parseInt(accountData.movementCount || '0'),
+        shipmentCount: parseInt(accountData.shipmentCount || '0'),
+        documentCount: parseInt(accountData.documentCount || '0'),
         totalDebitAmount: totalDebit,
         totalCreditAmount: totalCredit,
         currentBalance: currentBalance,
