@@ -46,7 +46,7 @@ Bu implementasyon planı, gelişmiş muhasebe modülünün Next.js 15, TypeScrip
     - _Priority: Critical_
     - _Dependencies: Task 1, Task 2_
   
-  - [~] 3.2 Gelen ödeme işlemleri
+  - [-] 3.2 Gelen ödeme işlemleri
     - createIncomingPayment metodunu implement et
     - Cari hesap bakiye güncellemesi
     - Banka hesap bakiye güncellemesi
