@@ -41,18 +41,29 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
   const [selectedProduction, setSelectedProduction] = useState<string>("")
   const [productionWarning, setProductionWarning] = useState<string>("")
 
-  // Generate shipment code on mount if not exists
+  // Generate shipment code based on departure date
   useEffect(() => {
-    if (!wizardState.code) {
-      const generateCode = () => {
-        const prefix = wizardState.type === "GELEN" ? "GM" : "GD"
-        const timestamp = Date.now().toString().slice(-8)
-        const random = Math.random().toString(36).substring(2, 5).toUpperCase()
-        return `${prefix}-${timestamp}-${random}`
-      }
+    const generateCode = () => {
+      const prefix = wizardState.type === "GELEN" ? "GM" : "GD"
+      
+      // Use departure date if available, otherwise use current date
+      const date = wizardState.departureDate ? new Date(wizardState.departureDate) : new Date()
+      
+      // Format: YYMMDD
+      const year = date.getFullYear().toString().slice(-2)
+      const month = (date.getMonth() + 1).toString().padStart(2, '0')
+      const day = date.getDate().toString().padStart(2, '0')
+      const dateStr = `${year}${month}${day}`
+      
+      const random = Math.random().toString(36).substring(2, 5).toUpperCase()
+      return `${prefix}-${dateStr}-${random}`
+    }
+    
+    // Generate code on mount or when type/date changes
+    if (!wizardState.code || wizardState.departureDate) {
       updateState({ code: generateCode() })
     }
-  }, [])
+  }, [wizardState.type, wizardState.departureDate])
 
   // Fetch cari accounts based on shipment type
   useEffect(() => {
@@ -126,9 +137,18 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
   const handleTypeChange = (value: ShipmentType) => {
     // Regenerate code when type changes
     const prefix = value === "GELEN" ? "GM" : "GD"
-    const timestamp = Date.now().toString().slice(-8)
+    
+    // Use departure date if available, otherwise use current date
+    const date = wizardState.departureDate ? new Date(wizardState.departureDate) : new Date()
+    
+    // Format: YYMMDD
+    const year = date.getFullYear().toString().slice(-2)
+    const month = (date.getMonth() + 1).toString().padStart(2, '0')
+    const day = date.getDate().toString().padStart(2, '0')
+    const dateStr = `${year}${month}${day}`
+    
     const random = Math.random().toString(36).substring(2, 5).toUpperCase()
-    const newCode = `${prefix}-${timestamp}-${random}`
+    const newCode = `${prefix}-${dateStr}-${random}`
     
     updateState({ 
       type: value,

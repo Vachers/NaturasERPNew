@@ -123,7 +123,21 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
 
   const handleDepartureDateChange = (date: Date | undefined) => {
     if (date) {
-      updateState({ departureDate: format(date, "yyyy-MM-dd") })
+      const formattedDate = format(date, "yyyy-MM-dd")
+      
+      // Regenerate shipment code based on new departure date
+      const prefix = wizardState.type === "GELEN" ? "GM" : "GD"
+      const year = date.getFullYear().toString().slice(-2)
+      const month = (date.getMonth() + 1).toString().padStart(2, '0')
+      const day = date.getDate().toString().padStart(2, '0')
+      const dateStr = `${year}${month}${day}`
+      const random = Math.random().toString(36).substring(2, 5).toUpperCase()
+      const newCode = `${prefix}-${dateStr}-${random}`
+      
+      updateState({ 
+        departureDate: formattedDate,
+        code: newCode
+      })
     }
   }
 
