@@ -19,9 +19,9 @@ export async function GET(
           'email', u.email
         ) as user
       FROM shipment_trackings st
-      LEFT JOIN users u ON st.user_id = u.id
-      WHERE st.shipment_id = $1
-      ORDER BY st.created_at ASC`,
+      LEFT JOIN users u ON st."userId" = u.id
+      WHERE st."shipmentId" = $1
+      ORDER BY st."createdAt" ASC`,
       [id]
     )
     
