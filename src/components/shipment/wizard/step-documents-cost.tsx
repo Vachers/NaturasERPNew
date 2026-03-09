@@ -112,7 +112,7 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
     const newDocument: ShipmentDocument = {
       url,
       name: fileName,
-      type: selectedDocType as any,
+      type: selectedDocType as 'invoice' | 'waybill' | 'weighbridge' | 'delivery_note' | 'other',
       size: 0,
       uploadedAt: new Date().toISOString(),
     }
