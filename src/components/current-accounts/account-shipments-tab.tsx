@@ -268,7 +268,11 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
                     const docCount = shipment.documents?.length || 0;
                     return (
                       <TableRow key={shipment.id}>
-                        <TableCell className="font-medium">{shipment.code}</TableCell>
+                        <TableCell className="font-medium">
+                          <a href={`/dashboard/shipment/${shipment.id}`} className="text-blue-600 hover:underline font-mono text-sm">
+                            {shipment.code}
+                          </a>
+                        </TableCell>
                         <TableCell><Badge variant="outline">{TYPE_MAP[shipment.type] || shipment.type}</Badge></TableCell>
                         <TableCell>
                           <div className="flex items-center space-x-1 text-sm">
@@ -300,7 +304,11 @@ export default function AccountShipmentsTab({ accountId, onCountChange }: Accoun
                               <Button variant="ghost" className="h-8 w-8 p-0"><MoreHorizontal className="h-4 w-4" /></Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem><Eye className="h-4 w-4 mr-2" />Goruntule</DropdownMenuItem>
+                              <DropdownMenuItem asChild>
+                                <a href={`/dashboard/shipment/${shipment.id}`} className="cursor-pointer">
+                                  <Eye className="h-4 w-4 mr-2" />Detay Görüntüle
+                                </a>
+                              </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>

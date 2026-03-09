@@ -383,7 +383,7 @@ export default function DashboardPage() {
         {/* Son Sevkiyatlar */}
         <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-50">
-            <h3 className="text-sm font-semibold text-gray-900">Son Sevkiyatlar</h3>
+            <h3 className="text-sm font-semibold text-gray-900">Son Sevkiyat Hareketleri</h3>
             <Link href="/dashboard/shipment" className="text-[11px] text-green-600 hover:underline flex items-center gap-1">
               Tümü <ArrowRight className="h-3 w-3" />
             </Link>
@@ -393,23 +393,48 @@ export default function DashboardPage() {
               <TableHeader>
                 <TableRow className="bg-gray-50/50">
                   <TableHead className="text-[11px] font-medium">Kod</TableHead>
+                  <TableHead className="text-[11px] font-medium">Tür</TableHead>
                   <TableHead className="text-[11px] font-medium">Cari</TableHead>
-                  <TableHead className="text-[11px] font-medium hidden sm:table-cell">Güzergah</TableHead>
+                  <TableHead className="text-[11px] font-medium hidden md:table-cell">Güzergah</TableHead>
                   <TableHead className="text-[11px] font-medium text-center">Durum</TableHead>
+                  <TableHead className="text-[11px] font-medium text-right">İşlem</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.recentShipments.length === 0 ? (
-                  <TableRow><TableCell colSpan={4} className="text-center py-8 text-gray-400 text-sm">Sevkiyat yok</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={6} className="text-center py-8 text-gray-400 text-sm">Henüz sevkiyat kaydı bulunmuyor</TableCell></TableRow>
                 ) : data.recentShipments.map((s: any) => (
-                  <TableRow key={s.id} className="hover:bg-gray-50/50">
-                    <TableCell className="font-mono text-xs">{s.code}</TableCell>
-                    <TableCell className="text-xs">{s.cariName || '—'}</TableCell>
-                    <TableCell className="text-[11px] text-gray-500 hidden sm:table-cell">{s.origin} → {s.destination}</TableCell>
+                  <TableRow key={s.id} className="hover:bg-gray-50/50 transition-colors">
+                    <TableCell>
+                      <Link href={`/dashboard/shipment/${s.id}`} className="font-mono text-xs text-blue-600 hover:underline">
+                        {s.code}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className={cn('text-[10px] px-1.5 py-0.5', s.type === 'GELEN' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-blue-50 text-blue-700 border-blue-200')}>
+                        {s.type === 'GELEN' ? 'Gelen' : 'Giden'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-xs font-medium">{s.cariName || s.cariId || '—'}</TableCell>
+                    <TableCell className="text-[11px] text-gray-500 hidden md:table-cell">
+                      <div className="flex items-center gap-1">
+                        <span className="truncate max-w-[80px]">{s.origin}</span>
+                        <ArrowRight className="h-3 w-3 text-gray-400 flex-shrink-0" />
+                        <span className="truncate max-w-[80px]">{s.destination}</span>
+                      </div>
+                    </TableCell>
                     <TableCell className="text-center">
                       <Badge variant="secondary" className={cn('text-[10px] px-1.5 py-0.5', shipmentStatusColor[s.status] || 'bg-gray-100 text-gray-700')}>
                         {shipmentStatusLabel[s.status] || s.status}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Link 
+                        href={`/dashboard/shipment/${s.id}`}
+                        className="inline-flex items-center gap-1 text-[11px] text-gray-600 hover:text-green-600 transition-colors"
+                      >
+                        Detay <ArrowRight className="h-3 w-3" />
+                      </Link>
                     </TableCell>
                   </TableRow>
                 ))}
