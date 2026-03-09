@@ -283,14 +283,15 @@ export default function StepLogistics({ wizardState, updateState }: StepLogistic
             className="w-full"
             onClick={async () => {
               const info = wizardState.vehicleInfo
-              // Vehicle info is optional, can be added later
-              if (info && info.truckPlate && !info.driverFullName) {
-                alert("Çekici plaka girildiğinde sürücü adı da girilmelidir")
+              
+              if (!info) {
+                alert("Araç bilgileri girilmedi")
                 return
               }
 
-              if (!info) {
-                alert("Araç bilgileri girilmedi")
+              // Vehicle info is optional, can be added later
+              if (info.truckPlate && !info.driverFullName) {
+                alert("Çekici plaka girildiğinde sürücü adı da girilmelidir")
                 return
               }
 
