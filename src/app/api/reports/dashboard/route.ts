@@ -21,9 +21,9 @@ export async function GET(req: NextRequest) {
       'COALESCE(SUM(CASE WHEN balance < 0 THEN ABS(balance) ELSE 0 END), 0) as "totalPayable", ' +
       'COALESCE(SUM(balance), 0) as "netBalance" ' +
       'FROM (' +
-      '  SELECT "cariId", ' +
-      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'ALACAK\') - ' +
-      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE "cariId" = c.id AND type = \'BORC\') as balance ' +
+      '  SELECT c.id, ' +
+      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE cari_movements."cariId" = c.id AND cari_movements.type = \'ALACAK\') - ' +
+      '  (SELECT COALESCE(SUM(amount), 0) FROM cari_movements WHERE cari_movements."cariId" = c.id AND cari_movements.type = \'BORC\') as balance ' +
       '  FROM cariler c' +
       ') as balances'
     );
