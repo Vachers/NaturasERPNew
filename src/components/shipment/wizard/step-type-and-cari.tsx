@@ -41,6 +41,19 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
   const [selectedProduction, setSelectedProduction] = useState<string>("")
   const [productionWarning, setProductionWarning] = useState<string>("")
 
+  // Generate shipment code on mount if not exists
+  useEffect(() => {
+    if (!wizardState.code) {
+      const generateCode = () => {
+        const prefix = wizardState.type === "GELEN" ? "GM" : "GD"
+        const timestamp = Date.now().toString().slice(-8)
+        const random = Math.random().toString(36).substring(2, 5).toUpperCase()
+        return `${prefix}-${timestamp}-${random}`
+      }
+      updateState({ code: generateCode() })
+    }
+  }, [])
+
   // Fetch cari accounts based on shipment type
   useEffect(() => {
     const fetchCariAccounts = async () => {
@@ -111,9 +124,16 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
   }, [selectedProduction, productionOrders])
 
   const handleTypeChange = (value: ShipmentType) => {
+    // Regenerate code when type changes
+    const prefix = value === "GELEN" ? "GM" : "GD"
+    const timestamp = Date.now().toString().slice(-8)
+    const random = Math.random().toString(36).substring(2, 5).toUpperCase()
+    const newCode = `${prefix}-${timestamp}-${random}`
+    
     updateState({ 
       type: value,
-      cariId: "" // Reset cari when type changes
+      cariId: "", // Reset cari when type changes
+      code: newCode // Update code with new prefix
     })
   }
 
@@ -138,6 +158,21 @@ export default function StepTypeAndCari({ wizardState, updateState }: StepTypeAn
 
   return (
     <div className="space-y-6">
+      {/* Shipment Code */}
+      <div className="space-y-3">
+        <Label htmlFor="shipmentCode" className="text-base font-semibold">Sevkiyat Kodu *</Label>
+        <Input
+          id="shipmentCode"
+          value={wizardState.code || ""}
+          onChange={(e) => updateState({ code: e.target.value })}
+          placeholder="Sevkiyat kodu otomatik oluşturuldu"
+          className="font-mono"
+        />
+        <p className="text-xs text-gray-500">
+          Sevkiyat kodu otomatik oluşturuldu. İsterseniz düzenleyebilirsiniz.
+        </p>
+      </div>
+
       {/* Shipment Type Selection */}
       <div className="space-y-3">
         <Label className="text-base font-semibold">Sevkiyat Türü *</Label>

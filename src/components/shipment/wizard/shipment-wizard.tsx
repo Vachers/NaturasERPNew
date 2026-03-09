@@ -32,6 +32,9 @@ const STEPS = [
 
 // Shared wizard state interface
 export interface WizardState {
+  // Shipment Code (generated in step 1, editable)
+  code?: string
+  
   // Step 1: Type and Cari
   type: ShipmentType
   cariId: string
@@ -137,6 +140,9 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
 
     switch (step) {
       case 1: // Type and Cari
+        if (!wizardState.code || wizardState.code.trim() === "") {
+          errors.code = "Sevkiyat kodu girilmelidir"
+        }
         if (!wizardState.type) {
           errors.type = "Sevkiyat türü seçilmelidir"
         }
@@ -189,7 +195,7 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
 
       case 5: // Summary
         // Final validation - check all required fields
-        if (!wizardState.type || !wizardState.cariId || !wizardState.origin || 
+        if (!wizardState.code || !wizardState.type || !wizardState.cariId || !wizardState.origin || 
             !wizardState.destination || !wizardState.departureDate || 
             !wizardState.arrivalWarehouseId || wizardState.items.length === 0) {
           errors.summary = "Tüm zorunlu alanlar doldurulmalıdır"

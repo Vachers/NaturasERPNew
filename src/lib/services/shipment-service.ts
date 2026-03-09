@@ -1058,17 +1058,21 @@ export async function createShipment(data: any): Promise<any> {
   try {
     await client.query('BEGIN')
     
-    // Generate unique shipment code: SV-YYMMDD-XXX (SV = Sevkiyat, YYMMDD = tarih, XXX = günlük sıra)
-    const today = new Date()
-    const dateStr = today.toISOString().slice(2, 10).replace(/-/g, '') // YYMMDD format
-    const codePrefix = `SV-${dateStr}`
+    // Use provided code or generate unique shipment code: SV-YYMMDD-XXX (SV = Sevkiyat, YYMMDD = tarih, XXX = günlük sıra)
+    let code = data.code
     
-    const codeResult = await client.query(
-      `SELECT COUNT(*) as count FROM shipments WHERE code LIKE $1`,
-      [`${codePrefix}%`]
-    )
-    const dailyCount = parseInt(codeResult.rows[0].count) + 1
-    const code = `${codePrefix}-${dailyCount.toString().padStart(3, '0')}`
+    if (!code) {
+      const today = new Date()
+      const dateStr = today.toISOString().slice(2, 10).replace(/-/g, '') // YYMMDD format
+      const codePrefix = `SV-${dateStr}`
+      
+      const codeResult = await client.query(
+        `SELECT COUNT(*) as count FROM shipments WHERE code LIKE $1`,
+        [`${codePrefix}%`]
+      )
+      const dailyCount = parseInt(codeResult.rows[0].count) + 1
+      code = `${codePrefix}-${dailyCount.toString().padStart(3, '0')}`
+    }
     
     // Insert shipment with new fields
     const shipmentResult = await client.query(
