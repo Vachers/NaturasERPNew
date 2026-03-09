@@ -5,6 +5,7 @@ export interface UploadResult {
   pathname: string;
   size: number;
   contentType: string;
+  downloadUrl: string;
 }
 
 export async function uploadToBlob(
@@ -17,7 +18,7 @@ export async function uploadToBlob(
   const fileName = `${timestamp}-${randomStr}.${extension}`;
   const pathname = folder ? `${folder}/${fileName}` : fileName;
 
-  // Upload to Vercel Blob with token authentication
+  // Upload to private Vercel Blob store
   const blob = await put(pathname, file, {
     access: 'public',
     token: process.env.BLOB_READ_WRITE_TOKEN,
@@ -28,6 +29,7 @@ export async function uploadToBlob(
     pathname: blob.pathname,
     size: file.size,
     contentType: file.type,
+    downloadUrl: blob.downloadUrl,
   };
 }
 

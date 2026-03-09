@@ -1,38 +1,44 @@
 # Vercel Blob Storage Kurulum Rehberi
 
-## Çok Kolay! 4 Adımda Kurulum
+## ÖNEMLİ: Private Store Sorunu
 
-### Adım 1: Vercel Dashboard'da Blob Oluştur
+Eğer private store oluşturduysan, onu silip yeni bir public store oluşturman gerekiyor.
 
-1. https://vercel.com/dashboard adresine git
-2. Üst menüden **"Storage"** sekmesine tıkla
-3. **"Create Database"** butonuna tıkla
-4. **"Blob"** seç
-5. Database adı: `paretoerp-files` (veya istediğin bir isim)
-6. **"Create"** butonuna tıkla
+## Adım Adım Kurulum
 
-### Adım 2: Store'u Public Yap
+### 1. Eski Store'u Sil (Eğer Private İse)
 
-1. Oluşturduğun Blob storage'a tıkla
-2. **"Settings"** sekmesine git
-3. **"Access Control"** bölümünde **"Public Access"** seç
-4. **"Save"** butonuna tıkla
+1. https://vercel.com/dashboard → Storage
+2. `paretoerp-files` store'una tıkla
+3. Settings → Delete Store
 
-NOT: Public access gerekli çünkü yüklenen dosyaların URL'lerini doğrudan kullanıyoruz.
+### 2. Yeni Public Store Oluştur
 
-### Adım 3: Environment Variable Otomatik Eklendi!
+1. Storage → Create Database → Blob
+2. İsim: `paretoerp-files-public`
+3. **ÖNEMLİ**: "Access Control" kısmında **"Public"** seç
+4. Create butonuna tıkla
 
-Vercel otomatik olarak `BLOB_READ_WRITE_TOKEN` environment variable'ını tüm projelerine ekledi. Hiçbir şey yapman gerekmiyor!
+### 3. Environment Variable Kontrol
 
-### Adım 4: Deploy Et
+Vercel otomatik olarak `BLOB_READ_WRITE_TOKEN` ekleyecek. Kontrol et:
+- Project Settings → Environment Variables
+- `BLOB_READ_WRITE_TOKEN` var mı?
 
-```bash
-git add .
-git commit -m "feat: Switch to Vercel Blob storage"
-git push origin main
-```
+### 4. Deploy Bekle
 
-Vercel otomatik deploy edecek ve sistem hazır!
+Vercel otomatik deploy edecek. Tamamlandıktan sonra test et:
+- https://[your-domain]/dashboard/test-upload
+
+## Neden Public Store?
+
+- Private store: Her dosya için token gerekli, URL'ler karmaşık
+- Public store: Dosyalar herkese açık, basit URL'ler
+- Bizim kullanım: Faturalar, belgeler → Public olabilir
+
+## Alternatif: Private Store ile Devam
+
+Eğer private store ile devam etmek istersen, dosyaları görüntülemek için özel endpoint gerekir. Daha karmaşık ama daha güvenli.
 
 ## Kullanım
 
