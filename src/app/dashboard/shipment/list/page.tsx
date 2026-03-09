@@ -591,15 +591,13 @@ export default function ShipmentListPage() {
                               <Pencil className="h-4 w-4 mr-2" />
                               Düzenle
                             </DropdownMenuItem>
-                            {(shipment.status === 'DRAFT' || shipment.status === 'CANCELLED') && (
-                              <DropdownMenuItem
-                                onClick={() => setDeleteConfirm(shipment.id)}
-                                className="text-red-600"
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Sil
-                              </DropdownMenuItem>
-                            )}
+                            <DropdownMenuItem
+                              onClick={() => setDeleteConfirm(shipment.id)}
+                              className="text-red-600"
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Sil
+                            </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>

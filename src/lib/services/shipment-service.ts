@@ -1280,12 +1280,25 @@ export async function deleteShipment(id: string): Promise<void> {
   const client = await getDbClient()
   try {
     await client.query('BEGIN')
-    const shipmentResult = await client.query('SELECT status FROM shipments WHERE id = $1', [id])
+    
+    // Check if shipment exists
+    const shipmentResult = await client.query('SELECT * FROM shipments WHERE id = $1', [id])
     if (shipmentResult.rows.length === 0) throw new Error('Sevkiyat bulunamadı')
-    const status = shipmentResult.rows[0].status
-    if (!['DRAFT', 'CANCELLED'].includes(status)) throw new Error('Sadece taslak veya iptal edilmiş sevkiyatlar silinebilir')
+    
+    // Delete related records first (to avoid foreign key constraints)
+    await client.query('DELETE FROM shipment_audit_logs WHERE "shipmentId" = $1', [id])
+    await client.query('DELETE FROM shipment_trackings WHERE "shipmentId" = $1', [id])
+    await client.query('DELETE FROM shipment_approvals WHERE "shipmentId" = $1', [id])
+    await client.query('DELETE FROM shipment_costs WHERE "shipmentId" = $1', [id])
+    await client.query('DELETE FROM shipment_documents WHERE "shipmentId" = $1', [id])
+    await client.query('DELETE FROM shipment_integration_logs WHERE "shipmentId" = $1', [id])
+    await client.query('DELETE FROM stock_reservations WHERE "shipmentId" = $1', [id])
+    await client.query('DELETE FROM stock_movements WHERE "shipmentId" = $1', [id])
     await client.query('DELETE FROM shipment_items WHERE "shipmentId" = $1', [id])
+    
+    // Delete the shipment itself
     await client.query('DELETE FROM shipments WHERE id = $1', [id])
+    
     await client.query('COMMIT')
   } catch (error) {
     await client.query('ROLLBACK')
