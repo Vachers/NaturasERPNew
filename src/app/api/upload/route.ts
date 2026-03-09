@@ -3,6 +3,14 @@ import { uploadToBlob } from '@/lib/vercel-blob';
 
 export async function POST(request: NextRequest) {
   try {
+    // Check if BLOB_READ_WRITE_TOKEN exists
+    if (!process.env.BLOB_READ_WRITE_TOKEN) {
+      console.error('BLOB_READ_WRITE_TOKEN is not defined');
+      return NextResponse.json({ 
+        error: 'Vercel Blob yapılandırması eksik. Lütfen Vercel Dashboard\'da Blob storage oluşturun.' 
+      }, { status: 500 });
+    }
+
     const formData = await request.formData();
     const file = formData.get('file') as File;
     const folder = formData.get('folder') as string | null;
@@ -39,8 +47,9 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error('Upload error:', error);
+    const errorMessage = error instanceof Error ? error.message : 'Bilinmeyen hata';
     return NextResponse.json(
-      { error: 'Dosya yüklenirken hata oluştu' },
+      { error: `Dosya yüklenirken hata oluştu: ${errorMessage}` },
       { status: 500 }
     );
   }
