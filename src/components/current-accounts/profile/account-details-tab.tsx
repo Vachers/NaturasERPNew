@@ -3,7 +3,7 @@
 import { Badge } from "@/components/ui/badge";
 import {
   Building2, MapPin, Phone, Mail, Globe, Receipt,
-  CreditCard, Calendar, User, FileText, Tag, Banknote,
+  CreditCard, Calendar, User, FileText, Tag,
   Shield, Clock
 } from "lucide-react";
 import { CurrentAccount, CurrentAccountType, AccountStatus, RiskLevel } from "@/types/current-accounts";
@@ -64,47 +64,10 @@ function SectionHeader({ icon, title }: { icon: React.ReactNode; title: string }
 }
 
 export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
-  const balance = account.currentBalance || 0;
-  const isDebit = balance > 0; // Pozitif = Alacak (bize borçlu)
-  const isCredit = balance < 0; // Negatif = Borç (bize borçluyuz)
-  
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Sol: 2 kolon */}
       <div className="lg:col-span-2 space-y-6">
-        {/* Finansal Durum - Yeni Kart */}
-        <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl border border-blue-100 p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <div className="p-2 bg-white rounded-lg shadow-sm">
-                <Banknote className="h-5 w-5 text-blue-600" />
-              </div>
-              <h3 className="text-sm font-semibold">Finansal Durum</h3>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white rounded-lg p-4 shadow-sm">
-              <p className="text-xs text-muted-foreground mb-1">Mevcut Bakiye</p>
-              <p className={`text-2xl font-bold ${balance === 0 ? 'text-gray-600' : isDebit ? 'text-green-600' : 'text-red-600'}`}>
-                {fmt(Math.abs(balance))}
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                {balance === 0 ? 'Bakiye sıfır' : isDebit ? 'Alacak (Bize borçlu)' : 'Borç (Bize borçluyuz)'}
-              </p>
-            </div>
-            <div className="bg-white rounded-lg p-4 shadow-sm">
-              <p className="text-xs text-muted-foreground mb-1">Kredi Limiti</p>
-              <p className="text-2xl font-bold text-blue-600">{fmt(account.creditLimit || 0)}</p>
-              <p className="text-xs text-muted-foreground mt-1">Kullanılabilir limit</p>
-            </div>
-            <div className="bg-white rounded-lg p-4 shadow-sm">
-              <p className="text-xs text-muted-foreground mb-1">Risk Limiti</p>
-              <p className="text-2xl font-bold text-orange-600">{fmt(account.riskLimit || 0)}</p>
-              <p className="text-xs text-muted-foreground mt-1">Maksimum risk</p>
-            </div>
-          </div>
-        </div>
-
         {/* Temel Bilgiler */}
         <div className="bg-white rounded-xl border p-5">
           <SectionHeader icon={<Building2 className="h-4 w-4" />} title="Temel Bilgiler" />
@@ -131,15 +94,13 @@ export default function AccountDetailsTab({ account }: AccountDetailsTabProps) {
           </div>
         </div>
 
-        {/* Vergi & Finansal */}
+        {/* Vergi & Kimlik Bilgileri */}
         <div className="bg-white rounded-xl border p-5">
-          <SectionHeader icon={<Receipt className="h-4 w-4" />} title="Vergi & Finansal Bilgiler" />
+          <SectionHeader icon={<Receipt className="h-4 w-4" />} title="Vergi & Kimlik Bilgileri" />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8">
             <InfoRow icon={<Receipt className="h-3.5 w-3.5" />} label="Vergi No" value={account.taxNumber} mono />
             <InfoRow icon={<Building2 className="h-3.5 w-3.5" />} label="Vergi Dairesi" value={account.taxOffice} />
             <InfoRow icon={<CreditCard className="h-3.5 w-3.5" />} label="TC Kimlik No" value={account.identityNumber} mono />
-            <InfoRow icon={<Banknote className="h-3.5 w-3.5" />} label="Kredi Limiti" value={fmt(account.creditLimit)} />
-            <InfoRow icon={<Shield className="h-3.5 w-3.5" />} label="Risk Limiti" value={fmt(account.riskLimit)} />
             <InfoRow icon={<Clock className="h-3.5 w-3.5" />} label="Ödeme Vadesi" value={`${account.paymentTermDays || 0} gün`} />
           </div>
         </div>
