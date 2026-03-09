@@ -58,7 +58,7 @@ export function FileUpload({
       const result = await response.json();
 
       if (result.success) {
-        onUpload(result.data.url, result.data.key);
+        onUpload(result.data.url, result.data.pathname);
       } else {
         alert(result.error || 'Yükleme başarısız');
       }

@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { deleteFromR2 } from '@/lib/cloudflare-r2';
+import { deleteFromBlob } from '@/lib/vercel-blob';
 
 export async function DELETE(request: NextRequest) {
   try {
-    const { key } = await request.json();
+    const { url } = await request.json();
 
-    if (!key) {
-      return NextResponse.json({ error: 'Key bulunamadı' }, { status: 400 });
+    if (!url) {
+      return NextResponse.json({ error: 'URL bulunamadı' }, { status: 400 });
     }
 
-    await deleteFromR2(key);
+    await deleteFromBlob(url);
 
     return NextResponse.json({
       success: true,
@@ -18,7 +18,7 @@ export async function DELETE(request: NextRequest) {
   } catch (error) {
     console.error('Delete error:', error);
     return NextResponse.json(
-      { error: 'Dosya silinirken hata oluştu' },
+      { error: 'Dosya silinirken hata oluştu' }, 
       { status: 500 }
     );
   }

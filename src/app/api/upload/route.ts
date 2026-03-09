@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { uploadToR2 } from '@/lib/cloudflare-r2';
+import { uploadToBlob } from '@/lib/vercel-blob';
 
 export async function POST(request: NextRequest) {
   try {
@@ -30,18 +30,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Desteklenmeyen dosya tipi' }, { status: 400 });
     }
 
-    // Generate unique filename
-    const timestamp = Date.now();
-    const randomStr = Math.random().toString(36).substring(2, 8);
-    const extension = file.name.split('.').pop();
-    const fileName = `${timestamp}-${randomStr}.${extension}`;
-
-    // Convert file to buffer
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
-    // Upload to R2
-    const result = await uploadToR2(buffer, fileName, file.type, folder || undefined);
+    // Upload to Vercel Blob
+    const result = await uploadToBlob(file, folder || undefined);
 
     return NextResponse.json({
       success: true,
