@@ -65,11 +65,11 @@ export async function GET(req: NextRequest) {
     // 5. Son sevkiyatlar
     const recentShipments = await client.query(
       'SELECT sh.id, sh.code, sh.type, sh.status, sh.origin, sh.destination, ' +
-      'sh.departure_date as "departureDate", sh.arrival_date as "arrivalDate", sh.weight, sh.cost, ' +
+      'sh."departureDate" as "departureDate", sh."arrivalDate" as "arrivalDate", sh.weight, sh.cost, ' +
       'c.name as "cariName" ' +
       'FROM shipments sh ' +
-      'LEFT JOIN cariler c ON sh.cari_id = c.id ' +
-      'ORDER BY sh.created_at DESC LIMIT 5'
+      'LEFT JOIN cariler c ON sh."cariId" = c.id ' +
+      'ORDER BY sh."createdAt" DESC LIMIT 5'
     );
 
     // 6. Son stok hareketleri
