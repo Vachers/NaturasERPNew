@@ -141,9 +141,6 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
 
     switch (step) {
       case 1: // Type and Cari
-        if (!wizardState.code || wizardState.code.trim() === "") {
-          errors.code = "Sevkiyat kodu girilmelidir"
-        }
         if (!wizardState.type) {
           errors.type = "Sevkiyat türü seçilmelidir"
         }
@@ -196,7 +193,10 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
 
       case 5: // Summary
         // Final validation - check all required fields
-        if (!wizardState.code || !wizardState.type || !wizardState.cariId || !wizardState.origin || 
+        if (!wizardState.code) {
+          errors.code = "Sevkiyat kodu oluşturulamadı"
+        }
+        if (!wizardState.type || !wizardState.cariId || !wizardState.origin || 
             !wizardState.destination || !wizardState.departureDate || 
             !wizardState.arrivalWarehouseId || wizardState.items.length === 0) {
           errors.summary = "Tüm zorunlu alanlar doldurulmalıdır"
@@ -422,7 +422,7 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
               <StepDocumentsCost wizardState={wizardState} updateState={updateState} />
             )}
             {currentStep === 5 && (
-              <StepSummary wizardState={wizardState} onEditStep={goToStep} />
+              <StepSummary wizardState={wizardState} onEditStep={goToStep} updateState={updateState} />
             )}
           </div>
         </CardContent>

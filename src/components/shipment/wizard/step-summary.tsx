@@ -10,6 +10,7 @@ import type { WizardState } from "./shipment-wizard"
 interface StepSummaryProps {
   wizardState: WizardState
   onEditStep: (step: number) => void
+  updateState: (updates: Partial<WizardState>) => void
 }
 
 /**
@@ -17,10 +18,41 @@ interface StepSummaryProps {
  * Shows a summary of all entered information with ability to go back and edit
  * Requirements: 1.5
  */
-export default function StepSummary({ wizardState, onEditStep }: StepSummaryProps) {
+export default function StepSummary({ wizardState, onEditStep, updateState }: StepSummaryProps) {
   const totalCost = wizardState.costItems.reduce((sum, item) => sum + item.amount, 0)
   const totalQuantity = wizardState.items.reduce((sum, item) => sum + item.quantity, 0)
   const totalAmount = wizardState.items.reduce((sum, item) => sum + item.totalWithVat, 0)
+
+  // Generate shipment code when summary is displayed
+  React.useEffect(() => {
+    if (!wizardState.code && wizardState.departureDate && wizardState.cariName) {
+      // Get cari name first 3 letters
+      const cariPrefix = wizardState.cariName.substring(0, 3).toUpperCase()
+      
+      // Format date as YYMMDD
+      const date = new Date(wizardState.departureDate)
+      const yy = date.getFullYear().toString().slice(-2)
+      const mm = (date.getMonth() + 1).toString().padStart(2, '0')
+      const dd = date.getDate().toString().padStart(2, '0')
+      const dateStr = `${yy}${mm}${dd}`
+      
+      // Get sequence number from waybill or use 001
+      let sequence = '001'
+      if (wizardState.supplierWaybillNo) {
+        const lastThree = wizardState.supplierWaybillNo.slice(-3)
+        if (/^\d{3}$/.test(lastThree)) {
+          sequence = lastThree
+        }
+      }
+      
+      // Build code: GM/GD-CariPrefix-YYMMDD-Sequence
+      const typePrefix = wizardState.type === 'GELEN' ? 'GM' : 'GD'
+      const code = `${typePrefix}-${cariPrefix}-${dateStr}-${sequence}`
+      
+      // Update wizard state with generated code
+      updateState({ code })
+    }
+  }, [wizardState.code, wizardState.departureDate, wizardState.cariName, wizardState.supplierWaybillNo, wizardState.type, updateState])
 
 
 
@@ -34,6 +66,20 @@ export default function StepSummary({ wizardState, onEditStep }: StepSummaryProp
       <p className="text-gray-600">
         Lütfen aşağıdaki bilgileri kontrol edin. Düzenleme yapmak için ilgili bölümün "Düzenle" butonuna tıklayın.
       </p>
+
+      {/* Shipment Code Display */}
+      {wizardState.code && (
+        <Card className="border-blue-200 bg-blue-50">
+          <CardContent className="pt-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-sm text-gray-600">Sevkiyat Kodu:</span>
+                <div className="text-xl font-bold font-mono text-blue-900">{wizardState.code}</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Step 1: Type and Cari */}
       <Card>

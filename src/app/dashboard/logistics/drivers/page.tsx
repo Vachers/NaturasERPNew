@@ -16,6 +16,8 @@ interface Driver {
   phoneSecondary: string | null
   email: string | null
   licenseType: string | null
+  truckPlate: string | null
+  trailerPlate: string | null
   rating: number
   totalTrips: number
   isActive: boolean
@@ -153,8 +155,8 @@ export default function DriversPage() {
               <TableHeader>
                 <TableRow className="bg-muted/50">
                   <TableHead>Şoför</TableHead>
+                  <TableHead>Plaka</TableHead>
                   <TableHead>İletişim</TableHead>
-                  <TableHead>Ehliyet</TableHead>
                   <TableHead>Firma</TableHead>
                   <TableHead>Rating</TableHead>
                   <TableHead>Sefer</TableHead>
@@ -185,6 +187,24 @@ export default function DriversPage() {
                       </TableCell>
                       <TableCell>
                         <div className="space-y-1">
+                          {driver.truckPlate && (
+                            <div className="flex items-center gap-1 text-sm font-medium">
+                              <Truck className="h-3 w-3 text-gray-600" />
+                              {driver.truckPlate}
+                            </div>
+                          )}
+                          {driver.trailerPlate && (
+                            <div className="text-xs text-gray-500 ml-4">
+                              Dorse: {driver.trailerPlate}
+                            </div>
+                          )}
+                          {!driver.truckPlate && !driver.trailerPlate && (
+                            <span className="text-sm text-gray-400">—</span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="space-y-1">
                           <div className="flex items-center gap-1 text-sm">
                             <Phone className="h-3 w-3 text-gray-400" />
                             {driver.phone}
@@ -196,15 +216,6 @@ export default function DriversPage() {
                             </div>
                           )}
                         </div>
-                      </TableCell>
-                      <TableCell>
-                        {driver.licenseType ? (
-                          <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-                            {driver.licenseType}
-                          </Badge>
-                        ) : (
-                          <span className="text-sm text-gray-400">—</span>
-                        )}
                       </TableCell>
                       <TableCell>
                         {driver.companyName ? (
