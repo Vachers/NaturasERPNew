@@ -965,14 +965,24 @@ export async function listShipments(filters: any = {}): Promise<any> {
   try {
     let query = `
       SELECT
-        s.*,
+        s.id, s.code, s.type, s.status, s.origin, s.destination,
+        s."cariId", s."departureDate", s."arrivalDate", s."createdAt", s."updatedAt",
+        s.notes, s.priority, s."urgencyLevel", s."arrivalWarehouseId", s."paymentType",
+        s."invoiceNumber", s."invoiceTitle", s."taxNumber", s."taxOffice", s."shippingCost",
+        s."supplierWeighbridge", s."naturasWeighbridge", s."truckPlate", s."trailerPlate",
+        s."driverFullName", s."driverIdNumber", s."driverPhone", s.documents, s.cost, s.volume,
         c.name as "cariName",
         json_build_object('id', c.id, 'name', c.name, 'code', c.code) as cari,
         (
           SELECT COALESCE(SUM(si.quantity), 0)
           FROM shipment_items si
           WHERE si."shipmentId" = s.id
-        ) as "totalQuantity"
+        ) as "totalQuantity",
+        COALESCE(s.weight, (
+          SELECT COALESCE(SUM(si.quantity), 0)
+          FROM shipment_items si
+          WHERE si."shipmentId" = s.id
+        )) as weight
       FROM shipments s
       LEFT JOIN cariler c ON s."cariId" = c.id
       WHERE 1=1`

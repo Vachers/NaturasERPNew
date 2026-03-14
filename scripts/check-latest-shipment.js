@@ -47,23 +47,23 @@ async function checkLatestShipment() {
     // Check stock movements
     const stockResult = await client.query(`
       SELECT * FROM stock_movements
-      WHERE "shipmentId" = $1
-    `, [shipment.id]);
+      WHERE reference = $1
+    `, [shipment.code]);
     
     console.log('\n📊 Stock Movements:', stockResult.rows.length);
     
     // Check cari movements
     const cariMovResult = await client.query(`
       SELECT * FROM cari_movements
-      WHERE "shipmentId" = $1
-    `, [shipment.id]);
+      WHERE reference = $1
+    `, [shipment.code]);
     
     console.log('💰 Cari Movements:', cariMovResult.rows.length);
     
     // Check activities
     const actResult = await client.query(`
-      SELECT * FROM cari_activities
-      WHERE "cariId" = $1
+      SELECT * FROM account_activities
+      WHERE "accountId" = $1
       ORDER BY "createdAt" DESC
       LIMIT 5
     `, [shipment.cariId]);
