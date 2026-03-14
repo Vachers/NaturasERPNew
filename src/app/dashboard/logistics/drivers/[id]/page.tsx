@@ -27,6 +27,8 @@ interface Driver {
   licenseExpiryDate: string | null
   srcNumber: string | null
   srcExpiryDate: string | null
+  truckPlate: string | null
+  trailerPlate: string | null
   isActive: boolean
   rating: number
   totalTrips: number
@@ -138,14 +140,37 @@ export default function DriverDetailPage() {
             <p className="text-sm text-gray-500">Şoför Detayları</p>
           </div>
         </div>
-        <Button onClick={handleSave} disabled={saving} className="bg-green-600 hover:bg-green-700">
-          {saving ? (
-            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-          ) : (
-            <Save className="h-4 w-4 mr-2" />
-          )}
-          Kaydet
-        </Button>
+        <div className="flex gap-2">
+          <Button 
+            variant="destructive" 
+            onClick={async () => {
+              if (confirm('Bu şoförü silmek istediğinizden emin misiniz?')) {
+                try {
+                  const res = await fetch(`/api/logistics/drivers/${id}`, { method: 'DELETE' })
+                  const data = await res.json()
+                  if (data.success) {
+                    toast.success('Şoför silindi')
+                    router.push('/dashboard/logistics/drivers')
+                  } else {
+                    toast.error(data.error || 'Silme başarısız')
+                  }
+                } catch (error) {
+                  toast.error('Silme sırasında hata oluştu')
+                }
+              }
+            }}
+          >
+            Sil
+          </Button>
+          <Button onClick={handleSave} disabled={saving} className="bg-green-600 hover:bg-green-700">
+            {saving ? (
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            ) : (
+              <Save className="h-4 w-4 mr-2" />
+            )}
+            Kaydet
+          </Button>
+        </div>
       </div>
 
       {/* Stats Cards */}
@@ -167,7 +192,9 @@ export default function DriverDetailPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-500">Değerlendirme</p>
-                <p className="text-2xl font-bold mt-1">{driver.rating.toFixed(1)} / 5.0</p>
+                <p className="text-2xl font-bold mt-1">
+                  {typeof driver.rating === 'number' ? driver.rating.toFixed(1) : '0.0'} / 5.0
+                </p>
               </div>
               <Award className="h-8 w-8 text-yellow-500" />
             </div>
@@ -279,6 +306,35 @@ export default function DriverDetailPage() {
                   value={driver.address || ""}
                   onChange={(e) => setDriver({ ...driver, address: e.target.value })}
                 />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Araç Bilgileri</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="truckPlate">Çekici Plaka</Label>
+                  <Input
+                    id="truckPlate"
+                    placeholder="34 ABC 123"
+                    value={driver.truckPlate || ""}
+                    onChange={(e) => setDriver({ ...driver, truckPlate: e.target.value.toUpperCase() })}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="trailerPlate">Dorse Plaka</Label>
+                  <Input
+                    id="trailerPlate"
+                    placeholder="34 XYZ 456"
+                    value={driver.trailerPlate || ""}
+                    onChange={(e) => setDriver({ ...driver, trailerPlate: e.target.value.toUpperCase() })}
+                  />
+                </div>
               </div>
             </CardContent>
           </Card>
