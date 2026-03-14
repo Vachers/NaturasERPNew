@@ -4,12 +4,12 @@ import { getDbClient } from "@/lib/db-direct"
 // GET: Get single driver by ID with shipments
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const client = await getDbClient()
   
   try {
-    const { id } = params
+    const { id } = await params
     
     // Get driver details
     const driverResult = await client.query(`
@@ -98,12 +98,12 @@ export async function GET(
 // PUT: Update driver
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const client = await getDbClient()
   
   try {
-    const { id } = params
+    const { id } = await params
     const body = await request.json()
     
     const result = await client.query(`
@@ -173,12 +173,12 @@ export async function PUT(
 // DELETE: Delete driver
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const client = await getDbClient()
   
   try {
-    const { id } = params
+    const { id } = await params
     
     // Check if driver has any shipments
     const shipmentsCheck = await client.query(`
