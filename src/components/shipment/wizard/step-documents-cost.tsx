@@ -143,6 +143,36 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
 
   return (
     <div className="space-y-6">
+      {/* Waybill and Invoice Number Fields */}
+      <div className="space-y-4 border rounded-lg p-4 bg-gray-50">
+        <div className="flex items-center gap-2">
+          <FileText className="h-5 w-5 text-gray-600" />
+          <h3 className="font-semibold text-lg">Belge Numaraları</h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="waybillNumber">İrsaliye No</Label>
+            <Input
+              id="waybillNumber"
+              placeholder="Örn: IRS-2024-001"
+              value={wizardState.supplierWaybillNo || ""}
+              onChange={(e) => updateState({ supplierWaybillNo: e.target.value })}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="invoiceNumberField">Fatura No</Label>
+            <Input
+              id="invoiceNumberField"
+              placeholder="Örn: FT-2024-001"
+              value={wizardState.invoiceNumber || ""}
+              onChange={(e) => updateState({ invoiceNumber: e.target.value })}
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Document Upload Section */}
       <div className="space-y-4 border rounded-lg p-4 bg-gray-50">
         <div className="flex items-center gap-2">
@@ -228,16 +258,6 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="invoiceNumber">Fatura No</Label>
-              <Input
-                id="invoiceNumber"
-                placeholder="Örn: FT2024001"
-                value={wizardState.invoiceNumber || ""}
-                onChange={(e) => updateState({ invoiceNumber: e.target.value })}
-              />
-            </div>
-
-            <div className="space-y-2">
               <Label htmlFor="invoiceTitle">Fatura Ünvanı</Label>
               <Input
                 id="invoiceTitle"
@@ -267,7 +287,7 @@ export default function StepDocumentsCost({ wizardState, updateState }: StepDocu
               />
             </div>
 
-            <div className="space-y-2 md:col-span-2">
+            <div className="space-y-2">
               <Label htmlFor="shippingCost">Nakliye Bedeli (₺)</Label>
               <Input
                 id="shippingCost"

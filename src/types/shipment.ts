@@ -77,6 +77,7 @@ export interface CreateShipmentInput {
     driverPhone?: string
   }
   paymentType?: "paid" | "cash_on_delivery"
+  supplierWaybillNo?: string
   invoiceNumber?: string
   invoiceTitle?: string
   taxNumber?: string

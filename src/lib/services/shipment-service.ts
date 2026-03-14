@@ -1100,14 +1100,14 @@ export async function createShipment(data: any): Promise<any> {
         id, code, type, "cariId", "departureDate", "arrivalDate",
         origin, destination, status, notes, priority, "urgencyLevel",
         "arrivalWarehouseId", "paymentType",
-        "invoiceNumber", "invoiceTitle", "taxNumber", "taxOffice", "shippingCost",
+        "supplierWaybillNo", "invoiceNumber", "invoiceTitle", "taxNumber", "taxOffice", "shippingCost",
         "supplierWeighbridge", "naturasWeighbridge",
         "truckPlate", "trailerPlate", "driverFullName", "driverIdNumber", "driverPhone",
         weight, documents,
         "createdAt", "updatedAt"
       )
        VALUES (
-        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, NOW(), NOW()
+        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, NOW(), NOW()
        ) RETURNING *`,
       [
         code, 
@@ -1123,6 +1123,7 @@ export async function createShipment(data: any): Promise<any> {
         data.urgencyLevel || 'STANDARD',
         data.arrivalWarehouseId,
         data.paymentType || 'cash_on_delivery',
+        data.supplierWaybillNo || null,
         data.invoiceNumber || null,
         data.invoiceTitle || null,
         data.taxNumber || null,

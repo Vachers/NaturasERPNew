@@ -73,6 +73,7 @@ export interface WizardState {
   // Step 4: Documents and Cost
   notes?: string
   estimatedCost?: number
+  supplierWaybillNo?: string
   invoiceNumber?: string
   invoiceTitle?: string
   taxNumber?: string
@@ -277,6 +278,7 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
         arrivalDate: wizardState.arrivalDate,
         vehicleInfo: wizardState.vehicleInfo,
         paymentType: wizardState.paymentType,
+        supplierWaybillNo: wizardState.supplierWaybillNo,
         invoiceNumber: wizardState.invoiceNumber,
         invoiceTitle: wizardState.invoiceTitle,
         taxNumber: wizardState.taxNumber,
