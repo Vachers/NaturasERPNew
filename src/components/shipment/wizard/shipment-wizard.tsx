@@ -262,6 +262,10 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
 
     setSaving(true)
     try {
+      // DEBUG: Log documents before sending
+      console.log('🔍 DEBUG - Documents in wizard state:', wizardState.documents)
+      console.log('🔍 DEBUG - Documents count:', wizardState.documents?.length || 0)
+      
       // Prepare API payload
       const payload: CreateShipmentInput = {
         code: wizardState.code,
@@ -301,6 +305,10 @@ export default function ShipmentWizard({ onCancel }: ShipmentWizardProps) {
           description: cost.description,
         })),
       }
+
+      // DEBUG: Log payload before sending
+      console.log('🔍 DEBUG - Payload documents:', payload.documents)
+      console.log('🔍 DEBUG - Full payload:', JSON.stringify(payload, null, 2))
 
       // Call API
       const response = await fetch("/api/shipments", {

@@ -1068,6 +1068,10 @@ export async function createShipment(data: any): Promise<any> {
   try {
     await client.query('BEGIN')
     
+    // DEBUG: Log incoming documents
+    console.log('🔍 DEBUG createShipment - documents received:', data.documents)
+    console.log('🔍 DEBUG createShipment - documents count:', data.documents?.length || 0)
+    
     // Use provided code or generate unique shipment code: SV-YYMMDD-XXX (SV = Sevkiyat, YYMMDD = tarih, XXX = günlük sıra)
     let code = data.code
     
