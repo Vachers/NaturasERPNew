@@ -1445,7 +1445,12 @@ export async function getDashboardStats(limit: number = 10): Promise<any> {
         s.status,
         s."updatedAt" as timestamp,
         c.name as "cariName",
-        COALESCE(s."supplierWeighbridge", 0) + COALESCE(s."naturasWeighbridge", 0) as "totalWeight",
+        COALESCE(
+          s.weight,
+          s."naturasWeighbridge",
+          s."supplierWeighbridge",
+          0
+        ) as "totalWeight",
         (
           SELECT STRING_AGG(DISTINCT p.name, ', ')
           FROM shipment_items si

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import {
   Truck, Plus, Loader2, AlertCircle, TrendingUp, DollarSign,
   Calendar, AlertTriangle, ArrowRight, Clock, Package,
@@ -326,13 +327,13 @@ export default function ShipmentDashboardPage() {
         </Card>
       </div>
 
-      {/* Recent Activities */}
+      {/* Recent Shipments - Clean Table Format */}
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-sm font-semibold">Son Sevkiyat Hareketleri</CardTitle>
-              <p className="text-xs text-muted-foreground mt-0.5">En son gerçekleşen işlemler</p>
+              <CardTitle className="text-sm font-semibold">Son Sevkiyatlar</CardTitle>
+              <p className="text-xs text-muted-foreground mt-0.5">En son oluşturulan sevkiyatlar</p>
             </div>
             <select
               value={activityLimit}
@@ -346,67 +347,69 @@ export default function ShipmentDashboardPage() {
             </select>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-0">
           <div className="space-y-3">
             {(!stats.recentActivities || stats.recentActivities.length === 0) ? (
               <div className="text-center py-12">
                 <Package className="h-12 w-12 text-gray-300 mx-auto mb-3" />
-                <p className="text-sm text-gray-500">Henüz hareket bulunmuyor</p>
+                <p className="text-sm text-gray-500">Henüz sevkiyat bulunmuyor</p>
               </div>
             ) : (
-              stats.recentActivities.map((activity) => (
-                <div 
-                  key={activity.id} 
-                  className="flex items-start gap-3 p-3 rounded-lg hover:bg-gray-50 transition-colors border border-gray-100"
-                >
-                  <div className="flex-shrink-0 mt-1">
-                    {activity.action === "CREATE" && (
-                      <div className="p-2 bg-blue-100 rounded-lg">
-                        <Plus className="h-4 w-4 text-blue-600" />
-                      </div>
-                    )}
-                    {activity.action === "STATUS_CHANGE" && (
-                      <div className="p-2 bg-yellow-100 rounded-lg">
-                        <Clock className="h-4 w-4 text-yellow-600" />
-                      </div>
-                    )}
-                    {activity.action === "DELIVERED" && (
-                      <div className="p-2 bg-green-100 rounded-lg">
-                        <CheckCircle className="h-4 w-4 text-green-600" />
-                      </div>
-                    )}
-                    {!["CREATE", "STATUS_CHANGE", "DELIVERED"].includes(activity.action) && (
-                      <div className="p-2 bg-gray-100 rounded-lg">
-                        <Package className="h-4 w-4 text-gray-600" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Link href={`/dashboard/shipment/${activity.id}`}>
-                        <span className="font-semibold text-green-600 hover:text-green-700 hover:underline">
-                          {activity.shipmentCode}
-                        </span>
-                      </Link>
-                      <span className="text-xs text-gray-400">•</span>
-                      <span className="text-xs text-gray-500">
-                        {new Date(activity.timestamp).toLocaleString("tr-TR", {
-                          day: "numeric",
-                          month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit"
-                        })}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-700 mt-1">{activity.description}</p>
-                    {activity.userName && (
-                      <p className="text-xs text-gray-500 mt-1">
-                        <span className="font-medium">Kullanıcı:</span> {activity.userName}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ))
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-muted/50 border-b">
+                    <tr>
+                      <th className="text-left text-xs font-semibold p-3">Sevkiyat Kodu</th>
+                      <th className="text-left text-xs font-semibold p-3">Tür</th>
+                      <th className="text-left text-xs font-semibold p-3">Cari</th>
+                      <th className="text-left text-xs font-semibold p-3">Ağırlık</th>
+                      <th className="text-left text-xs font-semibold p-3">Ürünler</th>
+                      <th className="text-left text-xs font-semibold p-3">Tarih</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.recentActivities.map((activity: any) => (
+                      <tr key={activity.id} className="border-b hover:bg-muted/30 transition-colors">
+                        <td className="p-3">
+                          <Link
+                            href={`/dashboard/shipment/${activity.id}`}
+                            className="font-medium text-green-600 hover:underline"
+                          >
+                            {activity.shipmentCode}
+                          </Link>
+                        </td>
+                        <td className="p-3">
+                          <Badge
+                            variant="outline"
+                            className={
+                              activity.type === "GELEN"
+                                ? "bg-green-50 text-green-700 border-green-200"
+                                : "bg-orange-50 text-orange-700 border-orange-200"
+                            }
+                          >
+                            {activity.type === "GELEN" ? "Gelen" : "Giden"}
+                          </Badge>
+                        </td>
+                        <td className="p-3 text-sm text-gray-700">{activity.cariName || "—"}</td>
+                        <td className="p-3 text-sm font-medium text-gray-900">
+                          {activity.totalWeight > 0 ? `${activity.totalWeight.toFixed(0)} kg` : "—"}
+                        </td>
+                        <td className="p-3 text-sm text-gray-600 max-w-xs truncate">
+                          {activity.productTypes || "—"}
+                        </td>
+                        <td className="p-3 text-sm text-gray-600">
+                          {new Date(activity.timestamp).toLocaleString("tr-TR", {
+                            day: "numeric",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit"
+                          })}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </CardContent>
