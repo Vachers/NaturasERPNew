@@ -98,6 +98,23 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     
+    // Check for duplicate truck plate if provided
+    if (body.truckPlate) {
+      const duplicateCheck = await client.query(`
+        SELECT id, full_name, truck_plate 
+        FROM logistics_drivers 
+        WHERE truck_plate = $1 AND is_active = true
+      `, [body.truckPlate])
+      
+      if (duplicateCheck.rows.length > 0) {
+        const existing = duplicateCheck.rows[0]
+        return NextResponse.json({ 
+          success: false, 
+          error: `Bu çekici plaka (${body.truckPlate}) zaten kayıtlı: ${existing.full_name}. Lütfen farklı bir plaka girin veya mevcut kaydı güncelleyin.`
+        }, { status: 400 })
+      }
+    }
+    
     const result = await client.query(`
       INSERT INTO logistics_drivers (
         logistics_company_id, full_name, id_number, phone, phone_secondary,

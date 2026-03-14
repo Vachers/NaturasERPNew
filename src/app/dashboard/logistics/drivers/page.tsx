@@ -11,16 +11,16 @@ import { Loader2, UserPlus, Phone, Mail, Award, Truck, Search } from "lucide-rea
 
 interface Driver {
   id: string
-  full_name: string
+  fullName: string
   phone: string
-  phone_secondary: string | null
+  phoneSecondary: string | null
   email: string | null
-  license_type: string | null
+  licenseType: string | null
   rating: number
-  total_trips: number
-  is_active: boolean
-  company_name: string | null
-  company_code: string | null
+  totalTrips: number
+  isActive: boolean
+  companyName: string | null
+  companyCode: string | null
 }
 
 export default function DriversPage() {
@@ -86,7 +86,7 @@ export default function DriversPage() {
               <div>
                 <p className="text-sm text-gray-500">Aktif Şoför</p>
                 <p className="text-2xl font-bold mt-1">
-                  {drivers.filter(d => d.is_active).length}
+                  {drivers.filter(d => d.isActive).length}
                 </p>
               </div>
               <Truck className="h-8 w-8 text-green-500" />
@@ -116,7 +116,7 @@ export default function DriversPage() {
               <div>
                 <p className="text-sm text-gray-500">Toplam Sefer</p>
                 <p className="text-2xl font-bold mt-1">
-                  {drivers.reduce((sum, d) => sum + d.total_trips, 0)}
+                  {drivers.reduce((sum, d) => sum + d.totalTrips, 0)}
                 </p>
               </div>
               <Truck className="h-8 w-8 text-purple-500" />
@@ -180,7 +180,7 @@ export default function DriversPage() {
                     <TableRow key={driver.id} className="hover:bg-muted/50 cursor-pointer" onClick={() => router.push(`/dashboard/logistics/drivers/${driver.id}`)}>
                       <TableCell>
                         <div>
-                          <p className="font-medium text-blue-600 hover:text-blue-800">{driver.full_name}</p>
+                          <p className="font-medium text-blue-600 hover:text-blue-800">{driver.fullName}</p>
                         </div>
                       </TableCell>
                       <TableCell>
@@ -198,19 +198,19 @@ export default function DriversPage() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        {driver.license_type ? (
+                        {driver.licenseType ? (
                           <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-                            {driver.license_type}
+                            {driver.licenseType}
                           </Badge>
                         ) : (
                           <span className="text-sm text-gray-400">—</span>
                         )}
                       </TableCell>
                       <TableCell>
-                        {driver.company_name ? (
+                        {driver.companyName ? (
                           <div>
-                            <p className="text-sm font-medium">{driver.company_name}</p>
-                            <p className="text-xs text-gray-500">{driver.company_code}</p>
+                            <p className="text-sm font-medium">{driver.companyName}</p>
+                            <p className="text-xs text-gray-500">{driver.companyCode}</p>
                           </div>
                         ) : (
                           <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
@@ -225,17 +225,17 @@ export default function DriversPage() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <span className="text-sm">{driver.total_trips}</span>
+                        <span className="text-sm">{driver.totalTrips}</span>
                       </TableCell>
                       <TableCell>
                         <Badge 
                           variant="outline" 
-                          className={driver.is_active 
+                          className={driver.isActive 
                             ? "bg-green-50 text-green-700 border-green-200" 
                             : "bg-gray-50 text-gray-700 border-gray-200"
                           }
                         >
-                          {driver.is_active ? 'Aktif' : 'Pasif'}
+                          {driver.isActive ? 'Aktif' : 'Pasif'}
                         </Badge>
                       </TableCell>
                     </TableRow>

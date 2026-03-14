@@ -20,15 +20,9 @@ interface StepSummaryProps {
 export default function StepSummary({ wizardState, onEditStep }: StepSummaryProps) {
   const totalCost = wizardState.costItems.reduce((sum, item) => sum + item.amount, 0)
   const totalQuantity = wizardState.items.reduce((sum, item) => sum + item.quantity, 0)
-  const totalAmount = wizardState.items.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0)
+  const totalAmount = wizardState.items.reduce((sum, item) => sum + item.totalWithVat, 0)
 
-  const priorityLabels: Record<string, string> = {
-    LOW: "Düşük",
-    NORMAL: "Normal",
-    HIGH: "Yüksek",
-    URGENT: "Acil",
-    CRITICAL: "Kritik",
-  }
+
 
   return (
     <div className="space-y-6">
@@ -91,16 +85,17 @@ export default function StepSummary({ wizardState, onEditStep }: StepSummaryProp
           ) : (
             <div className="space-y-3">
               <div className="max-h-[200px] overflow-y-auto space-y-2">
-                {wizardState.items.map((item, idx) => (
+                {wizardState.items.map((item) => (
                   <div key={item.id} className="flex justify-between items-center border-b pb-2">
                     <div>
                       <div className="font-medium">{item.productName}</div>
                       <div className="text-sm text-gray-500">
                         {item.quantity} {item.unit} × {item.unitPrice.toFixed(2)} ₺
+                        {item.hasVat && <span className="text-blue-600 ml-1">(+%{item.vatRate} KDV)</span>}
                       </div>
                     </div>
                     <div className="font-semibold">
-                      {(item.quantity * item.unitPrice).toFixed(2)} ₺
+                      {item.totalWithVat.toFixed(2)} ₺
                     </div>
                   </div>
                 ))}
