@@ -35,7 +35,13 @@ export async function GET(
       client.query('SELECT COUNT(*) FROM shipments WHERE ' + wh, values),
       client.query(
         `SELECT s.*, 
-         (SELECT COALESCE(SUM(si.quantity), 0) FROM shipment_items si WHERE si."shipmentId" = s.id) as "totalQuantity"
+         (SELECT COALESCE(SUM(si.quantity), 0) FROM shipment_items si WHERE si."shipmentId" = s.id) as "totalQuantity",
+         COALESCE(
+           s.weight,
+           s."naturasWeighbridge",
+           s."supplierWeighbridge",
+           (SELECT COALESCE(SUM(si.quantity), 0) FROM shipment_items si WHERE si."shipmentId" = s.id)
+         ) as weight
          FROM shipments s WHERE ` + wh + ' ORDER BY s."departureDate" DESC LIMIT $' + idx + ' OFFSET $' + (idx + 1),
         [...values, pageSize, (page - 1) * pageSize]
       ),
@@ -50,7 +56,7 @@ export async function GET(
       "COUNT(CASE WHEN status = 'IN_TRANSIT' THEN 1 END) as in_transit, " +
       "COUNT(CASE WHEN status = 'PLANNED' THEN 1 END) as planned, " +
       "COUNT(CASE WHEN status = 'CANCELLED' THEN 1 END) as cancelled, " +
-      'COALESCE(SUM(weight), 0) as "totalWeight", ' +
+      'COALESCE(SUM(COALESCE(weight, "naturasWeighbridge", "supplierWeighbridge", 0)), 0) as "totalWeight", ' +
       'COALESCE(SUM(cost), 0) as "totalCost" ' +
       'FROM shipments WHERE "cariId" = $1',
       [id]

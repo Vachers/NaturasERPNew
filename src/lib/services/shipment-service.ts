@@ -978,11 +978,16 @@ export async function listShipments(filters: any = {}): Promise<any> {
           FROM shipment_items si
           WHERE si."shipmentId" = s.id
         ) as "totalQuantity",
-        COALESCE(s.weight, (
-          SELECT COALESCE(SUM(si.quantity), 0)
-          FROM shipment_items si
-          WHERE si."shipmentId" = s.id
-        )) as weight
+        COALESCE(
+          s.weight,
+          s."naturasWeighbridge",
+          s."supplierWeighbridge",
+          (
+            SELECT COALESCE(SUM(si.quantity), 0)
+            FROM shipment_items si
+            WHERE si."shipmentId" = s.id
+          )
+        ) as weight
       FROM shipments s
       LEFT JOIN cariler c ON s."cariId" = c.id
       WHERE 1=1`
@@ -1071,6 +1076,7 @@ export async function createShipment(data: any): Promise<any> {
     // DEBUG: Log incoming documents
     console.log('🔍 DEBUG createShipment - documents received:', data.documents)
     console.log('🔍 DEBUG createShipment - documents count:', data.documents?.length || 0)
+    console.log('🔍 DEBUG createShipment - documents JSON:', JSON.stringify(data.documents || []))
     
     // Use provided code or generate unique shipment code: SV-YYMMDD-XXX (SV = Sevkiyat, YYMMDD = tarih, XXX = günlük sıra)
     let code = data.code
@@ -1138,6 +1144,13 @@ export async function createShipment(data: any): Promise<any> {
     // Insert shipment items
     if (data.items && data.items.length > 0) {
       for (const item of data.items) {
+        console.log('🔍 DEBUG - Inserting item:', {
+          hasVat: item.hasVat,
+          vatRate: item.vatRate,
+          unitPrice: item.unitPrice,
+          quantity: item.quantity
+        })
+        
         await client.query(
           `INSERT INTO shipment_items (id, "shipmentId", "productId", quantity, unit, unit_price, weight, has_vat, vat_rate)
            VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8)`,
@@ -1199,9 +1212,12 @@ export async function createShipment(data: any): Promise<any> {
       let totalAmount = 0
       for (const item of data.items) {
         const itemTotal = (item.unitPrice || 0) * item.quantity
-        const vatAmount = item.hasVat ? itemTotal * (item.vatRate || 0) / 100 : 0
+        const vatAmount = item.hasVat ? itemTotal * ((item.vatRate || 0) / 100) : 0
         totalAmount += itemTotal + vatAmount
       }
+      
+      console.log('🔍 DEBUG - Cari movement calculation:')
+      console.log('   Total amount with VAT:', totalAmount)
       
       // Cari hareket kaydet
       if (totalAmount > 0) {
