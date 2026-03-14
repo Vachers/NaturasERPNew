@@ -16,11 +16,10 @@ export async function GET(request: NextRequest) {
         d.*,
         lc.name as company_name,
         lc.code as company_code,
-        COALESCE(AVG(s.driver_rating), 0) as rating,
         COUNT(DISTINCT s.id) as total_trips
       FROM logistics_drivers d
       LEFT JOIN logistics_companies lc ON d.logistics_company_id = lc.id
-      LEFT JOIN shipments s ON d.id = s.driver_id
+      LEFT JOIN shipments s ON d.id::text = s."logisticDriverId"
       WHERE 1=1
     `
     const params: any[] = []
@@ -76,7 +75,6 @@ export async function GET(request: NextRequest) {
         isActive: row.is_active,
         companyName: row.company_name,
         companyCode: row.company_code,
-        rating: parseFloat(row.rating) || 0,
         totalTrips: parseInt(row.total_trips) || 0,
         createdAt: row.created_at,
         updatedAt: row.updated_at
